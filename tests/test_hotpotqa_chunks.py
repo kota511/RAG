@@ -14,7 +14,11 @@ def test_prepares_documents_with_application_chunking() -> None:
         documents=(
             BenchmarkDocument(
                 title="Doc",
-                sentences=("AAAA", " BBBB", " CCCC"),
+                sentences=(
+                    "First sentence.",
+                    " Second sentence.",
+                    " Third.",
+                ),
             ),
         ),
         supporting_document_titles=("Doc",),
@@ -22,16 +26,15 @@ def test_prepares_documents_with_application_chunking() -> None:
 
     documents = prepare_case_documents(
         case,
-        chunk_size=10,
-        chunk_overlap=2,
+        chunk_size=32,
     )
 
     assert documents == (
         PreparedDocument(
             title="Doc",
             chunks=(
-                PreparedChunk(0, "Doc\nAAAA B"),
-                PreparedChunk(1, " BBBB CCCC"),
+                PreparedChunk(0, "Doc First sentence."),
+                PreparedChunk(1, "Second sentence. Third."),
             ),
         ),
     )

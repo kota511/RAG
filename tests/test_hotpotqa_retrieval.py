@@ -41,8 +41,8 @@ def benchmark_case() -> HotpotQACase:
 
 def test_evaluates_retrieval_with_batched_embeddings() -> None:
     embeddings_by_text = {
-        "Relevant\nThe evidence is here.": vector(1.0, 0.0),
-        "Missing\nThe second fact is here.": vector(0.0, 1.0),
+        "Relevant The evidence is here.": vector(1.0, 0.0),
+        "Missing The second fact is here.": vector(0.0, 1.0),
         "Where is the evidence?": vector(1.0, 0.0),
     }
     create_embeddings = Mock(
@@ -72,14 +72,14 @@ def test_evaluates_retrieval_with_batched_embeddings() -> None:
             document_title="Relevant",
             chunk_index=0,
             score=pytest.approx(1.0),
-            text="Relevant\nThe evidence is here.",
+            text="Relevant The evidence is here.",
         ),
     )
     assert create_embeddings.call_args_list == [
         call(
             [
-                "Relevant\nThe evidence is here.",
-                "Missing\nThe second fact is here.",
+                "Relevant The evidence is here.",
+                "Missing The second fact is here.",
                 "Where is the evidence?",
             ]
         )
@@ -113,6 +113,9 @@ def test_writes_json_report(tmp_path: Path) -> None:
 
     saved = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved["config"]["retrieval_limit"] == 5
+    assert saved["config"]["chunking_strategy"] == "sentence_aware"
+    assert saved["config"]["chunk_size"] == 1000
+    assert saved["config"]["chunk_overlap"] == 0
     assert saved["aggregate"] == {
         "limit": 5,
         "case_count": 1,

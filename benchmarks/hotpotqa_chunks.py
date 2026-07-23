@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 
 from app.documents import (
-    DEFAULT_CHUNK_OVERLAP,
     DEFAULT_CHUNK_SIZE,
     chunk_text,
 )
@@ -23,7 +22,6 @@ class PreparedDocument:
 def prepare_case_documents(
     case: HotpotQACase,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
-    chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
 ) -> tuple[PreparedDocument, ...]:
     prepared_documents = []
     for document in case.documents:
@@ -31,7 +29,6 @@ def prepare_case_documents(
         chunks = chunk_text(
             text,
             chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
         )
         prepared_documents.append(
             PreparedDocument(

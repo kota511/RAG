@@ -8,7 +8,7 @@ from pathlib import Path
 
 from qdrant_client import QdrantClient, models
 
-from app.documents import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE
+from app.documents import DEFAULT_CHUNK_SIZE
 from app.embeddings import EMBEDDING_MODEL, create_embeddings
 from app.vector_store import (
     COLLECTION_NAME,
@@ -147,8 +147,9 @@ def create_report(
             "case_count": len(results),
             "retrieval_limit": aggregate.limit,
             "embedding_model": EMBEDDING_MODEL,
+            "chunking_strategy": "sentence_aware",
             "chunk_size": DEFAULT_CHUNK_SIZE,
-            "chunk_overlap": DEFAULT_CHUNK_OVERLAP,
+            "chunk_overlap": 0,
         },
         "aggregate": asdict(aggregate),
         "cases": [asdict(result) for result in results],

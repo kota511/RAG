@@ -1,3 +1,137 @@
 # RAG
 
-RAG application for uploading documents, retrieving relevant context, and generating grounded answers with citations.
+A small retrieval-augmented generation API for uploading text documents,
+finding relevant passages, and generating grounded answers with validated
+citations.
+
+The project is an evaluated local prototype. It demonstrates the RAG pipeline
+directly with FastAPI, OpenAI, and Qdrant rather than hiding it behind a
+framework.
+
+## Architecture
+
+```text
+UTF-8 text upload -> sentence-aware chunks -> OpenAI embeddings
+-> Qdrant cosine search -> OpenAI Responses API -> citation validation
+```
+
+Documents are packed into complete sentences up to 1,000 characters. A sentence
+is split on words only when it exceeds that limit. This keeps passages coherent
+without extra semantic-chunking model calls.
+
+## Run locally
+
+Requirements:
+
+- Python 3.11 or newer
+- [uv](https://docs.astral.sh/uv/)
+- Docker
+- an OpenAI API key
+
+```powershell
+Copy-Item .env.example .env
+uv sync --group dev --group benchmark
+docker compose up -d qdrant
+uv run --env-file .env uvicorn app.main:app --reload
+```
+
+Set `OPENAI_API_KEY` in `.env`, then open the interactive API documentation at
+<http://127.0.0.1:8000/docs>.
+
+Example:
+
+```powershell
+curl.exe -F "file=@notes.txt;type=text/plain" http://127.0.0.1:8000/documents
+
+$body = @{
+    question = "What do the uploaded notes say?"
+    limit = 5
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+    -Method Post `
+    -Uri http://127.0.0.1:8000/answers `
+    -ContentType application/json `
+    -Body $body
+```
+
+## API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Health check |
+| `POST` | `/documents` | Upload and index a UTF-8 text file |
+| `GET` | `/documents` | List uploaded documents |
+| `GET` | `/documents/{id}` | Fetch a document and its chunks |
+| `DELETE` | `/documents/{id}` | Delete a document and its vectors |
+| `GET` | `/search` | Lexical chunk search |
+| `GET` | `/semantic-search` | Embedding-based chunk search |
+| `POST` | `/answers` | Generate a grounded answer with citations |
+
+## HotpotQA retrieval evaluation
+
+The benchmark uses the application chunker, OpenAI
+`text-embedding-3-small`, and an in-memory Qdrant collection. It selects the
+same 200 cases with seed `5114` from the pinned HotpotQA validation data:
+
+- repository: `hotpotqa/hotpot_qa`
+- revision: `1908d6afbbead072334abe2965f91bd2709910ab`
+- file: `distractor/validation-00000-of-00001.parquet`
+
+It measures supporting-document Recall@5, complete supporting-document
+retrieval, and MRR@5.
+
+| Metric | 100-character overlapping chunks | Sentence-aware chunks | Change |
+|---|---:|---:|---:|
+| Supporting-document Recall@5 | 78.5% | 86.5% | +8.0 pp |
+| Complete supporting retrieval@5 | 60.0% | 76.0% | +16.0 pp |
+| MRR@5 | 0.877 | 0.912 | +0.035 |
+| Cases with duplicate document titles | 78.0% | 10.5% | -67.5 pp |
+
+The sentence-aware strategy improved recall in 43 cases, reduced it in 12, and
+left 145 unchanged. The largest gain was retrieving both documents needed by a
+multi-hop question. It does not evaluate final answer quality.
+
+A one-case smoke test limits accidental API cost:
+
+```powershell
+uv run --group benchmark --env-file .env python -m benchmarks.hotpotqa_retrieval --count 1
+```
+
+The comparison run consumes OpenAI embedding credits:
+
+```powershell
+uv run --group benchmark --env-file .env python -m benchmarks.hotpotqa_retrieval --count 200 --output benchmark_results/hotpotqa_sentence_chunks.json
+```
+
+The 200-case sample has a conservative worst-case approximate 95% margin of
+error of ±6.9 percentage points for a single bounded rate. The detailed reports
+are stored in `benchmark_results/`.
+
+Analyze either report offline without OpenAI or Docker:
+
+```powershell
+uv run python -m benchmarks.hotpotqa_failures --input benchmark_results/hotpotqa_sentence_chunks.json
+```
+
+## Tests
+
+The test suite uses mocked OpenAI calls and in-memory Qdrant, so it consumes no
+API credits and does not require Docker:
+
+```powershell
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+## Limitations
+
+- Uploaded metadata is held in memory and the Qdrant collection is reset when
+  the application starts.
+- Uploads are limited to UTF-8 `text/plain` files.
+- There is no authentication, upload-size limit, or production deployment
+  configuration.
+- Live application and benchmark runs use paid OpenAI APIs.
+- The benchmark evaluates retrieval rather than generated-answer quality.
+
+The project should therefore be described as an evaluated local RAG prototype,
+not a production-ready service.

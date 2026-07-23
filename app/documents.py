@@ -1,8 +1,8 @@
 import re
+import textwrap
 import uuid
 
-DEFAULT_CHUNK_SIZE = 100
-DEFAULT_CHUNK_OVERLAP = 20
+DEFAULT_CHUNK_SIZE = 1000
 
 
 def extract_text_from_bytes(contents: bytes) -> str:
@@ -12,22 +12,29 @@ def extract_text_from_bytes(contents: bytes) -> str:
 def chunk_text(
     text: str,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
-    chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
 ) -> list[str]:
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero")
-    if chunk_overlap < 0 or chunk_overlap >= chunk_size:
-        raise ValueError("chunk_overlap must be between zero and chunk_size")
 
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
     chunks: list[str] = []
-    step = chunk_size - chunk_overlap
+    current = ""
 
-    for start in range(0, len(text), step):
-        chunk = text[start : start + chunk_size]
-        chunks.append(chunk)
+    for sentence in sentences:
+        for part in textwrap.wrap(
+            sentence,
+            width=chunk_size,
+            break_on_hyphens=False,
+        ):
+            candidate = f"{current} {part}".strip()
+            if current and len(candidate) > chunk_size:
+                chunks.append(current)
+                current = part
+            else:
+                current = candidate
 
-        if start + chunk_size >= len(text):
-            break
+    if current:
+        chunks.append(current)
 
     return chunks
 

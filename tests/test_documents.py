@@ -118,40 +118,28 @@ def test_reset_collection_removes_stale_points(
     ).count == 0
 
 
-def test_chunks_text() -> None:
+def test_chunks_text_on_sentence_boundaries() -> None:
     chunks = chunk_text(
-        "testing if this will chunk properly",
-        chunk_size=10,
-        chunk_overlap=0,
+        "First sentence. Second sentence! Third sentence?",
+        chunk_size=32,
     )
 
-    assert chunks == ["testing if", " this will", " chunk pro", "perly"]
+    assert chunks == [
+        "First sentence. Second sentence!",
+        "Third sentence?",
+    ]
 
 
-def test_chunks_text_with_overlap() -> None:
-    chunks = chunk_text("abcdefghij12345", chunk_size=10, chunk_overlap=3)
+def test_chunks_oversized_sentence_on_words() -> None:
+    chunks = chunk_text("alpha beta gamma", chunk_size=10)
 
-    assert chunks == ["abcdefghij", "hij12345"]
+    assert chunks == ["alpha beta", "gamma"]
 
 
-@pytest.mark.parametrize(
-    ("chunk_size", "chunk_overlap"),
-    [
-        (0, 0),
-        (10, -1),
-        (10, 10),
-    ],
-)
-def test_rejects_invalid_chunk_settings(
-    chunk_size: int,
-    chunk_overlap: int,
-) -> None:
+@pytest.mark.parametrize("chunk_size", [0, -1])
+def test_rejects_invalid_chunk_size(chunk_size: int) -> None:
     with pytest.raises(ValueError):
-        chunk_text(
-            "some text",
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
-        )
+        chunk_text("some text", chunk_size=chunk_size)
 
 
 def test_generates_document_id() -> None:
@@ -278,19 +266,21 @@ def test_upload_rejects_embedding_count_mismatch(
     assert response.json() == {"detail": "Embedding count mismatch"}
 
 
-def test_upload_uses_overlapping_chunks() -> None:
-    text = "a" * 100 + "b" * 20
+def test_upload_uses_sentence_aware_chunks() -> None:
+    first_sentence = "a" * 600 + "."
+    second_sentence = "b" * 600 + "."
+    text = f"{first_sentence} {second_sentence}"
 
     response = client.post(
         "/documents",
-        files={"file": ("overlap.txt", text, "text/plain")},
+        files={"file": ("sentences.txt", text, "text/plain")},
     )
     chunks = response.json()["chunks"]
 
     assert response.status_code == 200
     assert [chunk["text"] for chunk in chunks] == [
-        "a" * 100,
-        "a" * 20 + "b" * 20,
+        first_sentence,
+        second_sentence,
     ]
 
 
