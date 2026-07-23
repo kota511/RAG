@@ -78,6 +78,9 @@ same 200 cases with seed `5114` from the pinned HotpotQA validation data:
 - revision: `1908d6afbbead072334abe2965f91bd2709910ab`
 - file: `distractor/validation-00000-of-00001.parquet`
 
+The reports contain text derived from [HotpotQA](https://hotpotqa.github.io/),
+which is licensed under CC BY-SA 4.0.
+
 It measures supporting-document Recall@5, complete supporting-document
 retrieval, and MRR@5.
 
