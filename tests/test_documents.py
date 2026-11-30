@@ -183,6 +183,12 @@ def test_upload_stores_chunk_point(
         "chunk_id": chunk["chunk_id"],
         "chunk_index": 0,
         "text": "rag test",
+        "filename": "notes.txt",
+        "content_type": "text/plain",
+        "size_bytes": 8,
+        "character_count": 8,
+        "chunk_count": 1,
+        "document_text": "rag test",
     }
     assert points[0].vector == fake_embeddings(["rag test"])[0]
 

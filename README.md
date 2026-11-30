@@ -35,13 +35,16 @@ docker compose up -d qdrant
 uv run --env-file .env uvicorn app.main:app --reload
 ```
 
-Set `OPENAI_API_KEY` in `.env`, then open the interactive API documentation at
+Set `OPENAI_API_KEY` and `APP_PASSWORD` in `.env`. The application does not
+start without `APP_PASSWORD`. Every endpoint except `/health` (including
+`/docs`) asks for HTTP Basic authentication: use any user name and the
+password. Then open the interactive API documentation at
 <http://127.0.0.1:8000/docs>.
 
 Example:
 
 ```powershell
-curl.exe -F "file=@notes.txt;type=text/plain" http://127.0.0.1:8000/documents
+curl.exe -u user:YOUR_PASSWORD -F "file=@notes.txt;type=text/plain" http://127.0.0.1:8000/documents
 
 $body = @{
     question = "What do the uploaded notes say?"
@@ -128,10 +131,9 @@ uv run pytest --cov=app --cov-report=term-missing
 
 ## Limitations
 
-- Uploaded metadata is held in memory and the Qdrant collection is reset when
-  the application starts.
-- Uploads are limited to UTF-8 `text/plain` files.
-- There is no authentication, upload-size limit, or production deployment
+- Documents are stored in Qdrant and survive restarts.
+- Uploads are limited to UTF-8 `text/plain` files of at most 10 MiB.
+- Authentication is one shared password. There is no production deployment
   configuration.
 - Live application and benchmark runs use paid OpenAI APIs.
 - The benchmark evaluates retrieval rather than generated-answer quality.
