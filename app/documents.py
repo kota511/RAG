@@ -1,12 +1,20 @@
+import io
 import re
 import textwrap
 import uuid
+
+from pypdf import PdfReader
 
 DEFAULT_CHUNK_SIZE = 1000
 
 
 def extract_text_from_bytes(contents: bytes) -> str:
     return contents.decode("utf-8")
+
+
+def extract_text_from_pdf(contents: bytes) -> str:
+    reader = PdfReader(io.BytesIO(contents))
+    return "\n".join(page.extract_text() for page in reader.pages).strip()
 
 
 def chunk_text(

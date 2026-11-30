@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from pypdf.errors import PyPdfError
 from qdrant_client import models
 
 from app.answers import AnswerSource, generate_answer
@@ -15,6 +16,7 @@ from app.documents import (
     calculate_lexical_score,
     chunk_text,
     extract_text_from_bytes,
+    extract_text_from_pdf,
     generate_chunk_id,
     generate_document_id,
 )
@@ -121,20 +123,37 @@ def health_check() -> dict[str, str]:
 
 @app.post("/documents")
 async def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
-    if file.content_type != "text/plain":
+    if file.content_type not in ("text/plain", "application/pdf"):
         raise HTTPException(status_code=415, detail="Unsupported file type")
 
     if file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File is too large")
 
     contents = await file.read()
-    try:
-        text = extract_text_from_bytes(contents)
-    except UnicodeDecodeError as error:
-        raise HTTPException(status_code=400, detail="File must be valid UTF-8") from error
-    if len(text) == 0:
-        raise HTTPException(status_code=400, detail="File is empty")
+    if file.content_type == "application/pdf":
+        try:
+            text = extract_text_from_pdf(contents)
+        except PyPdfError as error:
+            raise HTTPException(status_code=400, detail="File is not a readable PDF") from error
+        if not text:
+            raise HTTPException(
+                status_code=400,
+                detail="PDF has no text (scanned pages are not supported). Upload a text file instead.",
+            )
+    else:
+        try:
+            text = extract_text_from_bytes(contents)
+        except UnicodeDecodeError as error:
+            raise HTTPException(status_code=400, detail="File must be valid UTF-8") from error
+        if len(text) == 0:
+            raise HTTPException(status_code=400, detail="File is empty")
 
+    return index_document(text, file.filename, file.content_type, len(contents))
+
+
+def index_document(
+    text: str, filename: str | None, content_type: str | None, size_bytes: int
+) -> DocumentUploadResponse:
     document_id = generate_document_id()
     chunks = [
         DocumentChunk(
@@ -149,9 +168,9 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
 
     response = DocumentUploadResponse(
         document_id=document_id,
-        filename=file.filename,
-        content_type=file.content_type,
-        size_bytes=len(contents),
+        filename=filename,
+        content_type=content_type,
+        size_bytes=size_bytes,
         text=text,
         character_count=len(text),
         chunk_count=len(chunks),
