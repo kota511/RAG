@@ -39,8 +39,11 @@ Set `OPENAI_API_KEY` and `APP_PASSWORD` in `.env`. The application does not
 start without `APP_PASSWORD`. Set `SUPADATA_API_KEY` only if you want to add
 YouTube links. Every endpoint except `/health` (including
 `/docs`) asks for HTTP Basic authentication: use any user name and the
-password. Then open the interactive API documentation at
-<http://127.0.0.1:8000/docs>.
+password. Then open the web page at <http://127.0.0.1:8000/> or the interactive API
+documentation at <http://127.0.0.1:8000/docs>.
+
+`compose.yaml` reads `.env`, so create it before any `docker compose` command.
+Qdrant is published only on `127.0.0.1:6333`.
 
 Example:
 
@@ -65,6 +68,7 @@ Invoke-RestMethod `
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| `GET` | `/` | Web page (see below) |
 | `GET` | `/health` | Health check |
 | `POST` | `/documents` | Upload and index a UTF-8 text file or a PDF |
 | `POST` | `/documents/url` | Fetch a web page (`{"url": ...}`) and index its visible text |
@@ -77,6 +81,27 @@ Invoke-RestMethod `
 | `POST` | `/answers` | Generate a grounded answer with citations |
 | `POST` | `/documents/{id}/quiz` | Write 1 to 10 quiz questions (`{"count": n}`), each tied to a chunk ID |
 | `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`) against the stored chunk: score 0, 1 or 2, feedback, missing points |
+
+## Web page
+
+`GET /` serves one page (`app/static/index.html`, plain HTML, CSS and
+JavaScript, no build step). It is behind the same password, so the browser
+shows its sign-in box first. It has three panels:
+
+- Sources: add a text file, PDF, website link or YouTube link; delete a source.
+- Chat: ask questions; each answer shows numbered source passages.
+- Study: quiz one question at a time with grading, review weak answers, and
+  see progress per source.
+
+On a phone (under 768 px wide) it shows one panel at a time with a bottom tab
+bar. The chat lives only in the open page and is not saved.
+
+## Deploy
+
+`Dockerfile`, `compose.yaml` and `Caddyfile` run the app, Qdrant and Caddy
+(HTTPS) on one server. [DEPLOY.md](DEPLOY.md) gives the steps for one EC2
+server in `eu-north-1`. The EC2 server, its disk and its public IP address cost
+money while they exist.
 
 ## HotpotQA retrieval evaluation
 
@@ -178,8 +203,8 @@ uv run pytest --cov=app --cov-report=term-missing
 - YouTube links use the paid Supadata API and need `SUPADATA_API_KEY`. Only
   existing subtitles are read (`mode=native`). If there is no transcript or
   the call fails, the API returns 502: upload the transcript as a text file.
-- Authentication is one shared password. There is no production deployment
-  configuration.
+- Authentication is one shared password. The deployment is one server with
+  no automatic backups (see [DEPLOY.md](DEPLOY.md)).
 - Live application and benchmark runs use paid OpenAI APIs.
 - The benchmark evaluates retrieval rather than generated-answer quality.
 
