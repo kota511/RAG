@@ -4,6 +4,9 @@ services:
     ports:
       # Only this machine can reach Qdrant (local development uses it from the host).
       - "127.0.0.1:6333:6333"
+    environment:
+      # Empty means no key (local development). On the server, set it in .env.
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
     volumes:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped

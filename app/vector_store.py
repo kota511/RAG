@@ -9,7 +9,11 @@ DEFAULT_QDRANT_URL = "http://localhost:6333"
 
 
 def create_qdrant_client() -> QdrantClient:
-    return QdrantClient(url=os.getenv("QDRANT_URL", DEFAULT_QDRANT_URL))
+    # An empty key means no key (local Qdrant without auth).
+    return QdrantClient(
+        url=os.getenv("QDRANT_URL", DEFAULT_QDRANT_URL),
+        api_key=os.getenv("QDRANT_API_KEY") or None,
+    )
 
 
 def ensure_collection(client: QdrantClient) -> None:

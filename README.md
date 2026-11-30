@@ -1,8 +1,9 @@
 # RAG
 
-A small retrieval-augmented generation API for uploading text documents,
-finding relevant passages, and generating grounded answers with validated
-citations.
+A small retrieval-augmented generation study assistant. It takes in text
+files, PDFs, web pages, and YouTube transcripts, finds relevant passages,
+generates grounded answers with validated citations, and makes and grades
+quizzes.
 
 The project is an evaluated local prototype. It demonstrates the RAG pipeline
 directly with FastAPI, OpenAI, and Qdrant rather than hiding it behind a
@@ -17,7 +18,9 @@ text, PDF, web page, or YouTube transcript -> sentence-aware chunks -> OpenAI em
 
 Documents are packed into complete sentences up to 1,000 characters. A sentence
 is split on words only when it exceeds that limit. This keeps passages coherent
-without extra semantic-chunking model calls.
+without extra semantic-chunking model calls. Chunks are sent to the embedding
+API in batches of 100, in order, so a 10 MiB document stays under OpenAI's
+per-call input limits.
 
 ## Run locally
 
@@ -37,7 +40,8 @@ uv run --env-file .env uvicorn app.main:app --reload
 
 Set `OPENAI_API_KEY` and `APP_PASSWORD` in `.env`. The application does not
 start without `APP_PASSWORD`. Set `SUPADATA_API_KEY` only if you want to add
-YouTube links. Every endpoint except `/health` (including
+YouTube links. Leave `QDRANT_API_KEY` empty locally (the server sets it, see
+[DEPLOY.md](DEPLOY.md)). Every endpoint except `/health` (including
 `/docs`) asks for HTTP Basic authentication: use any user name and the
 password. Then open the web page at <http://127.0.0.1:8000/> or the interactive API
 documentation at <http://127.0.0.1:8000/docs>.
@@ -57,9 +61,12 @@ $body = @{
     limit = 5
 } | ConvertTo-Json
 
+$auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("user:YOUR_PASSWORD"))
+
 Invoke-RestMethod `
     -Method Post `
     -Uri http://127.0.0.1:8000/answers `
+    -Headers @{ Authorization = "Basic $auth" } `
     -ContentType application/json `
     -Body $body
 ```
@@ -71,7 +78,7 @@ Invoke-RestMethod `
 | `GET` | `/` | Web page (see below) |
 | `GET` | `/health` | Health check |
 | `POST` | `/documents` | Upload and index a UTF-8 text file or a PDF |
-| `POST` | `/documents/url` | Fetch a web page (`{"url": ...}`) and index its visible text |
+| `POST` | `/documents/url` | Fetch a link (`{"url": ...}`): an HTML page, a plain-text file, or a PDF, and index its text |
 | `POST` | `/documents/youtube` | Get a YouTube transcript (`{"url": ...}`) and index it |
 | `GET` | `/documents` | List uploaded documents |
 | `GET` | `/documents/{id}` | Fetch a document and its chunks |
@@ -81,6 +88,15 @@ Invoke-RestMethod `
 | `POST` | `/answers` | Generate a grounded answer with citations |
 | `POST` | `/documents/{id}/quiz` | Write 1 to 10 quiz questions (`{"count": n}`), each tied to a chunk ID |
 | `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`) against the stored chunk: score 0, 1 or 2, feedback, missing points |
+| `GET` | `/review` | Questions to study again (`limit` 1 to 100, default 20) |
+| `GET` | `/progress` | Attempts and average score per document |
+
+A quiz sends at most 20 chunks to the model. A longer document gives 20
+chunks spread evenly from the first to the last, so questions cover the whole
+document but not every chunk.
+
+If an OpenAI call fails (timeout, rate limit, connection or server error), the
+API returns 502 and saves nothing.
 
 ## Web page
 
@@ -191,19 +207,27 @@ uv run pytest --cov=app --cov-report=term-missing
 - Documents are stored in Qdrant and survive restarts.
 - Uploads are limited to UTF-8 `text/plain` files and PDFs of at most 10 MiB.
 - PDFs need a text layer. Scanned pages without text are refused (no OCR).
-- Web pages: only `http` and `https`. Links to private, loopback, link-local
+- Web links: only `http` and `https`. Links to private, loopback, link-local
   (including the AWS metadata address), multicast, or reserved addresses are
-  refused, also after each redirect (at most 5). The page must answer within
-  10 seconds per network step and be at most 10 MiB. Pages are read as UTF-8,
-  and scripts, styles, and `<nav>` menus are dropped.
+  refused, also IPv6 addresses that carry an IPv4 address (NAT64 and
+  IPv4-compatible), and also after each redirect (at most 5). The page must
+  answer within 10 seconds per network step and be at most 10 MiB. The
+  response content type decides how it is read: HTML (or no type) as a page,
+  with scripts, styles, and `<nav>` menus dropped; `text/plain` as text;
+  `application/pdf` as a PDF (same rules as a PDF upload). Other types return
+  415. Text is read as UTF-8. The app asks for an uncompressed response and
+  refuses a compressed one with 502.
 - Known gap: the address check and the real request each look up the host
   name, so a host that changes its DNS answer between the two (DNS
   rebinding) can still reach a private address. This is accepted for a
-  one-owner app.
+  one-owner app. The deployment reduces the harm: the EC2 server requires
+  IMDSv2, Qdrant needs an API key, and Caddy refuses request bodies over
+  11 MB (see [DEPLOY.md](DEPLOY.md)).
 - YouTube links use the paid Supadata API and need `SUPADATA_API_KEY`. Only
   existing subtitles are read (`mode=native`). If there is no transcript or
   the call fails, the API returns 502: upload the transcript as a text file.
-- Authentication is one shared password. The deployment is one server with
+- Authentication is one shared password, with no limit on wrong guesses, so
+  the password must be long and random. The deployment is one server with
   no automatic backups (see [DEPLOY.md](DEPLOY.md)).
 - Live application and benchmark runs use paid OpenAI APIs.
 - The benchmark evaluates retrieval rather than generated-answer quality.

@@ -62,7 +62,9 @@ aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 44
 
 ## 3. Start the server and give it a fixed IP address
 
-This uses Ubuntu 24.04, a 20 GiB disk, and IMDSv2 (a safer metadata setting).
+This uses Ubuntu 24.04, a 20 GiB disk, and IMDSv2 only (a safer metadata
+setting). With IMDSv2 required and a hop limit of 1, a request that the app is
+tricked into making cannot read the server's AWS credentials.
 
 ```powershell
 $id = aws ec2 run-instances `
@@ -71,7 +73,7 @@ $id = aws ec2 run-instances `
   --key-name rag-key `
   --security-group-ids $sg `
   --block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=20,VolumeType=gp3}" `
-  --metadata-options "HttpTokens=required" `
+  --metadata-options "HttpTokens=required,HttpPutResponseHopLimit=1,HttpEndpoint=enabled" `
   --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=rag}]" `
   --query "Instances[0].InstanceId" --output text
 aws ec2 wait instance-running --instance-ids $id
@@ -144,6 +146,14 @@ tar -xzf ~/rag.tar.gz -C ~/rag
 
 The settings live only on the server. Never commit this file.
 
+First make two long random secrets on the server. Copy each output into `.env`
+below:
+
+```bash
+openssl rand -base64 32   # for APP_PASSWORD
+openssl rand -base64 32   # for QDRANT_API_KEY
+```
+
 ```bash
 nano ~/rag/.env
 chmod 600 ~/rag/.env
@@ -154,12 +164,20 @@ Put these lines in it:
 | Variable | What it is |
 |---|---|
 | `OPENAI_API_KEY` | Your OpenAI API key. |
-| `APP_PASSWORD` | The password for the browser sign-in box. Use a long random one. |
+| `APP_PASSWORD` | The password for the browser sign-in box. Use the first random value. |
+| `QDRANT_API_KEY` | The key that Qdrant asks for. Use the second random value. |
 | `SUPADATA_API_KEY` | Supadata key for YouTube links. Leave empty if you do not use YouTube. |
 | `SITE_ADDRESS` | The name from step 3, for example `13-48-1-2.sslip.io`. |
 
 `compose.yaml` sets `QDRANT_URL` and `STUDY_DB_PATH` for the containers, so you
 do not need them here.
+
+The app does not limit how many wrong passwords someone can try. Anyone on the
+internet can reach the sign-in box, so the password must be long and random,
+not one you made up.
+
+Caddy refuses request bodies over 11 MB, so a very large upload stops before
+it reaches the app.
 
 ## 7. Start the app
 
@@ -247,3 +265,8 @@ Billing and Cost Management console.
 - sslip.io is a free third-party name service. If it is down, the name does not work.
 - Let's Encrypt limits how many certificates a domain gets each week. sslip.io
   names are shared by many users, so the first certificate can fail. Not tested.
+- No limit on password guesses. Use a long random `APP_PASSWORD` (step 6).
+- DNS rebinding: a website link is checked, then fetched with a second DNS
+  lookup, so a host that changes its answer can still reach a private address.
+  IMDSv2 (step 3), the Qdrant API key (step 6), and the 11 MB body limit in
+  Caddy reduce the harm.

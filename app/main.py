@@ -8,8 +8,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+import openai
 from pydantic import BaseModel, Field
-from pypdf.errors import PyPdfError
 from qdrant_client import models
 
 from app.answers import AnswerSource, generate_answer
@@ -39,6 +39,8 @@ INSUFFICIENT_CONTEXT_ANSWER = (
     "I don't have enough information in the uploaded documents to answer that question."
 )
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+EMBEDDING_BATCH_SIZE = 100
+QUIZ_MAX_CHUNKS = 20
 INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 
 
@@ -56,6 +58,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="RAG API", lifespan=lifespan)
+
+
+@app.exception_handler(openai.OpenAIError)
+async def openai_error(request: Request, error: openai.OpenAIError) -> JSONResponse:
+    return JSONResponse({"detail": "The AI service failed. Try again later."}, status_code=502)
 
 
 @app.middleware("http")
@@ -167,43 +174,61 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def read_pdf(contents: bytes) -> str:
+    try:
+        text = extract_text_from_pdf(contents)
+    except Exception as error:  # pypdf raises many error types, not only PyPdfError
+        raise HTTPException(status_code=400, detail="File is not a readable PDF") from error
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="PDF has no text (scanned pages are not supported). Upload a text file instead.",
+        )
+    return text
+
+
+def read_text(contents: bytes) -> str:
+    try:
+        text = extract_text_from_bytes(contents)
+    except UnicodeDecodeError as error:
+        raise HTTPException(status_code=400, detail="File must be valid UTF-8") from error
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="File is empty")
+    return text
+
+
 @app.post("/documents")
-async def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
+def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
     if file.content_type not in ("text/plain", "application/pdf"):
         raise HTTPException(status_code=415, detail="Unsupported file type")
 
     if file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File is too large")
 
-    contents = await file.read()
+    contents = file.file.read()
     if file.content_type == "application/pdf":
-        try:
-            text = extract_text_from_pdf(contents)
-        except PyPdfError as error:
-            raise HTTPException(status_code=400, detail="File is not a readable PDF") from error
-        if not text:
-            raise HTTPException(
-                status_code=400,
-                detail="PDF has no text (scanned pages are not supported). Upload a text file instead.",
-            )
+        text = read_pdf(contents)
     else:
-        try:
-            text = extract_text_from_bytes(contents)
-        except UnicodeDecodeError as error:
-            raise HTTPException(status_code=400, detail="File must be valid UTF-8") from error
-        if len(text) == 0:
-            raise HTTPException(status_code=400, detail="File is empty")
+        text = read_text(contents)
 
     return index_document(text, file.filename, file.content_type, len(contents))
 
 
 @app.post("/documents/url")
 def add_web_page(request: LinkRequest) -> DocumentUploadResponse:
-    contents = fetch_page(request.url)
-    text = extract_text_from_html(contents)
-    if not text:
-        raise HTTPException(status_code=400, detail="Page has no readable text")
-    return index_document(text, request.url, "text/html", len(contents))
+    contents, media_type = fetch_page(request.url)
+    if media_type == "application/pdf":
+        text = read_pdf(contents)
+    elif media_type == "text/plain":
+        text = read_text(contents)
+    elif media_type in ("", "text/html"):
+        media_type = "text/html"
+        text = extract_text_from_html(contents)
+        if not text:
+            raise HTTPException(status_code=400, detail="Page has no readable text")
+    else:
+        raise HTTPException(status_code=415, detail="Unsupported page type")
+    return index_document(text, request.url, media_type, len(contents))
 
 
 @app.post("/documents/youtube")
@@ -238,7 +263,10 @@ def index_document(
         chunks=chunks,
     )
 
-    embeddings = create_embeddings([chunk.text for chunk in chunks])
+    embeddings = []
+    for start in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
+        batch = chunks[start : start + EMBEDDING_BATCH_SIZE]
+        embeddings += create_embeddings([chunk.text for chunk in batch])
     if len(embeddings) != len(chunks):
         raise HTTPException(status_code=502, detail="Embedding count mismatch")
 
@@ -306,6 +334,13 @@ def scroll_payloads(scroll_filter: models.Filter) -> list[dict]:
             return payloads
 
 
+def document_payloads(document_id: str) -> list[dict]:
+    payloads = scroll_payloads(document_filter(document_id))
+    if not payloads:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return sorted(payloads, key=lambda payload: payload["chunk_index"])
+
+
 @app.get("/documents")
 def list_documents() -> list[DocumentSummary]:
     return [
@@ -330,11 +365,7 @@ def delete_document(document_id: str, request: Request) -> Response:
 
 @app.get("/documents/{document_id}")
 def get_document(document_id: str) -> DocumentUploadResponse:
-    payloads = scroll_payloads(document_filter(document_id))
-    if not payloads:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    payloads.sort(key=lambda payload: payload["chunk_index"])
+    payloads = document_payloads(document_id)
     first = payloads[0]
     return DocumentUploadResponse(
         document_id=document_id,
@@ -463,11 +494,13 @@ def insufficient_context_response() -> AnswerResponse:
 
 @app.post("/documents/{document_id}/quiz")
 def create_quiz(document_id: str, request: QuizRequest) -> GeneratedQuiz:
-    payloads = scroll_payloads(document_filter(document_id))
-    if not payloads:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    payloads.sort(key=lambda payload: payload["chunk_index"])
+    payloads = document_payloads(document_id)
+    n = len(payloads)
+    if n > QUIZ_MAX_CHUNKS:
+        # Spread evenly, always keeping the first and last chunk.
+        payloads = [
+            payloads[round(i * (n - 1) / (QUIZ_MAX_CHUNKS - 1))] for i in range(QUIZ_MAX_CHUNKS)
+        ]
     quiz = generate_quiz(
         [AnswerSource(chunk_id=p["chunk_id"], text=p["text"]) for p in payloads],
         request.count,
@@ -499,6 +532,9 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     result = grade_answer(body.question, payloads[0]["text"], body.answer)
     if result is None:
         raise HTTPException(status_code=502, detail="Grading failed")
+    # The document may have been deleted while the model was grading.
+    if not scroll_payloads(chunk_filter):
+        raise HTTPException(status_code=404, detail="Chunk not found")
     learning.save_attempt(
         request.app.state.db_path, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback,

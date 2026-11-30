@@ -1,10 +1,8 @@
-import json
 from typing import Literal
 
-from openai import OpenAI
 from pydantic import BaseModel
 
-from app.answers import ANSWER_MODEL, AnswerSource
+from app.answers import AnswerSource, parse_structured
 
 QUIZ_INSTRUCTIONS = """
 Write exactly the requested number of short quiz questions.
@@ -44,23 +42,11 @@ def generate_quiz(
     sources: list[AnswerSource],
     count: int,
 ) -> GeneratedQuiz | None:
-    client = OpenAI()
-    response = client.responses.parse(
-        model=ANSWER_MODEL,
-        reasoning={"effort": "low"},
-        instructions=QUIZ_INSTRUCTIONS,
-        input=json.dumps(
-            {
-                "count": count,
-                "sources": [source.model_dump() for source in sources],
-            }
-        ),
-        text_format=GeneratedQuiz,
-        text={"verbosity": "low"},
-        store=False,
+    return parse_structured(
+        QUIZ_INSTRUCTIONS,
+        {"count": count, "sources": [source.model_dump() for source in sources]},
+        GeneratedQuiz,
     )
-
-    return response.output_parsed
 
 
 def grade_answer(
@@ -68,21 +54,8 @@ def grade_answer(
     source_text: str,
     answer: str,
 ) -> GradeResult | None:
-    client = OpenAI()
-    response = client.responses.parse(
-        model=ANSWER_MODEL,
-        reasoning={"effort": "low"},
-        instructions=GRADE_INSTRUCTIONS,
-        input=json.dumps(
-            {
-                "question": question,
-                "source_text": source_text,
-                "answer": answer,
-            }
-        ),
-        text_format=GradeResult,
-        text={"verbosity": "low"},
-        store=False,
+    return parse_structured(
+        GRADE_INSTRUCTIONS,
+        {"question": question, "source_text": source_text, "answer": answer},
+        GradeResult,
     )
-
-    return response.output_parsed

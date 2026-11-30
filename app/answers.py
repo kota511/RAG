@@ -1,7 +1,10 @@
 import json
+from typing import TypeVar
 
 from openai import OpenAI
 from pydantic import BaseModel
+
+T = TypeVar("T", bound=BaseModel)
 
 ANSWER_MODEL = "gpt-5.4-mini-2026-03-17"
 
@@ -27,24 +30,26 @@ class GeneratedAnswer(BaseModel):
     cited_chunk_ids: list[str]
 
 
+def parse_structured(instructions: str, data: dict, text_format: type[T]) -> T | None:
+    """One structured model call with the settings that answers, quizzes and grades share."""
+    response = OpenAI().responses.parse(
+        model=ANSWER_MODEL,
+        reasoning={"effort": "low"},
+        instructions=instructions,
+        input=json.dumps(data),
+        text_format=text_format,
+        text={"verbosity": "low"},
+        store=False,
+    )
+    return response.output_parsed
+
+
 def generate_answer(
     question: str,
     sources: list[AnswerSource],
 ) -> GeneratedAnswer | None:
-    client = OpenAI()
-    response = client.responses.parse(
-        model=ANSWER_MODEL,
-        reasoning={"effort": "low"},
-        instructions=ANSWER_INSTRUCTIONS,
-        input=json.dumps(
-            {
-                "question": question,
-                "sources": [source.model_dump() for source in sources],
-            }
-        ),
-        text_format=GeneratedAnswer,
-        text={"verbosity": "low"},
-        store=False,
+    return parse_structured(
+        ANSWER_INSTRUCTIONS,
+        {"question": question, "sources": [source.model_dump() for source in sources]},
+        GeneratedAnswer,
     )
-
-    return response.output_parsed
