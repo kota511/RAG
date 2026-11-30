@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from qdrant_client import QdrantClient
 
 from app.answers import AnswerSource
-from app.main import app, stored_documents
+from app.main import app
 from app.quiz import GeneratedQuiz, GradeResult, QuizQuestion
 from app.vector_store import EMBEDDING_SIZE
 
@@ -22,7 +22,6 @@ def fake_embeddings(texts: list[str]) -> list[list[float]]:
 def reset_application_state(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[QdrantClient]:
-    stored_documents.clear()
     monkeypatch.setenv("APP_PASSWORD", "test-password")
     monkeypatch.setattr("app.main.create_embeddings", fake_embeddings)
     test_qdrant_client = QdrantClient(":memory:")
@@ -31,7 +30,6 @@ def reset_application_state(
     with client:
         yield test_qdrant_client
 
-    stored_documents.clear()
 
 
 def long_text(topic: str) -> str:
