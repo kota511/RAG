@@ -19,6 +19,7 @@ from app.documents import (
     generate_document_id,
 )
 from app.embeddings import create_embeddings
+from app.quiz import GeneratedQuiz, GradeResult, generate_quiz, grade_answer
 from app.vector_store import (
     COLLECTION_NAME,
     create_qdrant_client,
@@ -112,6 +113,16 @@ class AnswerResponse(BaseModel):
     answer: str
     insufficient_context: bool
     citations: list[SearchResult]
+
+
+class QuizRequest(BaseModel):
+    count: int = Field(ge=1, le=10)
+
+
+class GradeRequest(BaseModel):
+    question: str = Field(min_length=1)
+    chunk_id: str
+    answer: str = Field(min_length=1)
 
 
 @app.get("/health")
@@ -378,3 +389,44 @@ def insufficient_context_response() -> AnswerResponse:
         insufficient_context=True,
         citations=[],
     )
+
+
+@app.post("/documents/{document_id}/quiz")
+def create_quiz(document_id: str, request: QuizRequest) -> GeneratedQuiz:
+    payloads = scroll_payloads(document_filter(document_id))
+    if not payloads:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    payloads.sort(key=lambda payload: payload["chunk_index"])
+    quiz = generate_quiz(
+        [AnswerSource(chunk_id=p["chunk_id"], text=p["text"]) for p in payloads],
+        request.count,
+    )
+    if quiz is None:
+        raise HTTPException(status_code=502, detail="Quiz generation failed")
+
+    chunk_ids = {payload["chunk_id"] for payload in payloads}
+    if len(quiz.questions) != request.count or any(
+        question.chunk_id not in chunk_ids for question in quiz.questions
+    ):
+        raise HTTPException(status_code=502, detail="Quiz was invalid")
+    return quiz
+
+
+@app.post("/quiz/grade")
+def grade_quiz_answer(request: GradeRequest) -> GradeResult:
+    chunk_filter = models.Filter(
+        must=[
+            models.FieldCondition(
+                key="chunk_id", match=models.MatchValue(value=request.chunk_id)
+            )
+        ]
+    )
+    payloads = scroll_payloads(chunk_filter)
+    if not payloads:
+        raise HTTPException(status_code=404, detail="Chunk not found")
+
+    result = grade_answer(request.question, payloads[0]["text"], request.answer)
+    if result is None:
+        raise HTTPException(status_code=502, detail="Grading failed")
+    return result
