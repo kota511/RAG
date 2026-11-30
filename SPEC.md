@@ -1,0 +1,95 @@
+# Study Assistant – Spec (version 2)
+
+Goal: turn the RAG API into a study assistant that one person (the owner) uses
+on AWS. It takes in PDFs, text files, website links, and YouTube links. It
+answers questions with sources, makes quizzes, and grades the owner's answers.
+
+Check command: `uv run pytest` (all tests, no paid API calls, no Docker).
+
+## Done criteria
+
+Each line is checked by a test, a command, or a real run.
+
+### 1. Documents stay after a restart
+- 1.1 Start the app, upload a document, stop the app, start it again with the
+  same Qdrant. `GET /documents` still lists it and `POST /answers` still uses it.
+- 1.2 The collection is not deleted on start-up.
+- 1.3 Document details are kept in Qdrant (no second database).
+
+### 2. PDF upload
+- 2.1 `POST /documents` accepts `application/pdf` and indexes its text.
+- 2.2 A PDF with no text (for example, only scanned images) returns 400 with a
+  clear message.
+- 2.3 A file larger than 10 MB returns 413.
+- 2.4 Text files work as before.
+
+### 3. Website link
+- 3.1 `POST /documents/url` with `{"url": ...}` fetches the page, keeps the
+  readable text (no scripts, styles, or menus where possible), and indexes it.
+- 3.2 Links to private, loopback, or link-local addresses are refused with 400
+  (for example `http://localhost`, `http://127.0.0.1`, `http://169.254.169.254`,
+  `http://10.0.0.1`), also after redirects.
+- 3.3 Only `http` and `https`. Timeout and a size limit apply.
+
+### 4. YouTube link
+- 4.1 `POST /documents/youtube` with `{"url": ...}` gets the video transcript
+  from the Supadata API and indexes it. The document name is the video URL.
+  Request: `GET https://api.supadata.ai/v1/transcript?url=<url>&text=true&mode=native`
+  with header `x-api-key: <SUPADATA_API_KEY>`. A 200 response has the plain
+  transcript in `content`. (`mode=native` only reads existing subtitles: no AI
+  transcription cost and no background jobs.)
+- 4.2 Only `youtube.com` and `youtu.be` links are accepted; others return 400.
+- 4.3 Any other result (no `SUPADATA_API_KEY`, a non-200 status such as 202 or
+  206, a network error, or empty text) returns 502 with a message that says to
+  upload the transcript as a text file instead. The API key never appears in a
+  response or log.
+  (Why a paid API: YouTube blocks most cloud server addresses, AWS included.)
+
+### 5. Quiz
+- 5.1 `POST /documents/{id}/quiz` with `{"count": n}` (1–10) returns n
+  questions. Each question has the chunk ID it comes from, and that chunk
+  belongs to the document. Invalid chunk IDs from the model return 502.
+- 5.2 Unknown document returns 404.
+
+### 6. Grade an answer
+- 6.1 `POST /quiz/grade` with the question, the source chunk ID, and the
+  owner's answer returns: a score (0, 1, or 2), feedback, and the points that
+  are missing. The grade uses only the source chunk.
+- 6.2 Unknown chunk ID returns 404.
+
+### 7. Password
+- 7.1 Every endpoint except `GET /health` needs HTTP Basic auth: any user
+  name, and the password from the `APP_PASSWORD` setting. A wrong or missing
+  password returns 401 with a `WWW-Authenticate: Basic` header, so a browser
+  shows its own sign-in box. The password check is constant-time.
+- 7.2 The app does not start if `APP_PASSWORD` is empty or not set.
+
+### 8. Web page
+- 8.1 `GET /` serves one page (behind the browser sign-in box). On it the
+  owner can add a file or link, ask a question and see sources, and take a quiz with grading.
+- 8.2 Checked by hand in a browser against a real run.
+
+### 9. Deployment on AWS
+- 9.1 A Dockerfile and `compose.yaml` run the app and Qdrant together.
+- 9.2 It runs on one small EC2 server in `eu-north-1`. Documents stay after a
+  server restart.
+- 9.3 `DEPLOY.md` explains each setup step in plain words.
+- 9.4 HTTPS so the password is not sent as plain text.
+
+### 10. Nothing breaks
+- 10.1 All earlier tests still pass, or are updated only where behaviour
+  changed on purpose.
+- 10.2 The README describes the new features, limits, and costs honestly.
+
+### 11. Grader evaluation (a number for the README)
+- 11.1 A benchmark script grades known answers with the real grader and
+  reports how often the grade is right. It uses HotpotQA cases with the
+  existing pinned dataset loader. For each case: the gold answer must get a
+  score of 2, and the gold answer of a different case must get 0.
+- 11.2 It prints and saves accuracy for correct answers, accuracy for wrong
+  answers, and overall accuracy. `--count` limits cost (default 50 cases).
+- 11.3 Its pure parts (case building, scoring) have tests with no API calls.
+
+## Not in this version
+Hybrid search, reranking, answer-quality tests, accounts for many users,
+scanned-PDF text recognition (OCR).
