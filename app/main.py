@@ -18,6 +18,7 @@ from app.documents import (
     generate_chunk_id,
     generate_document_id,
 )
+from app import learning
 from app.embeddings import create_embeddings
 from app.quiz import GeneratedQuiz, GradeResult, generate_quiz, grade_answer
 from app.vector_store import (
@@ -36,9 +37,11 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not os.getenv("APP_PASSWORD"):
         raise RuntimeError("APP_PASSWORD must be set")
+    app.state.db_path = os.getenv("STUDY_DB_PATH", "data/study.db")
+    learning.init_db(app.state.db_path)
     try:
         ensure_collection(qdrant_client)
         yield
@@ -123,6 +126,25 @@ class GradeRequest(BaseModel):
     question: str = Field(min_length=1)
     chunk_id: str
     answer: str = Field(min_length=1)
+
+
+class ReviewItem(BaseModel):
+    question: str
+    chunk_id: str
+    document_id: str
+    score: int
+    answer: str
+    feedback: str
+    attempted_at: str
+    attempt_count: int
+
+
+class ProgressItem(BaseModel):
+    document_id: str
+    filename: str | None
+    attempt_count: int
+    average_score: float
+    latest_attempt_at: str
 
 
 @app.get("/health")
@@ -246,7 +268,7 @@ def list_documents() -> list[DocumentSummary]:
 
 
 @app.delete("/documents/{document_id}", status_code=204)
-def delete_document(document_id: str) -> Response:
+def delete_document(document_id: str, request: Request) -> Response:
     if not scroll_payloads(document_filter(document_id, first_chunk=True)):
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -255,6 +277,7 @@ def delete_document(document_id: str) -> Response:
         points_selector=document_filter(document_id),
         wait=True,
     )
+    learning.delete_document_attempts(request.app.state.db_path, document_id)
     return Response(status_code=204)
 
 
@@ -414,11 +437,11 @@ def create_quiz(document_id: str, request: QuizRequest) -> GeneratedQuiz:
 
 
 @app.post("/quiz/grade")
-def grade_quiz_answer(request: GradeRequest) -> GradeResult:
+def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     chunk_filter = models.Filter(
         must=[
             models.FieldCondition(
-                key="chunk_id", match=models.MatchValue(value=request.chunk_id)
+                key="chunk_id", match=models.MatchValue(value=body.chunk_id)
             )
         ]
     )
@@ -426,7 +449,28 @@ def grade_quiz_answer(request: GradeRequest) -> GradeResult:
     if not payloads:
         raise HTTPException(status_code=404, detail="Chunk not found")
 
-    result = grade_answer(request.question, payloads[0]["text"], request.answer)
+    result = grade_answer(body.question, payloads[0]["text"], body.answer)
     if result is None:
         raise HTTPException(status_code=502, detail="Grading failed")
+    learning.save_attempt(
+        request.app.state.db_path, payloads[0]["document_id"], body.chunk_id,
+        body.question, body.answer, result.score, result.feedback,
+    )
     return result
+
+
+@app.get("/review")
+def review(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> list[ReviewItem]:
+    return learning.review_items(request.app.state.db_path, limit)
+
+
+@app.get("/progress")
+def progress(request: Request) -> list[ProgressItem]:
+    filenames = {
+        payload["document_id"]: payload["filename"]
+        for payload in scroll_payloads(document_filter(first_chunk=True))
+    }
+    return [
+        ProgressItem(filename=filenames.get(row["document_id"]), **row)
+        for row in learning.progress_items(request.app.state.db_path)
+    ]

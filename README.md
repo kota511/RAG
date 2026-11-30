@@ -135,6 +135,18 @@ uv run --group benchmark --env-file .env python -m benchmarks.quiz_grading --cou
 
 Grader accuracy: not measured yet.
 
+## Study progress
+
+Every successful `POST /quiz/grade` saves the attempt in SQLite. The file is set
+by `STUDY_DB_PATH` (default `data/study.db`).
+
+- `GET /review?limit=20` lists questions to study again: the latest attempt of
+  the question scored below 2. Oldest first. `limit` is 1 to 100.
+- `GET /progress` lists each document with attempts: attempt count, average
+  score (0 to 2) and the time of the latest attempt.
+
+Deleting a document also deletes its attempts.
+
 ## Tests
 
 The test suite uses mocked OpenAI calls and in-memory Qdrant, so it consumes no
