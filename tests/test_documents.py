@@ -209,7 +209,7 @@ def test_fetches_uploaded_document() -> None:
 def test_upload_rejects_unsupported_type() -> None:
     response = client.post(
         "/documents",
-        files={"file": ("notes.pdf", "%PDF-1.7", "application/pdf")},
+        files={"file": ("photo.png", b"x", "image/png")},
     )
 
     assert response.status_code == 415
