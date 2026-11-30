@@ -68,6 +68,10 @@ Each line is checked by a test, a command, or a real run.
 - 8.1 `GET /` serves one page (behind the browser sign-in box). On it the
   owner can add a file or link, ask a question and see sources, and take a quiz with grading.
 - 8.2 Checked by hand in a browser against a real run.
+- 8.3 The page follows the style rules in `DESIGN.md` (a copy of the Notion
+  style file from VoltAgent/awesome-design-md): colours, fonts, spacing.
+  Style only: no other company's name, logo, or images.
+- 8.4 The page works on a phone screen (375 px wide) with no sideways scroll.
 
 ### 9. Deployment on AWS
 - 9.1 A Dockerfile and `compose.yaml` run the app and Qdrant together.

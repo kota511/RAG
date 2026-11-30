@@ -1,7 +1,12 @@
+import base64
+import binascii
+import os
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from qdrant_client import models
 
@@ -17,8 +22,8 @@ from app.embeddings import create_embeddings
 from app.vector_store import (
     COLLECTION_NAME,
     create_qdrant_client,
+    ensure_collection,
     generate_point_id,
-    reset_collection,
 )
 
 qdrant_client = create_qdrant_client()
@@ -26,19 +31,42 @@ qdrant_client = create_qdrant_client()
 INSUFFICIENT_CONTEXT_ANSWER = (
     "I don't have enough information in the uploaded documents to answer that question."
 )
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if not os.getenv("APP_PASSWORD"):
+        raise RuntimeError("APP_PASSWORD must be set")
     try:
-        stored_documents.clear()
-        reset_collection(qdrant_client)
+        ensure_collection(qdrant_client)
         yield
     finally:
         qdrant_client.close()
 
 
 app = FastAPI(title="RAG API", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def require_password(request: Request, call_next):
+    # A middleware also covers /docs, /redoc and /openapi.json, and runs before validation.
+    if request.url.path != "/health":
+        try:
+            scheme, _, encoded = request.headers.get("authorization", "").partition(" ")
+            if scheme.lower() != "basic":
+                raise ValueError
+            _, _, password = base64.b64decode(encoded, validate=True).partition(b":")
+        except (ValueError, binascii.Error):
+            password = None
+        expected = os.environ["APP_PASSWORD"].encode()
+        if password is None or not secrets.compare_digest(password, expected):
+            return JSONResponse(
+                {"detail": "Not authenticated"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Basic"},
+            )
+    return await call_next(request)
 
 
 class DocumentChunk(BaseModel):
@@ -86,9 +114,6 @@ class AnswerResponse(BaseModel):
     citations: list[SearchResult]
 
 
-stored_documents: dict[str, DocumentUploadResponse] = {}
-
-
 @app.get("/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
@@ -98,6 +123,9 @@ def health_check() -> dict[str, str]:
 async def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
     if file.content_type != "text/plain":
         raise HTTPException(status_code=415, detail="Unsupported file type")
+
+    if file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File is too large")
 
     contents = await file.read()
     try:
@@ -145,6 +173,19 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
                     "chunk_id": chunk.chunk_id,
                     "chunk_index": chunk.chunk_index,
                     "text": chunk.text,
+                    # Document details live on the first chunk only.
+                    **(
+                        {
+                            "filename": response.filename,
+                            "content_type": response.content_type,
+                            "size_bytes": response.size_bytes,
+                            "character_count": response.character_count,
+                            "chunk_count": response.chunk_count,
+                            "document_text": text,
+                        }
+                        if chunk.chunk_index == 0
+                        else {}
+                    ),
                 },
             )
             for chunk, embedding in zip(chunks, embeddings)
@@ -152,54 +193,85 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
         wait=True,
     )
 
-    stored_documents[document_id] = response
     return response
+
+
+def document_filter(document_id: str | None = None, first_chunk: bool = False) -> models.Filter:
+    conditions = []
+    if document_id is not None:
+        conditions.append(
+            models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))
+        )
+    if first_chunk:
+        conditions.append(
+            models.FieldCondition(key="chunk_index", match=models.MatchValue(value=0))
+        )
+    return models.Filter(must=conditions)
+
+
+def scroll_payloads(scroll_filter: models.Filter) -> list[dict]:
+    payloads = []
+    offset = None
+    while True:
+        points, offset = qdrant_client.scroll(
+            collection_name=COLLECTION_NAME,
+            scroll_filter=scroll_filter,
+            limit=256,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+        payloads.extend(point.payload for point in points)
+        if offset is None:
+            return payloads
 
 
 @app.get("/documents")
 def list_documents() -> list[DocumentSummary]:
     return [
-        DocumentSummary(
-            document_id=document.document_id,
-            filename=document.filename,
-            content_type=document.content_type,
-            size_bytes=document.size_bytes,
-            character_count=document.character_count,
-            chunk_count=document.chunk_count,
-        )
-        for document in stored_documents.values()
+        DocumentSummary(**{key: payload[key] for key in DocumentSummary.model_fields})
+        for payload in scroll_payloads(document_filter(first_chunk=True))
     ]
 
 
 @app.delete("/documents/{document_id}", status_code=204)
 def delete_document(document_id: str) -> Response:
-    if document_id not in stored_documents:
+    if not scroll_payloads(document_filter(document_id, first_chunk=True)):
         raise HTTPException(status_code=404, detail="Document not found")
 
     qdrant_client.delete(
         collection_name=COLLECTION_NAME,
-        points_selector=models.Filter(
-            must=[
-                models.FieldCondition(
-                    key="document_id",
-                    match=models.MatchValue(value=document_id),
-                )
-            ]
-        ),
+        points_selector=document_filter(document_id),
         wait=True,
     )
-
-    del stored_documents[document_id]
     return Response(status_code=204)
 
 
 @app.get("/documents/{document_id}")
 def get_document(document_id: str) -> DocumentUploadResponse:
-    document = stored_documents.get(document_id)
-    if document is None:
+    payloads = scroll_payloads(document_filter(document_id))
+    if not payloads:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    return document
+    payloads.sort(key=lambda payload: payload["chunk_index"])
+    first = payloads[0]
+    return DocumentUploadResponse(
+        document_id=document_id,
+        filename=first["filename"],
+        content_type=first["content_type"],
+        size_bytes=first["size_bytes"],
+        text=first["document_text"],
+        character_count=first["character_count"],
+        chunk_count=first["chunk_count"],
+        chunks=[
+            DocumentChunk(
+                chunk_index=payload["chunk_index"],
+                text=payload["text"],
+                chunk_id=payload["chunk_id"],
+            )
+            for payload in payloads
+        ],
+    )
 
 
 @app.get("/search")
@@ -209,21 +281,20 @@ def search_documents(
 ) -> list[SearchResult]:
     results: list[SearchResult] = []
 
-    for document in stored_documents.values():
-        for chunk in document.chunks:
-            score = calculate_lexical_score(query, chunk.text)
-            if score == 0:
-                continue
+    for payload in scroll_payloads(models.Filter()):
+        score = calculate_lexical_score(query, payload["text"])
+        if score == 0:
+            continue
 
-            results.append(
-                SearchResult(
-                    document_id=document.document_id,
-                    chunk_id=chunk.chunk_id,
-                    chunk_index=chunk.chunk_index,
-                    text=chunk.text,
-                    score=float(score),
-                )
+        results.append(
+            SearchResult(
+                document_id=payload["document_id"],
+                chunk_id=payload["chunk_id"],
+                chunk_index=payload["chunk_index"],
+                text=payload["text"],
+                score=float(score),
             )
+        )
 
     results.sort(key=lambda result: result.score, reverse=True)
     return results[:limit]
