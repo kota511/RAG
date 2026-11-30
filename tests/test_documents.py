@@ -15,17 +15,18 @@ from app.main import (
     INSUFFICIENT_CONTEXT_ANSWER,
     SearchResult,
     app,
-    stored_documents,
 )
 from app.vector_store import (
     COLLECTION_NAME,
     EMBEDDING_SIZE,
     ensure_collection,
     generate_point_id,
-    reset_collection,
 )
 
+TEST_PASSWORD = "test-password"
+
 client = TestClient(app)
+client.auth = ("test-user", TEST_PASSWORD)
 
 
 def test_health_check_returns_ok() -> None:
@@ -46,15 +47,13 @@ def fake_embeddings(texts: list[str]) -> list[list[float]]:
 def reset_application_state(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[QdrantClient]:
-    stored_documents.clear()
+    monkeypatch.setenv("APP_PASSWORD", TEST_PASSWORD)
     monkeypatch.setattr("app.main.create_embeddings", fake_embeddings)
     test_qdrant_client = QdrantClient(":memory:")
     monkeypatch.setattr("app.main.qdrant_client", test_qdrant_client)
 
     with client:
         yield test_qdrant_client
-
-    stored_documents.clear()
 
 
 def semantic_test_embeddings(texts: list[str]) -> list[list[float]]:
@@ -95,27 +94,6 @@ def test_ensure_collection_keeps_existing_points(
     assert vectors.size == EMBEDDING_SIZE
     assert vectors.distance == models.Distance.COSINE
     assert point_count == 1
-
-
-def test_reset_collection_removes_stale_points(
-    reset_application_state: QdrantClient,
-) -> None:
-    reset_application_state.upsert(
-        collection_name=COLLECTION_NAME,
-        points=[
-            models.PointStruct(
-                id=1,
-                vector=[1.0] * EMBEDDING_SIZE,
-            )
-        ],
-    )
-
-    reset_collection(reset_application_state)
-
-    assert reset_application_state.count(
-        collection_name=COLLECTION_NAME,
-        exact=True,
-    ).count == 0
 
 
 def test_chunks_text_on_sentence_boundaries() -> None:
