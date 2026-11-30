@@ -11,7 +11,7 @@ framework.
 ## Architecture
 
 ```text
-UTF-8 text upload -> sentence-aware chunks -> OpenAI embeddings
+text, PDF, web page, or YouTube transcript -> sentence-aware chunks -> OpenAI embeddings
 -> Qdrant cosine search -> OpenAI Responses API -> citation validation
 ```
 
@@ -36,7 +36,8 @@ uv run --env-file .env uvicorn app.main:app --reload
 ```
 
 Set `OPENAI_API_KEY` and `APP_PASSWORD` in `.env`. The application does not
-start without `APP_PASSWORD`. Every endpoint except `/health` (including
+start without `APP_PASSWORD`. Set `SUPADATA_API_KEY` only if you want to add
+YouTube links. Every endpoint except `/health` (including
 `/docs`) asks for HTTP Basic authentication: use any user name and the
 password. Then open the interactive API documentation at
 <http://127.0.0.1:8000/docs>.
@@ -45,6 +46,8 @@ Example:
 
 ```powershell
 curl.exe -u user:YOUR_PASSWORD -F "file=@notes.txt;type=text/plain" http://127.0.0.1:8000/documents
+curl.exe -u user:YOUR_PASSWORD -F "file=@notes.pdf;type=application/pdf" http://127.0.0.1:8000/documents
+curl.exe -u user:YOUR_PASSWORD -H "Content-Type: application/json" -d '{\"url\": \"https://example.com\"}' http://127.0.0.1:8000/documents/url
 
 $body = @{
     question = "What do the uploaded notes say?"
@@ -63,7 +66,9 @@ Invoke-RestMethod `
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/health` | Health check |
-| `POST` | `/documents` | Upload and index a UTF-8 text file |
+| `POST` | `/documents` | Upload and index a UTF-8 text file or a PDF |
+| `POST` | `/documents/url` | Fetch a web page (`{"url": ...}`) and index its visible text |
+| `POST` | `/documents/youtube` | Get a YouTube transcript (`{"url": ...}`) and index it |
 | `GET` | `/documents` | List uploaded documents |
 | `GET` | `/documents/{id}` | Fetch a document and its chunks |
 | `DELETE` | `/documents/{id}` | Delete a document and its vectors |
@@ -132,7 +137,20 @@ uv run pytest --cov=app --cov-report=term-missing
 ## Limitations
 
 - Documents are stored in Qdrant and survive restarts.
-- Uploads are limited to UTF-8 `text/plain` files of at most 10 MiB.
+- Uploads are limited to UTF-8 `text/plain` files and PDFs of at most 10 MiB.
+- PDFs need a text layer. Scanned pages without text are refused (no OCR).
+- Web pages: only `http` and `https`. Links to private, loopback, link-local
+  (including the AWS metadata address), multicast, or reserved addresses are
+  refused, also after each redirect (at most 5). The page must answer within
+  10 seconds per network step and be at most 10 MiB. Pages are read as UTF-8,
+  and scripts, styles, and `<nav>` menus are dropped.
+- Known gap: the address check and the real request each look up the host
+  name, so a host that changes its DNS answer between the two (DNS
+  rebinding) can still reach a private address. This is accepted for a
+  one-owner app.
+- YouTube links use the paid Supadata API and need `SUPADATA_API_KEY`. Only
+  existing subtitles are read (`mode=native`). If there is no transcript or
+  the call fails, the API returns 502: upload the transcript as a text file.
 - Authentication is one shared password. There is no production deployment
   configuration.
 - Live application and benchmark runs use paid OpenAI APIs.

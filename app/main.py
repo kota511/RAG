@@ -16,11 +16,13 @@ from app.documents import (
     calculate_lexical_score,
     chunk_text,
     extract_text_from_bytes,
+    extract_text_from_html,
     extract_text_from_pdf,
     generate_chunk_id,
     generate_document_id,
 )
 from app.embeddings import create_embeddings
+from app.sources import fetch_page, fetch_youtube_transcript
 from app.vector_store import (
     COLLECTION_NAME,
     create_qdrant_client,
@@ -88,6 +90,10 @@ class DocumentUploadResponse(BaseModel):
     document_id: str
 
 
+class LinkRequest(BaseModel):
+    url: str = Field(min_length=1)
+
+
 class SearchResult(BaseModel):
     document_id: str
     chunk_id: str
@@ -149,6 +155,21 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
             raise HTTPException(status_code=400, detail="File is empty")
 
     return index_document(text, file.filename, file.content_type, len(contents))
+
+
+@app.post("/documents/url")
+def add_web_page(request: LinkRequest) -> DocumentUploadResponse:
+    contents = fetch_page(request.url)
+    text = extract_text_from_html(contents)
+    if not text:
+        raise HTTPException(status_code=400, detail="Page has no readable text")
+    return index_document(text, request.url, "text/html", len(contents))
+
+
+@app.post("/documents/youtube")
+def add_youtube_video(request: LinkRequest) -> DocumentUploadResponse:
+    text = fetch_youtube_transcript(request.url)
+    return index_document(text, request.url, "text/plain", len(text.encode()))
 
 
 def index_document(
