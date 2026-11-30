@@ -75,6 +75,8 @@ Invoke-RestMethod `
 | `GET` | `/search` | Lexical chunk search |
 | `GET` | `/semantic-search` | Embedding-based chunk search |
 | `POST` | `/answers` | Generate a grounded answer with citations |
+| `POST` | `/documents/{id}/quiz` | Write 1 to 10 quiz questions (`{"count": n}`), each tied to a chunk ID |
+| `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`) against the stored chunk: score 0, 1 or 2, feedback, missing points |
 
 ## HotpotQA retrieval evaluation
 
@@ -124,6 +126,31 @@ Analyze either report offline without OpenAI or Docker:
 ```powershell
 uv run python -m benchmarks.hotpotqa_failures --input benchmark_results/hotpotqa_sentence_chunks.json
 ```
+
+## Quiz grader evaluation
+
+The benchmark grades HotpotQA gold answers with the real grader. For each case,
+the gold answer should score 2, and the gold answer of the next case should
+score 0. It prints and saves accuracy for correct answers, for wrong answers,
+and overall. Each case makes one or two paid OpenAI calls.
+
+```powershell
+uv run --group benchmark --env-file .env python -m benchmarks.quiz_grading --count 50
+```
+
+Grader accuracy: not measured yet.
+
+## Study progress
+
+Every successful `POST /quiz/grade` saves the attempt in SQLite. The file is set
+by `STUDY_DB_PATH` (default `data/study.db`).
+
+- `GET /review?limit=20` lists questions to study again: the latest attempt of
+  the question scored below 2. Oldest first. `limit` is 1 to 100.
+- `GET /progress` lists each document with attempts: attempt count, average
+  score (0 to 2) and the time of the latest attempt.
+
+Deleting a document also deletes its attempts.
 
 ## Tests
 
