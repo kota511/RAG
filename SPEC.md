@@ -94,6 +94,23 @@ Each line is checked by a test, a command, or a real run.
   answers, and overall accuracy. `--count` limits cost (default 50 cases).
 - 11.3 Its pure parts (case building, scoring) have tests with no API calls.
 
+### 12. Learning record
+- 12.1 Every successful `POST /quiz/grade` saves one attempt: the document ID
+  and chunk ID, the question, the owner's answer, the score, the feedback, and
+  the time (UTC). Failed grades (404, 502, 422, 401) save nothing.
+- 12.2 Attempts are kept in SQLite, in the file named by the `STUDY_DB_PATH`
+  setting (default `data/study.db`). They survive an app restart.
+- 12.3 `GET /review?limit=n` (n from 1 to 100, default 20) lists questions to
+  study again. For each distinct question (same chunk ID and same question
+  text) only the latest attempt counts. A question is listed when its latest
+  score is below 2. Oldest first (by the time of that latest attempt). Each
+  item has: question, chunk ID, document ID, latest score, latest answer,
+  feedback, time, and how many times it was attempted.
+- 12.4 `GET /progress` lists, for each document with at least one attempt:
+  document ID, file name, number of attempts, average score (0 to 2), and the
+  time of the latest attempt.
+- 12.5 `DELETE /documents/{id}` also deletes that document's attempts.
+
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,
 scanned-PDF text recognition (OCR).
