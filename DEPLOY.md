@@ -1,0 +1,249 @@
+# Deploy on one EC2 server
+
+This guide puts the whole app on one Amazon EC2 server in `eu-north-1`
+(Stockholm). Three containers run on it:
+
+- `caddy` gets a free HTTPS certificate and sends requests to the app.
+  Only Caddy is open to the internet (ports 80 and 443).
+- `app` is the FastAPI study assistant. It is not open to the internet.
+- `qdrant` stores the document vectors. It is not open to the internet.
+
+Documents (Qdrant) and quiz attempts (SQLite) are kept in Docker volumes, so
+they stay after a restart.
+
+Status: these steps were written but **not tested** end to end. The commands
+were not run against AWS or on the server.
+
+## What you need
+
+- The AWS CLI v2, signed in with the profile `rag`.
+- An OpenAI API key, and a Supadata API key if you want YouTube links.
+- PowerShell on your computer. The commands on the server are Linux (bash).
+
+Set the profile and Region once in each PowerShell window:
+
+```powershell
+$env:AWS_PROFILE = "rag"
+$env:AWS_DEFAULT_REGION = "eu-north-1"
+```
+
+## 1. Choose the server size
+
+| Type | Memory | Trade-off |
+|---|---|---|
+| `t3.small` (recommended) | 2 GiB | Enough for Qdrant, the app, Caddy, and the Docker build. Costs about twice as much as `t3.micro`. |
+| `t3.micro` | 1 GiB | Cheaper, but the build and Qdrant can run out of memory. Add swap (step 4) if you use it. |
+
+Both are "burstable": short busy periods are fine for one owner.
+
+## 2. Create a key pair and a security group
+
+The key pair lets you log in with SSH. The security group is the firewall.
+
+```powershell
+aws ec2 create-key-pair --key-name rag-key --key-type ed25519 --query KeyMaterial --output text | Out-File -Encoding ascii rag-key.pem
+icacls rag-key.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"
+```
+
+Keep `rag-key.pem` private. Do not commit it.
+
+```powershell
+$myIp = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
+$sg = aws ec2 create-security-group --group-name rag-web --description "RAG study assistant" --query GroupId --output text
+aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 22 --cidr "$myIp/32"
+aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 80 --cidr 0.0.0.0/0
+aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 443 --cidr 0.0.0.0/0
+```
+
+- Port 22 (SSH) is open only to your own IP address.
+- Ports 80 and 443 are open to everyone. Caddy needs port 80 to get the
+  certificate, and it sends HTTP visitors to HTTPS.
+- If your home IP address changes, add a new port 22 rule for the new address.
+
+## 3. Start the server and give it a fixed IP address
+
+This uses Ubuntu 24.04, a 20 GiB disk, and IMDSv2 (a safer metadata setting).
+
+```powershell
+$id = aws ec2 run-instances `
+  --image-id resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id `
+  --instance-type t3.small `
+  --key-name rag-key `
+  --security-group-ids $sg `
+  --block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=20,VolumeType=gp3}" `
+  --metadata-options "HttpTokens=required" `
+  --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=rag}]" `
+  --query "Instances[0].InstanceId" --output text
+aws ec2 wait instance-running --instance-ids $id
+```
+
+An Elastic IP address stays the same when you stop and start the server. Without
+it, the address (and so the HTTPS name) changes after each stop.
+
+```powershell
+$alloc = aws ec2 allocate-address --domain vpc --query AllocationId --output text
+aws ec2 associate-address --instance-id $id --allocation-id $alloc
+$ip = aws ec2 describe-addresses --allocation-ids $alloc --query "Addresses[0].PublicIp" --output text
+$site = ($ip -replace '\.', '-') + ".sslip.io"
+$site
+```
+
+`$site` is your free HTTPS name, for example `13-48-1-2.sslip.io`. The free
+sslip.io service turns that name back into your IP address.
+
+Write down `$id`, `$alloc`, `$sg`, and `$site`. You need them later.
+
+## 4. Install Docker on the server
+
+Log in:
+
+```powershell
+ssh -i rag-key.pem ubuntu@$ip
+```
+
+On the server, install Docker with Docker's install script. It also installs
+the Compose plugin:
+
+```bash
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+sudo usermod -aG docker ubuntu
+exit
+```
+
+Log in again so that the `docker` group applies.
+
+Only for `t3.micro`: add 2 GiB of swap so the build does not run out of memory.
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+## 5. Copy the code
+
+On your computer, in the project folder. `git archive` packs only committed
+files, so your local `.env` is not copied.
+
+```powershell
+git archive --format=tar.gz -o rag.tar.gz HEAD
+scp -i rag-key.pem rag.tar.gz ubuntu@${ip}:~
+```
+
+On the server:
+
+```bash
+mkdir -p ~/rag
+tar -xzf ~/rag.tar.gz -C ~/rag
+```
+
+## 6. Create `.env` on the server
+
+The settings live only on the server. Never commit this file.
+
+```bash
+nano ~/rag/.env
+chmod 600 ~/rag/.env
+```
+
+Put these lines in it:
+
+| Variable | What it is |
+|---|---|
+| `OPENAI_API_KEY` | Your OpenAI API key. |
+| `APP_PASSWORD` | The password for the browser sign-in box. Use a long random one. |
+| `SUPADATA_API_KEY` | Supadata key for YouTube links. Leave empty if you do not use YouTube. |
+| `SITE_ADDRESS` | The name from step 3, for example `13-48-1-2.sslip.io`. |
+
+`compose.yaml` sets `QDRANT_URL` and `STUDY_DB_PATH` for the containers, so you
+do not need them here.
+
+## 7. Start the app
+
+```bash
+cd ~/rag
+docker compose up -d --build
+docker compose ps
+```
+
+Open `https://<your site name>/` in a browser. The browser asks for a user
+name and password: use any user name and `APP_PASSWORD`. Caddy can take a
+minute to get the certificate the first time.
+
+The containers start again by themselves after a server restart
+(`restart: unless-stopped`).
+
+## Update to a new version
+
+Repeat step 5 (new archive, copy, unpack over the old files), then on the server:
+
+```bash
+cd ~/rag
+docker compose up -d --build
+```
+
+Unpacking over the old folder does not delete files that you removed from the
+project. `.env` and the data volumes are kept.
+
+## See the logs
+
+```bash
+cd ~/rag
+docker compose logs -f app
+docker compose logs caddy
+docker compose logs qdrant
+```
+
+## Back up the data
+
+The volumes are named after the folder (`rag`): `rag_qdrant_data` (documents)
+and `rag_study_data` (quiz attempts). Stop the app and Qdrant first so the
+files do not change during the copy:
+
+```bash
+cd ~/rag
+docker compose stop app qdrant
+docker run --rm -v rag_qdrant_data:/data -v "$PWD":/backup alpine:3.20 tar -czf /backup/qdrant_data.tgz -C /data .
+docker run --rm -v rag_study_data:/data -v "$PWD":/backup alpine:3.20 tar -czf /backup/study_data.tgz -C /data .
+docker compose start qdrant app
+```
+
+Copy the backups to your computer (in PowerShell):
+
+```powershell
+scp -i rag-key.pem "ubuntu@${ip}:~/rag/*.tgz" .
+```
+
+## Stop the costs
+
+- **Pause:** stop the server. You do not pay for the server while it is stopped,
+  but you still pay for the disk and the Elastic IP address.
+
+  ```powershell
+  aws ec2 stop-instances --instance-ids $id
+  aws ec2 start-instances --instance-ids $id
+  ```
+
+- **Remove everything:** this deletes the server disk and all data. Back up first.
+
+  ```powershell
+  aws ec2 terminate-instances --instance-ids $id
+  aws ec2 wait instance-terminated --instance-ids $id
+  aws ec2 release-address --allocation-id $alloc
+  aws ec2 delete-security-group --group-id $sg
+  aws ec2 delete-key-pair --key-name rag-key
+  ```
+
+AWS charges for public IPv4 addresses, also an Elastic IP address that is not
+in use. Release it when you remove the server. Check the cost in the AWS
+Billing and Cost Management console.
+
+## Known limits
+
+- One server: if it fails, the app is down until you start a new one from a backup.
+- sslip.io is a free third-party name service. If it is down, the name does not work.
+- Let's Encrypt limits how many certificates a domain gets each week. sslip.io
+  names are shared by many users, so the first certificate can fail. Not tested.

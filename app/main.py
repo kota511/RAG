@@ -4,9 +4,10 @@ import os
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from pypdf.errors import PyPdfError
 from qdrant_client import models
@@ -38,6 +39,7 @@ INSUFFICIENT_CONTEXT_ANSWER = (
     "I don't have enough information in the uploaded documents to answer that question."
 )
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 
 
 @asynccontextmanager
@@ -153,6 +155,11 @@ class ProgressItem(BaseModel):
     attempt_count: int
     average_score: float
     latest_attempt_at: str
+
+
+@app.get("/", include_in_schema=False)
+def index_page() -> FileResponse:
+    return FileResponse(INDEX_PAGE)
 
 
 @app.get("/health")
