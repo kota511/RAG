@@ -67,6 +67,11 @@ Each line is checked by a test, a command, or a real run.
 ### 8. Web page
 - 8.1 `GET /` serves one page (behind the browser sign-in box). On it the
   owner can add a file or link, ask a question and see sources, and take a quiz with grading.
+- 8.1a Layout follows the common AI chat app pattern: a Sources panel on the
+  left (add file, website, or YouTube; list; delete), a Chat thread in the
+  centre (answers with numbered source chips that expand to the passage, input
+  fixed at the bottom), and a Study panel on the right (Quiz, Review,
+  Progress tabs). On a phone, one panel at a time with a bottom tab bar.
 - 8.2 Checked by hand in a browser against a real run.
 - 8.3 The page follows the style rules in `DESIGN.md` (a copy of the Notion
   style file from VoltAgent/awesome-design-md): colours, fonts, spacing.
@@ -110,6 +115,38 @@ Each line is checked by a test, a command, or a real run.
   document ID, file name, number of attempts, average score (0 to 2), and the
   time of the latest attempt.
 - 12.5 `DELETE /documents/{id}` also deletes that document's attempts.
+
+### 13. Robustness (from review round 1)
+- 13.1 Embeddings are requested in batches of at most 100 texts per call, in
+  order, so a 10 MB document works (OpenAI refuses more than 2048 inputs or
+  300k tokens in one call).
+- 13.2 A quiz sends at most 20 chunks to the model. When a document has more,
+  pick 20 spread evenly from first to last (always including the first and
+  last chunk), in document order.
+- 13.3 Any OpenAI client error (timeout, rate limit, connection, server error)
+  during upload, answers, quiz, or grade returns 502 with a short message,
+  never 500, and saves nothing.
+- 13.4 Any error while reading a PDF (not only pypdf's own error type)
+  returns 400 "File is not a readable PDF".
+- 13.5 A text file or page that is only whitespace returns 400, like an empty
+  file.
+- 13.6 Website links use the response content type: HTML (or no content
+  type) is read as HTML, `text/plain` as text, `application/pdf` as a PDF
+  (same rules as PDF upload). Any other type returns 415.
+- 13.7 Website requests ask for `Accept-Encoding: identity`. A response with
+  any other `Content-Encoding` is refused with 502 (prevents a small
+  compressed page from using a lot of memory).
+- 13.8 IPv6 addresses that carry an IPv4 address (NAT64 `64:ff9b::/96` and
+  IPv4-compatible `::a.b.c.d`) are refused like private addresses.
+- 13.9 A grade whose document is deleted while the model is grading saves no
+  attempt and returns 404.
+- 13.10 Benchmark: a group with no cases reports `null` accuracy, not 0.0; a
+  failed grade is counted as an error and the run continues; the saved report
+  names HotpotQA cases and grading cases separately.
+- 13.11 DNS rebinding (the second DNS lookup inside the HTTP client) is an
+  accepted, documented limit for this one-owner app. Deployment reduces the
+  impact: the EC2 instance requires IMDSv2, Qdrant needs an API key, and
+  Caddy caps request bodies at 11 MB.
 
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,
