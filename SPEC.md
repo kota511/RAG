@@ -250,18 +250,22 @@ Each line is checked by a test, a command, or a real run.
   account closes and AWS keeps the content 90 days; upgrading to the Paid plan
   keeps the account and carries over unused credit. Source: AWS docs
   free-tier-plans page.
-- 16.3 Stack policy: `infra/stack-policy.json` denies `Update:Replace` on the
-  instance (allows all other updates); DEPLOY.md applies it right after the
+- 16.3 Stack policy: `infra/stack-policy.json` denies `Update:Replace` and
+  `Update:Delete` on the instance (allows all other updates); DEPLOY.md applies it right after the
   create step with `aws cloudformation set-stack-policy`, and says what it
   protects against.
 - 16.4 DEPLOY.md update flow: for an SSH address change, run the change set
   first (it only changes the firewall), then back up; for other changes, back
-  up first. Only `Replacement` `False` may be run; `True` or `Conditional`
-  means stop. The update command keeps the current instance size (it says to
-  set `InstanceType` to the size in use, or leaves it out). The change set ID
+  up first. Only an `Instance` row with `Action` `Modify` and `Replacement`
+  `False` may be run; `True`, `Conditional`, `Remove`, or a missing `Instance`
+  row means stop. The update command leaves `InstanceType` out, so the
+  current size is kept. The "new PowerShell window" block starts by moving to
+  the project folder. The change set ID
   is read with a command, not copied by hand. A "new PowerShell window" block
   sets `$key`, `$ip`, `$id`, `$site`, and `$backup` again. Backup files are
-  owned by `ubuntu` and carry the date in their names. A first step asks the
+  owned by `ubuntu` and carry the date and time in their names. Restore uses
+  one backup name typed once (no working default), checks that the backup
+  file exists before it empties a volume. A first step asks the
   owner to confirm the Region in AWS Settings (Overview > Additional Info >
   Region).
 - 16.5 README: plain text is read as UTF-8; a web page uses the charset in its
