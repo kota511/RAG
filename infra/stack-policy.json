@@ -2,7 +2,7 @@
   "Statement": [
     {
       "Effect": "Deny",
-      "Action": "Update:Replace",
+      "Action": ["Update:Replace", "Update:Delete"],
       "Principal": "*",
       "Resource": "LogicalResourceId/Instance"
     },

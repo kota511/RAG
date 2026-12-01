@@ -36,10 +36,15 @@ $env:AWS_DEFAULT_REGION = "eu-north-1"
 
 ### If you open a new PowerShell window
 
-A new window loses the variables from earlier steps. Set them again. Use
-your own values for `$ip` and `$id` (steps 3 and 4 show how to read them):
+A new window loses the variables from earlier steps, and it does not start in
+your project folder. The commands in this guide use paths like
+`infra/rag.yaml`, so they must run from the project folder. Move there first,
+then set the variables again. Use your own folder (`D:\Projects\RAG` is an
+example) and your own values for `$ip` and `$id` (steps 3 and 4 show how to
+read them):
 
 ```powershell
+cd D:\Projects\RAG   # set this to your project folder
 $env:AWS_PROFILE = "rag"
 $env:AWS_DEFAULT_REGION = "eu-north-1"
 $key = "$HOME\.ssh\rag-key.pem"
@@ -125,10 +130,13 @@ for updates. It would change an existing stack at once. See "Update the
 server" below.
 
 Now apply the stack policy. A new stack has no policy, so every update is
-allowed on every resource. The file `infra/stack-policy.json` denies any
-update that would replace the server (`Instance`). It allows all other
-updates. This protects the server disk and your data from a replacement that
-you did not mean to run.
+allowed on every resource. The file `infra/stack-policy.json` denies two kinds
+of update on the server (`Instance`): a replacement (`Update:Replace`) and a
+removal (`Update:Delete`, for example when the server is deleted or renamed in
+the template). It allows all other updates. This protects the server disk and
+your data from a replacement or removal that you did not mean to run. It does
+not protect against deleting the whole stack, and it does not guard the other
+resources.
 
 ```powershell
 aws cloudformation set-stack-policy --stack-name rag --stack-policy-body file://infra/stack-policy.json
@@ -258,22 +266,22 @@ The containers start again by themselves after a server restart
 
 Use this to change the size or the SSH address (for example, when your home IP
 address changes). Do not give `ImageId` here. The stack keeps its old value.
-The stack policy (step 3) also blocks any update that replaces the server.
+The stack policy (step 3) also blocks any update that replaces or removes the server.
 
-First set the size you use now. The command must keep it:
+The command below does not set `InstanceType`. When you leave a parameter
+out, `aws cloudformation deploy` keeps the value the stack has now, so the
+current size stays. To change the size, add `InstanceType=t3.micro` (or
+`InstanceType=t3.small`) to the end of the `--parameter-overrides` line by
+hand. Then follow the "Any other change" flow below (back up first).
 
-```powershell
-$type = "t3.small"   # set this to the size in use: t3.small or t3.micro
-```
-
-Then make a change set. The flag `--no-execute-changeset` makes it, but does
+Make a change set. The flag `--no-execute-changeset` makes it, but does
 not run it:
 
 ```powershell
 $myIp = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 aws cloudformation deploy --stack-name rag --template-file infra/rag.yaml `
   --no-execute-changeset `
-  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=$type
+  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32"
 ```
 
 The command prints a suggested command that holds the change set ID (a long
@@ -284,10 +292,16 @@ $cs = aws cloudformation list-change-sets --stack-name rag --query "sort_by(Summ
 aws cloudformation describe-change-set --stack-name rag --change-set-name $cs --query "Changes[].ResourceChange.[LogicalResourceId,Action,Replacement]" --output table
 ```
 
-Look at the row for `Instance`. Only `False` may be run. If `Replacement` is
-`True` or `Conditional`, **stop**. You cannot know that `Conditional` is safe,
-and a replacement deletes the server disk and all your data. Delete the change
-set and ask for help.
+Look at the row for `Instance`. Run the change set only if `Action` is
+`Modify` and `Replacement` is `False`. **Stop** in each other case:
+
+- `Replacement` is `True` or `Conditional`. You cannot know that `Conditional`
+  is safe, and a replacement deletes the server disk and all your data.
+- `Action` is `Remove`. A removed server has no `Replacement` value.
+- There is no `Instance` row. Then the change set does not show what happens
+  to the server.
+
+Delete the change set and ask for help.
 
 ```powershell
 aws cloudformation delete-change-set --stack-name rag --change-set-name $cs
@@ -340,7 +354,7 @@ during the copy:
 ```bash
 mkdir -p ~/backups
 cd ~/rag
-d=$(date +%F)
+d=$(date +%F-%H%M)
 docker compose stop app qdrant
 docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/qdrant_data-$d.tgz -C /data .
 docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/study_data-$d.tgz -C /data .
@@ -348,8 +362,9 @@ docker compose start qdrant app
 sudo chown ubuntu:ubuntu ~/backups/*.tgz
 ```
 
-The file names carry the date (`qdrant_data-$(date +%F).tgz`), so a new backup
-does not overwrite the earlier one. The container runs as root, so it writes
+The file names carry the date and time (for example
+`qdrant_data-2026-12-01-1430.tgz`), so a new backup does not overwrite an
+earlier one, unless you make two in the same minute. The container runs as root, so it writes
 the files as root. The `chown` line gives them to `ubuntu`, so you can copy
 and replace them later.
 
@@ -369,25 +384,34 @@ Use this on a new server, or after data loss. The server must have Docker, the
 code (step 5), and `.env` (step 6). Start the stack once with
 `docker compose up -d --build` so the volumes exist.
 
-Choose the backup date you want (the date in the file names). Copy the two
-backup files with that date to the server (PowerShell):
+Choose the backup you want. The name is the date and time in the file names
+(for example `2026-12-01-1430`). Type it once, in the first line below. There
+is no default, so if you forget to edit it, the commands fail and nothing is
+deleted. Copy the two backup files to the server (PowerShell):
 
 ```powershell
-$day = "2026-12-01"   # set this to the date of the backup you want
+$stamp = "<YYYY-MM-DD-HHMM>"   # replace with the backup name, for example 2026-12-01-1430
 ssh -i "$key" ubuntu@$ip "mkdir -p ~/backups"
-scp -i "$key" "$backup\qdrant_data-$day.tgz" "$backup\study_data-$day.tgz" "ubuntu@${ip}:~/backups/"
+scp -i "$key" "$backup\qdrant_data-$stamp.tgz" "$backup\study_data-$stamp.tgz" "ubuntu@${ip}:~/backups/"
 ```
 
-On the server, stop the app and Qdrant. Then replace the volume contents. The
-`rm -rf` deletes what is in the volume now.
+Now run the restore from the same window, so it uses the same `$stamp`. The
+command checks that both files are on the server. Only then does it stop the
+app and Qdrant. It empties each volume only after it checks that the matching
+file exists. The `find ... -delete` part deletes everything in the volume now,
+also hidden files.
 
-```bash
-cd ~/rag
-d=2026-12-01   # set this to the same date as $day above
-docker compose stop app qdrant
-docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/qdrant_data-$d.tgz -C /data"
-docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/study_data-$d.tgz -C /data"
-docker compose start qdrant app
+```powershell
+$cmd = @(
+  "cd ~/rag",
+  "test -f ~/backups/qdrant_data-$stamp.tgz",
+  "test -f ~/backups/study_data-$stamp.tgz",
+  "docker compose stop app qdrant",
+  "docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 sh -c 'test -f /backup/qdrant_data-$stamp.tgz && find /data -mindepth 1 -delete && tar -xzf /backup/qdrant_data-$stamp.tgz -C /data'",
+  "docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 sh -c 'test -f /backup/study_data-$stamp.tgz && find /data -mindepth 1 -delete && tar -xzf /backup/study_data-$stamp.tgz -C /data'",
+  "docker compose start qdrant app"
+) -join " && "
+ssh -i "$key" ubuntu@$ip $cmd
 ```
 
 Check the result. Open the web page, or call `GET /documents` with your
