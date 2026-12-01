@@ -48,7 +48,7 @@ def http_get(url: str, headers: dict[str, str] | None = None) -> SimpleNamespace
     ) as response:
         # The read timeout restarts on every byte, so a dripping server could pass the total limit.
         # After the limit, this stops at the next chunk or the next step timeout (at most
-        # TIMEOUT_SECONDS later). Time spent before the response headers arrive is not covered.
+        # TIMEOUT_SECONDS later). Headers that arrive in many slow pieces are not covered.
         content = bytearray()
         for chunk in response.iter_raw():
             content += chunk
