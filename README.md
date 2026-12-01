@@ -140,10 +140,16 @@ These are rough numbers for one owner, not a quote. Prices were read on
 | OpenAI, per graded answer | see below | about $0.002 | same |
 | Supadata, YouTube transcript | 1 credit per transcript | free: 100 credits per month; Basic: $5 per month for 300 credits (about $0.017 each), billed yearly ($60 per year) | <https://supadata.ai/pricing>, 2026-12-01 |
 
-The AWS Free plan has a $100 credit until 2027-05-30 (source: the account's
-Free plan state, read 2026-12-01), so the server may cost
-nothing out of pocket until then. The 730 hours per month is an assumption
-(the server runs all the time).
+The AWS Free plan has a $100 credit (source: the account's Free plan state,
+read 2026-12-01). The Free plan ends after six months (2027-05-30) or when the
+credit is used up, whichever comes first. With `t3.small` ($21.09 per month),
+the credit lasts about 4.7 months (until about 2027-04-23). With `t3.micro`
+($13.20 per month), it lasts about 7.6 months, so the six-month end comes
+first. When the Free plan ends, the account closes and AWS keeps your content
+for 90 days. To keep the account, upgrade to the Paid plan. Unused credit then
+carries over to future bills. Source: AWS docs, Free plan page
+(<https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html>).
+The 730 hours per month is an assumption (the server runs all the time).
 
 OpenAI prices used (per 1 million tokens): the app calls
 `gpt-5.4-mini-2026-03-17`. The pricing page lists `gpt-5.4-mini` at $0.75 for
@@ -268,7 +274,8 @@ uv run pytest --cov=app --cov-report=term-missing
   response content type decides how it is read: HTML (or no type) as a page,
   with scripts, styles, and `<nav>` menus dropped; `text/plain` as text;
   `application/pdf` as a PDF (same rules as a PDF upload). Other types return
-  415. Text is read as UTF-8. The app asks for an uncompressed response and
+  415. Plain text is read as UTF-8. A web page uses the charset in its
+  `Content-Type` header, or UTF-8 if there is none. The app asks for an uncompressed response and
   refuses a compressed one with 502.
 - Known gap: the address check and the real request each look up the host
   name, so a host that changes its DNS answer between the two (DNS

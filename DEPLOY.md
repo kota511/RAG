@@ -23,12 +23,42 @@ first starts. This is a trust choice: you trust that script and that website.
 - An OpenAI API key, and a Supadata API key if you want YouTube links.
 - PowerShell on your computer. The commands on the server are Linux (bash).
 
+First confirm your Region. Open AWS Settings, then View all projects >
+Overview > Additional Info > Region. This guide uses `eu-north-1`. If your
+project shows another Region, use that one in every command.
+
 Set the profile and Region once in each PowerShell window:
 
 ```powershell
 $env:AWS_PROFILE = "rag"
 $env:AWS_DEFAULT_REGION = "eu-north-1"
 ```
+
+### If you open a new PowerShell window
+
+A new window loses the variables from earlier steps. Set them again. Use
+your own values for `$ip` and `$id` (steps 3 and 4 show how to read them):
+
+```powershell
+$env:AWS_PROFILE = "rag"
+$env:AWS_DEFAULT_REGION = "eu-north-1"
+$key = "$HOME\.ssh\rag-key.pem"
+$ip = aws cloudformation describe-stacks --stack-name rag --query "Stacks[0].Outputs[?OutputKey=='PublicIp'].OutputValue" --output text
+$id = aws cloudformation describe-stacks --stack-name rag --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text
+$site = ($ip -replace '\.', '-') + ".sslip.io"
+$backup = "$HOME\rag-backups"
+```
+
+### The Free plan ends
+
+The AWS Free plan has a $100 credit. The plan ends after six months or when
+the credit is used up, whichever comes first. With `t3.small` the credit lasts
+about 4.7 months. With `t3.micro` it lasts about 7.6 months, so the six-month
+end comes first. After the plan ends, the account closes automatically. You
+lose access to your resources and data. AWS keeps your content for 90 days.
+To keep the account, upgrade to the Paid plan before the plan ends. Unused
+credit then carries over to future bills. Source: the AWS Free plan page,
+<https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html>.
 
 ## 1. Choose the server size
 
@@ -91,7 +121,18 @@ aws cloudformation deploy --stack-name rag --template-file infra/rag.yaml `
 ```
 
 Use `InstanceType=t3.micro` for the smaller server. Do not use this command
-for updates. See "Update the server" below.
+for updates. It would change an existing stack at once. See "Update the
+server" below.
+
+Now apply the stack policy. A new stack has no policy, so every update is
+allowed on every resource. The file `infra/stack-policy.json` denies any
+update that would replace the server (`Instance`). It allows all other
+updates. This protects the server disk and your data from a replacement that
+you did not mean to run.
+
+```powershell
+aws cloudformation set-stack-policy --stack-name rag --stack-policy-body file://infra/stack-policy.json
+```
 
 The template does not look up the image again. Without that, a new Ubuntu
 image could replace the server on a later update. A replacement deletes the
@@ -217,42 +258,54 @@ The containers start again by themselves after a server restart
 
 Use this to change the size or the SSH address (for example, when your home IP
 address changes). Do not give `ImageId` here. The stack keeps its old value.
+The stack policy (step 3) also blocks any update that replaces the server.
 
-First make a change set. The flag `--no-execute-changeset` makes it, but does
+First set the size you use now. The command must keep it:
+
+```powershell
+$type = "t3.small"   # set this to the size in use: t3.small or t3.micro
+```
+
+Then make a change set. The flag `--no-execute-changeset` makes it, but does
 not run it:
 
 ```powershell
 $myIp = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 aws cloudformation deploy --stack-name rag --template-file infra/rag.yaml `
   --no-execute-changeset `
-  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=t3.small
+  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=$type
 ```
 
-The command prints the change set name (a name like
-`awscli-cloudformation-package-deploy-...`). Put it in a variable and list the
-changes:
+The command prints a suggested command that holds the change set ID (a long
+ARN). Do not copy it by hand. Read the newest change set with a command:
 
 ```powershell
-$cs = "<the change set name from the output>"
+$cs = aws cloudformation list-change-sets --stack-name rag --query "sort_by(Summaries,&CreationTime)[-1].ChangeSetId" --output text
 aws cloudformation describe-change-set --stack-name rag --change-set-name $cs --query "Changes[].ResourceChange.[LogicalResourceId,Action,Replacement]" --output table
 ```
 
-Look at the row for `Instance`. If `Replacement` is `True`, **stop**. That
-change deletes the server disk and all your data. Delete the change set and ask
-for help. `Replacement` of `False` or `Conditional` needs care: `Conditional`
-can still replace the server.
+Look at the row for `Instance`. Only `False` may be run. If `Replacement` is
+`True` or `Conditional`, **stop**. You cannot know that `Conditional` is safe,
+and a replacement deletes the server disk and all your data. Delete the change
+set and ask for help.
 
 ```powershell
 aws cloudformation delete-change-set --stack-name rag --change-set-name $cs
 ```
 
-If the server is not replaced, make a backup (see "Back up the data"). Then run
-the change set:
+Now the order depends on the change.
+
+**Your IP address changed (only `SshCidr` changes).** SSH is closed to your new
+address, so you cannot back up first. This change only changes the firewall.
+Run the change set first. Then back up (see "Back up the data").
 
 ```powershell
 aws cloudformation execute-change-set --stack-name rag --change-set-name $cs
 aws cloudformation wait stack-update-complete --stack-name rag
 ```
+
+**Any other change (for example the size).** Back up first (see "Back up the
+data"). Then run the change set with the same two commands.
 
 ## Update the app
 
@@ -287,11 +340,18 @@ during the copy:
 ```bash
 mkdir -p ~/backups
 cd ~/rag
+d=$(date +%F)
 docker compose stop app qdrant
-docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/qdrant_data.tgz -C /data .
-docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/study_data.tgz -C /data .
+docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/qdrant_data-$d.tgz -C /data .
+docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/study_data-$d.tgz -C /data .
 docker compose start qdrant app
+sudo chown ubuntu:ubuntu ~/backups/*.tgz
 ```
+
+The file names carry the date (`qdrant_data-$(date +%F).tgz`), so a new backup
+does not overwrite the earlier one. The container runs as root, so it writes
+the files as root. The `chown` line gives them to `ubuntu`, so you can copy
+and replace them later.
 
 Copy the backups to your computer, outside the project folder (in PowerShell).
 Backups hold your documents, so keep them private. The project folder ignores
@@ -309,11 +369,13 @@ Use this on a new server, or after data loss. The server must have Docker, the
 code (step 5), and `.env` (step 6). Start the stack once with
 `docker compose up -d --build` so the volumes exist.
 
-Copy the two backup files to the server (PowerShell):
+Choose the backup date you want (the date in the file names). Copy the two
+backup files with that date to the server (PowerShell):
 
 ```powershell
+$day = "2026-12-01"   # set this to the date of the backup you want
 ssh -i "$key" ubuntu@$ip "mkdir -p ~/backups"
-scp -i "$key" "$backup\qdrant_data.tgz" "$backup\study_data.tgz" "ubuntu@${ip}:~/backups/"
+scp -i "$key" "$backup\qdrant_data-$day.tgz" "$backup\study_data-$day.tgz" "ubuntu@${ip}:~/backups/"
 ```
 
 On the server, stop the app and Qdrant. Then replace the volume contents. The
@@ -321,9 +383,10 @@ On the server, stop the app and Qdrant. Then replace the volume contents. The
 
 ```bash
 cd ~/rag
+d=2026-12-01   # set this to the same date as $day above
 docker compose stop app qdrant
-docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/qdrant_data.tgz -C /data"
-docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/study_data.tgz -C /data"
+docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/qdrant_data-$d.tgz -C /data"
+docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/study_data-$d.tgz -C /data"
 docker compose start qdrant app
 ```
 
