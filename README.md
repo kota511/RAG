@@ -1,5 +1,7 @@
 # RAG
 
+[![CI](https://github.com/kota511/RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/kota511/RAG/actions/workflows/ci.yml)
+
 A small retrieval-augmented generation study assistant. It takes in text
 files, PDFs, web pages, and YouTube transcripts, finds relevant passages,
 generates grounded answers with validated citations, and makes and grades
@@ -117,7 +119,55 @@ bar. The chat lives only in the open page and is not saved.
 `Dockerfile`, `compose.yaml` and `Caddyfile` run the app, Qdrant and Caddy
 (HTTPS) on one server. [DEPLOY.md](DEPLOY.md) gives the steps for one EC2
 server in `eu-north-1`. The EC2 server, its disk and its public IP address cost
-money while they exist.
+money while they exist. The template `infra/rag.yaml` creates the server.
+
+## Rough monthly cost
+
+These are rough numbers for one owner, not a quote. Prices were read on
+2026-12-01.
+
+| Item | Price | Per month | Source |
+|---|---|---|---|
+| EC2 `t3.small` (recommended) | $0.0216 per hour | about $15.77 (730 hours) | AWS Price List API, `eu-north-1`, on-demand, 2026-12-01 |
+| EC2 `t3.micro` (alternative) | $0.0108 per hour | about $7.88 | same |
+| Disk, 20 GB gp3 | $0.0836 per GB-month | about $1.67 | same |
+| Public IPv4 address | $0.005 per hour, in use or idle | about $3.65 | same |
+| **Server total** (`t3.small`) | | **about $21** | sum of the three lines above |
+| OpenAI, per question | see below | about $0.003 to $0.007 | <https://developers.openai.com/api/docs/pricing>, 2026-12-01 |
+| OpenAI, per quiz | see below | about $0.008 | same |
+| OpenAI, per graded answer | see below | about $0.002 | same |
+| Supadata, YouTube transcript | 1 credit per transcript | free: 100 credits per month; Basic: $5 per month for 300 credits (about $0.017 each) | <https://supadata.ai/pricing>, 2026-12-01 |
+
+The AWS Free plan has a $100 credit until 2027-05-30, so the server may cost
+nothing out of pocket until then. The 730 hours per month is an assumption
+(the server runs all the time).
+
+OpenAI prices used (per 1 million tokens): the app calls
+`gpt-5.4-mini-2026-03-17`. The pricing page lists `gpt-5.4-mini` at $0.75 for
+input and $4.50 for output. I assume the dated name costs the same. Embeddings
+use `text-embedding-3-small` at $0.02 for input.
+
+Token counts are my estimates from the code, not measurements. I assume 4
+characters per token. A chunk is at most 1,000 characters, so about 250 tokens,
+and about 280 with its ID and JSON wrapper. The instructions are about 100
+tokens. Reasoning tokens are billed as output.
+
+- Question (default 5 passages): input 100 + 5 x 280 = about 1,500 tokens, so
+  1,500 x $0.75 / 1M = $0.0011. Output (answer plus reasoning, assumed 500
+  tokens): 500 x $4.50 / 1M = $0.0023. Total about $0.0034. With the most
+  passages (20): input about 5,700 tokens = $0.0043, so about $0.0066 in total.
+  Embedding the question (about 30 tokens) costs less than $0.00001.
+- Quiz (at most 20 passages): input 100 + 20 x 280 = about 5,700 tokens =
+  $0.0043. Output (10 questions plus reasoning, assumed 800 tokens) =
+  $0.0036. Total about $0.008.
+- Graded answer: input about 100 + 250 + 100 = 450 tokens = $0.0003. Output
+  (assumed 300 tokens) = $0.0014. Total about $0.0017.
+- Adding a document: a 100 KB text is about 25,000 tokens, so about $0.0005 at
+  $0.02 per 1M. A 10 MiB upload (the limit) is about 2.6M tokens, so about $0.05.
+
+**The app does not cap OpenAI cost.** There is no limit on questions, quizzes
+or uploads. Set a monthly spend limit in your OpenAI account. A leaked password
+would let someone run up the bill.
 
 ## HotpotQA retrieval evaluation
 

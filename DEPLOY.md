@@ -34,58 +34,60 @@ $env:AWS_DEFAULT_REGION = "eu-north-1"
 | `t3.small` (recommended) | 2 GiB | Enough for Qdrant, the app, Caddy, and the Docker build. Costs about twice as much as `t3.micro`. |
 | `t3.micro` | 1 GiB | Cheaper, but the build and Qdrant can run out of memory. Add swap (step 4) if you use it. |
 
-Both are "burstable": short busy periods are fine for one owner.
+Both are "burstable": short busy periods are fine for one owner. The template
+sets `CPUCredits: standard`. A `t3` server is "unlimited" by default, and it
+can then bill you extra when it is busy for a long time. With `standard`, the
+server just slows down when its credits run out. It cannot add charges.
 
-## 2. Create a key pair and a security group
+For rough monthly prices, see the cost table in [README.md](README.md).
 
-The key pair lets you log in with SSH. The security group is the firewall.
+## 2. Create a key pair
+
+The key pair lets you log in with SSH. The private key goes in your `.ssh`
+folder, outside the project, so you cannot commit it by mistake.
 
 ```powershell
-aws ec2 create-key-pair --key-name rag-key --key-type ed25519 --query KeyMaterial --output text | Out-File -Encoding ascii rag-key.pem
-icacls rag-key.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+$key = "$HOME\.ssh\rag-key.pem"
+aws ec2 create-key-pair --key-name rag-key --key-type ed25519 --query KeyMaterial --output text | Out-File -Encoding ascii "$key"
+icacls "$key" /inheritance:r /grant:r "$($env:USERNAME):(R)"
 ```
 
-Keep `rag-key.pem` private. Do not commit it.
+Keep the key file private. The key pair is not part of the template, so the
+template never holds a private key.
+
+## 3. Create the server with the template
+
+The template `infra/rag.yaml` builds everything for the server:
+
+- A firewall (security group). Port 22 (SSH) is open only to `SshCidr`, which
+  is your own IP address. Ports 80 and 443 are open to everyone, because Caddy
+  needs port 80 to get the certificate and sends HTTP visitors to HTTPS. No
+  other port is open.
+- One EC2 server with Ubuntu 24.04 and an encrypted 20 GiB gp3 disk.
+- IMDSv2 only (a safer metadata setting), with a hop limit of 1. A request that
+  the app is tricked into making then cannot read the server's AWS credentials.
+- An Elastic IP address. It stays the same when you stop and start the server.
+  Without it, the address (and so the HTTPS name) changes after each stop.
+- Docker with the Compose plugin, installed when the server first starts.
+
+Create it. This is also the command to update the server later:
 
 ```powershell
 $myIp = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
-$sg = aws ec2 create-security-group --group-name rag-web --description "RAG study assistant" --query GroupId --output text
-aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 22 --cidr "$myIp/32"
-aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 80 --cidr 0.0.0.0/0
-aws ec2 authorize-security-group-ingress --group-id $sg --protocol tcp --port 443 --cidr 0.0.0.0/0
+aws cloudformation deploy --stack-name rag --template-file infra/rag.yaml `
+  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=t3.small
 ```
 
-- Port 22 (SSH) is open only to your own IP address.
-- Ports 80 and 443 are open to everyone. Caddy needs port 80 to get the
-  certificate, and it sends HTTP visitors to HTTPS.
-- If your home IP address changes, add a new port 22 rule for the new address.
+Use `InstanceType=t3.micro` for the smaller server. If your home IP address
+changes, run the same command again with the new address. CloudFormation
+changes only the firewall rule.
 
-## 3. Start the server and give it a fixed IP address
-
-This uses Ubuntu 24.04, a 20 GiB disk, and IMDSv2 only (a safer metadata
-setting). With IMDSv2 required and a hop limit of 1, a request that the app is
-tricked into making cannot read the server's AWS credentials.
+Read the outputs:
 
 ```powershell
-$id = aws ec2 run-instances `
-  --image-id resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id `
-  --instance-type t3.small `
-  --key-name rag-key `
-  --security-group-ids $sg `
-  --block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=20,VolumeType=gp3}" `
-  --metadata-options "HttpTokens=required,HttpPutResponseHopLimit=1,HttpEndpoint=enabled" `
-  --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=rag}]" `
-  --query "Instances[0].InstanceId" --output text
-aws ec2 wait instance-running --instance-ids $id
-```
-
-An Elastic IP address stays the same when you stop and start the server. Without
-it, the address (and so the HTTPS name) changes after each stop.
-
-```powershell
-$alloc = aws ec2 allocate-address --domain vpc --query AllocationId --output text
-aws ec2 associate-address --instance-id $id --allocation-id $alloc
-$ip = aws ec2 describe-addresses --allocation-ids $alloc --query "Addresses[0].PublicIp" --output text
+$ip = aws cloudformation describe-stacks --stack-name rag --query "Stacks[0].Outputs[?OutputKey=='PublicIp'].OutputValue" --output text
+$id = aws cloudformation describe-stacks --stack-name rag --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text
 $site = ($ip -replace '\.', '-') + ".sslip.io"
 $site
 ```
@@ -93,27 +95,28 @@ $site
 `$site` is your free HTTPS name, for example `13-48-1-2.sslip.io`. The free
 sslip.io service turns that name back into your IP address.
 
-Write down `$id`, `$alloc`, `$sg`, and `$site`. You need them later.
+Changing `InstanceType` stops and restarts the server. The disk and the data
+stay. Changing other settings, such as the image, can replace the server and
+delete its disk: run `aws cloudformation deploy` only after a backup, and read
+the change before you accept it.
 
-## 4. Install Docker on the server
+## 4. Check Docker on the server
 
-Log in:
+Log in. Docker installs in the first minutes after the server starts.
 
 ```powershell
-ssh -i rag-key.pem ubuntu@$ip
+ssh -i "$key" ubuntu@$ip
 ```
 
-On the server, install Docker with Docker's install script. It also installs
-the Compose plugin:
+On the server, wait until the setup is done, then check Docker:
 
 ```bash
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
-sudo usermod -aG docker ubuntu
-exit
+cloud-init status --wait
+docker compose version
 ```
 
-Log in again so that the `docker` group applies.
+If `docker` says "permission denied", log out and in again so that the
+`docker` group applies.
 
 Only for `t3.micro`: add 2 GiB of swap so the build does not run out of memory.
 
@@ -125,14 +128,17 @@ sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
+Then `exit`.
+
 ## 5. Copy the code
 
 On your computer, in the project folder. `git archive` packs only committed
-files, so your local `.env` is not copied.
+files, so your local `.env` is not copied. The file `rag.tar.gz` is ignored by
+git. Delete it after the copy.
 
 ```powershell
 git archive --format=tar.gz -o rag.tar.gz HEAD
-scp -i rag-key.pem rag.tar.gz ubuntu@${ip}:~
+scp -i "$key" rag.tar.gz ubuntu@${ip}:~
 ```
 
 On the server:
@@ -196,7 +202,9 @@ The containers start again by themselves after a server restart
 
 ## Update to a new version
 
-Repeat step 5 (new archive, copy, unpack over the old files), then on the server:
+To change the server (size or SSH address), run the `aws cloudformation deploy`
+command from step 3 again. To update the app, repeat step 5 (new archive,
+copy, unpack over the old files), then on the server:
 
 ```bash
 cd ~/rag
@@ -229,10 +237,14 @@ docker run --rm -v rag_study_data:/data -v "$PWD":/backup alpine:3.20 tar -czf /
 docker compose start qdrant app
 ```
 
-Copy the backups to your computer (in PowerShell):
+Copy the backups to a folder outside the project (in PowerShell). Backups hold
+your documents, so keep them private. The project folder ignores `*.tgz` files
+as a second safety net.
 
 ```powershell
-scp -i rag-key.pem "ubuntu@${ip}:~/rag/*.tgz" .
+$backup = "$HOME\rag-backups"
+New-Item -ItemType Directory -Force "$backup" | Out-Null
+scp -i "$key" "ubuntu@${ip}:~/rag/*.tgz" "$backup"
 ```
 
 ## Stop the costs
@@ -245,19 +257,22 @@ scp -i rag-key.pem "ubuntu@${ip}:~/rag/*.tgz" .
   aws ec2 start-instances --instance-ids $id
   ```
 
-- **Remove everything:** this deletes the server disk and all data. Back up first.
+- **Remove everything:** deleting the stack deletes the server, its disk, **and
+  all your data**. Back up first (see "Back up the data"). The command deletes
+  the server, the firewall, and the Elastic IP address together.
 
   ```powershell
-  aws ec2 terminate-instances --instance-ids $id
-  aws ec2 wait instance-terminated --instance-ids $id
-  aws ec2 release-address --allocation-id $alloc
-  aws ec2 delete-security-group --group-id $sg
+  aws cloudformation delete-stack --stack-name rag
+  aws cloudformation wait stack-delete-complete --stack-name rag
   aws ec2 delete-key-pair --key-name rag-key
+  Remove-Item "$key"
   ```
 
+  The key pair is not in the stack, so the last two lines remove it.
+
 AWS charges for public IPv4 addresses, also an Elastic IP address that is not
-in use. Release it when you remove the server. Check the cost in the AWS
-Billing and Cost Management console.
+in use. Deleting the stack releases it. Check the cost in the AWS Billing and
+Cost Management console.
 
 ## Known limits
 
