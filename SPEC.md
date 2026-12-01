@@ -77,6 +77,8 @@ Each line is checked by a test, a command, or a real run.
   style file from VoltAgent/awesome-design-md): colours, fonts, spacing.
   Style only: no other company's name, logo, or images.
 - 8.4 The page works on a phone screen (375 px wide) with no sideways scroll.
+  Below 1024 px wide (phones and tablets) it uses the phone layout: one panel
+  at a time with the bottom tab bar.
 
 ### 9. Deployment on AWS
 - 9.1 A Dockerfile and `compose.yaml` run the app and Qdrant together.
@@ -147,6 +149,51 @@ Each line is checked by a test, a command, or a real run.
   accepted, documented limit for this one-owner app. Deployment reduces the
   impact: the EC2 instance requires IMDSv2, Qdrant needs an API key, and
   Caddy caps request bodies at 11 MB.
+
+### 14. Review round 2 (decided by the owner on 2026-12-01)
+- 14.1 The website reader `app.sources.http_get(url, headers=...)`, tested
+  against a real local HTTP server: it does not follow a redirect (it returns
+  the 3xx response); it stops reading soon after `MAX_BYTES`; it sends the
+  headers it is given; a server that sends nothing for longer than
+  `TIMEOUT_SECONDS` raises an error.
+- 14.2 One website link takes at most `TOTAL_TIMEOUT_SECONDS` (30) in total,
+  across all redirects and the body. A slower link returns 502 "Could not
+  fetch the page", also when the server keeps sending a few bytes at a time.
+- 14.3 Exact limits: 5 redirects are followed and the 6th returns 502 "Too
+  many redirects"; a body of exactly `MAX_BYTES` is accepted and one byte
+  more returns 413.
+- 14.4 A Supadata response with status 202 or 206 returns 502 even when it
+  has a `content` field.
+- 14.5 Text from `<nav>` elements is not kept from HTML pages.
+- 14.6 Password edges: `/healthX`, `/health/`, `/docs`, `/redoc`, and
+  `/openapi.json` need the password. An `Authorization` header with any
+  scheme other than `Basic` (for example `Bearer`) returns 401.
+- 14.7 Links to shared carrier addresses (`100.64.0.0/10`) and multicast
+  addresses (`224.0.0.0/4`, `ff00::/8`) are refused with 400.
+- 14.8 Cross-site check: a `POST`, `PUT`, `PATCH`, or `DELETE` request with
+  the right password and an `Origin` header whose host and port differ from
+  the `Host` header returns 403 and changes nothing. A request with no
+  `Origin` header, or with a matching one, works as before. `GET` is not
+  checked. A wrong or missing password still returns 401 first.
+- 14.9 `POST /quiz/grade` with an answer that is empty after removing
+  spaces returns 422 and saves no attempt.
+- 14.10 HTML from a website link is decoded with the `charset` in its
+  `Content-Type` header (for example `iso-8859-1`). No charset, or an
+  unknown one, falls back to UTF-8 with no error.
+- 14.11 Deploy files: `.gitignore` ignores `*.pem`, `*.tar.gz`, and `*.tgz`.
+  `DEPLOY.md` keeps the SSH key and the data backups outside the project
+  folder. The `Caddyfile` sends `Strict-Transport-Security`,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and
+  `Referrer-Policy: same-origin`.
+- 14.12 Page: the source label says YouTube only for `youtube.com` and
+  `youtu.be` links, and "Web" for other links; an error from refreshing the
+  source list stays visible; a file over 10 MB is refused in the page before
+  upload with "File is too large (max 10 MB)", and a 413 from the server shows
+  the same text; suggestion chips and the send button use 8 px corners
+  (DESIGN.md: no pill buttons). Checked by hand in a browser.
+- 14.13 The README gives rough monthly costs with numbers and their sources
+  (EC2 server, disk, public IPv4 address, OpenAI per question and per quiz,
+  Supadata) and says that OpenAI cost is not capped by the app.
 
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,
