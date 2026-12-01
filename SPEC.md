@@ -158,7 +158,12 @@ Each line is checked by a test, a command, or a real run.
   `TIMEOUT_SECONDS` raises an error.
 - 14.2 One website link takes at most `TOTAL_TIMEOUT_SECONDS` (30) in total,
   across all redirects and the body. A slower link returns 502 "Could not
-  fetch the page", also when the server keeps sending a few bytes at a time.
+  fetch the page", also when the server keeps sending a few bytes at a time,
+  and also when each byte arrives just before the per-step timeout (the link
+  stops within 1 s after the limit). A link whose time is already used up
+  before a request returns the same 502. The limit does not carry over to a
+  later request (for example a YouTube transcript call). DNS lookups are not
+  covered by this limit (documented limit).
 - 14.3 Exact limits: 5 redirects are followed and the 6th returns 502 "Too
   many redirects"; a body of exactly `MAX_BYTES` is accepted and one byte
   more returns 413.
@@ -174,22 +179,28 @@ Each line is checked by a test, a command, or a real run.
   the right password and an `Origin` header whose host and port differ from
   the `Host` header returns 403 and changes nothing. A request with no
   `Origin` header, or with a matching one, works as before. `GET` is not
-  checked. A wrong or missing password still returns 401 first.
+  checked. A wrong or missing password still returns 401 first. An `Origin`
+  of `null` or an empty `Origin` header is refused like a foreign one. The
+  host comparison ignores letter case.
 - 14.9 `POST /quiz/grade` with an answer that is empty after removing
   spaces returns 422 and saves no attempt.
 - 14.10 HTML from a website link is decoded with the `charset` in its
   `Content-Type` header (for example `iso-8859-1`). No charset, or an
-  unknown one, falls back to UTF-8 with no error.
-- 14.11 Deploy files: `.gitignore` ignores `*.pem`, `*.tar.gz`, and `*.tgz`.
+  unknown one, or any charset name Python cannot use (for example one with a
+  null character), falls back to UTF-8 with no error.
+- 14.11 Deploy files: `.gitignore` ignores `*.pem`, `*.tar.gz`, and `*.tgz`,
+  and still ignores `.env` and `data/`. `.dockerignore` ignores `*.tgz`.
   `DEPLOY.md` keeps the SSH key and the data backups outside the project
-  folder. The `Caddyfile` sends `Strict-Transport-Security`,
-  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and
-  `Referrer-Policy: same-origin`.
+  folder (on the server: outside the Docker build folder). The `Caddyfile`
+  sends, inside its `header` block, `Strict-Transport-Security` with a
+  `max-age` of at least one year (31536000), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`.
 - 14.12 Page: the source label says YouTube only for `youtube.com` and
   `youtu.be` links, and "Web" for other links; an error from refreshing the
   source list stays visible; a file over 10 MB is refused in the page before
-  upload with "File is too large (max 10 MB)", and a 413 from the server shows
-  the same text; suggestion chips and the send button use 8 px corners
+  upload with "File is too large (max 10 MB)"; a 413 from the server shows
+  the server's message when it sends one (for example "Page is too large"
+  for a link), and "File is too large (max 10 MB)" when it does not (Caddy); suggestion chips and the send button use 8 px corners
   (DESIGN.md: no pill buttons). Checked by hand in a browser.
 - 14.13 The README gives rough monthly costs with numbers and their sources
   (EC2 server, disk, public IPv4 address, OpenAI per question and per quiz,
@@ -200,20 +211,38 @@ Each line is checked by a test, a command, or a real run.
   of DEPLOY.md: a security group (port 22 only from the `SshCidr`
   parameter; ports 80 and 443 from anywhere; no other inbound rule); one EC2
   instance (`InstanceType` parameter: `t3.small` default, or `t3.micro`;
-  Ubuntu 24.04 image from the public SSM parameter; IMDSv2 required with hop
+  `ImageId` parameter of type `AWS::EC2::Image::Id` with no default, so an
+  update never changes the image by itself; IMDSv2 required with hop
   limit 1; one encrypted 20 GiB gp3 root disk; CPU credits `standard`, so
   bursts cannot add charges; key pair from the `KeyName` parameter); and an
-  Elastic IP attached to the instance. User data installs Docker with the
+  Elastic IP attached to the instance; no other resources. User data installs Docker with the
   Compose plugin. Outputs: the instance ID and the public IP address.
 - 15.2 The template passes `cfn-lint` with no errors and
   `aws cloudformation validate-template`.
 - 15.3 `DEPLOY.md` uses the template to create, update, and delete the
-  server, and still explains each step in plain words.
+  server, and still explains each step in plain words. It reads the current
+  Ubuntu 24.04 image ID once from the public SSM parameter
+  (`/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id`)
+  and passes it at create time; updates keep the stack's existing value.
+  Every update first creates a change set without running it
+  (`--no-execute-changeset`), shows how to check it for a server
+  replacement, and runs it only after a backup. It has restore steps for the
+  backups. It says that the user data runs Docker's install script from
+  get.docker.com as root (a trust choice).
 - 15.4 `.github/workflows/ci.yml` installs every dependency group the tests
   need, runs the full test suite on every push and pull request, uses no
   secrets, and names only action versions that exist (checked against each
   action's GitHub releases).
 - 15.5 The README shows the CI status badge for that workflow.
+
+### 16. Docs honesty (review round 3, 2026-12-01)
+- 16.1 README: the $100 Free plan credit line names its source (the
+  account's Free plan state, read 2026-12-01); the Supadata Basic plan says
+  it is billed yearly ($60); the token estimates say they are for English
+  text (other scripts cost more); the Deploy section says the deployment is
+  not yet tested end to end (until it is); the limits list the header-only
+  charset and that `GET` requests (for example semantic search, which calls
+  OpenAI) are not cross-site checked.
 
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,
