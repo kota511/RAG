@@ -306,8 +306,11 @@ async function api(method, path, body) {
   // Absolute URL: browsers refuse relative fetches on a page opened as https://user:pass@host/.
   const response = await fetch(new URL(path, location.origin), options);
   if (response.status === 204) return null;
-  if (response.status === 413) throw new Error(TOO_LARGE); // the proxy's 413 is not JSON
   const data = await response.json().catch(() => null);
+  if (response.status === 413) {
+    // The app's 413 has a JSON detail (for example "Page is too large"); the proxy's has none.
+    throw new Error(typeof (data && data.detail) === "string" ? data.detail : TOO_LARGE);
+  }
   if (!response.ok) {
     const detail = data && data.detail;
     const message = Array.isArray(detail)
