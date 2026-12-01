@@ -593,7 +593,7 @@ function gradingCard(question, chunkId, documentId, heading, onNext) {
       const passage = await passageText(documentId, chunkId);
       answer.readOnly = true;
       submit.hidden = true;
-      result.replaceChildren(
+      result.replaceChildren(...[
         el("p", {}, el("span", { className: `badge score-${grade.score}` }, `Score ${grade.score} / 2`)),
         el("p", {}, grade.feedback),
         grade.missing_points.length ? el("div", {},
@@ -601,7 +601,7 @@ function gradingCard(question, chunkId, documentId, heading, onNext) {
           el("ul", {}, ...grade.missing_points.map((point) => el("li", {}, point)))) : null,
         passage ? el("div", {},
           el("p", { className: "strong" }, "Source passage"),
-          el("p", { className: "passage" }, passage)) : null);
+          el("p", { className: "passage" }, passage)) : null].filter(Boolean));
       if (onNext) {
         const next = el("button", { type: "button", className: "primary" }, "Next");
         next.addEventListener("click", onNext);

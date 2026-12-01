@@ -111,7 +111,7 @@ shows its sign-in box first. It has three panels:
 - Study: quiz one question at a time with grading, review weak answers, and
   see progress per source.
 
-On a phone (under 768 px wide) it shows one panel at a time with a bottom tab
+Below 1024 px wide (phones and tablets) it shows one panel at a time with a bottom tab
 bar. The chat lives only in the open page and is not saved.
 
 ## Deploy
