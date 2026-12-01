@@ -195,6 +195,26 @@ Each line is checked by a test, a command, or a real run.
   (EC2 server, disk, public IPv4 address, OpenAI per question and per quiz,
   Supadata) and says that OpenAI cost is not capped by the app.
 
+### 15. Infrastructure as code and CI (CV upgrades, decided 2026-12-01)
+- 15.1 `infra/rag.yaml` is a CloudFormation template for the server steps
+  of DEPLOY.md: a security group (port 22 only from the `SshCidr`
+  parameter; ports 80 and 443 from anywhere; no other inbound rule); one EC2
+  instance (`InstanceType` parameter: `t3.small` default, or `t3.micro`;
+  Ubuntu 24.04 image from the public SSM parameter; IMDSv2 required with hop
+  limit 1; one encrypted 20 GiB gp3 root disk; CPU credits `standard`, so
+  bursts cannot add charges; key pair from the `KeyName` parameter); and an
+  Elastic IP attached to the instance. User data installs Docker with the
+  Compose plugin. Outputs: the instance ID and the public IP address.
+- 15.2 The template passes `cfn-lint` with no errors and
+  `aws cloudformation validate-template`.
+- 15.3 `DEPLOY.md` uses the template to create, update, and delete the
+  server, and still explains each step in plain words.
+- 15.4 `.github/workflows/ci.yml` installs every dependency group the tests
+  need, runs the full test suite on every push and pull request, uses no
+  secrets, and names only action versions that exist (checked against each
+  action's GitHub releases).
+- 15.5 The README shows the CI status badge for that workflow.
+
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,
 scanned-PDF text recognition (OCR).
