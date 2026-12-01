@@ -1,7 +1,10 @@
 import ipaddress
 import json
+import math
 import os
 import socket
+import time
+from contextvars import ContextVar
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
@@ -11,6 +14,7 @@ from fastapi import HTTPException
 MAX_BYTES = 10 * 1024 * 1024
 MAX_REDIRECTS = 5
 TIMEOUT_SECONDS = 10
+TOTAL_TIMEOUT_SECONDS = 30
 REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
 SUPADATA_URL = "https://api.supadata.ai/v1/transcript"
@@ -20,6 +24,9 @@ EMBEDDED_IPV4_NETWORKS = (
     ipaddress.ip_network("64:ff9b::/96"),  # NAT64
     ipaddress.ip_network("::/96"),  # IPv4-compatible ::a.b.c.d
 )
+# time.monotonic() by which the current website link must be done; fetch_page sets it, so the
+# limit covers every redirect and the body while http_get keeps its (url, headers) signature.
+deadline: ContextVar[float] = ContextVar("deadline", default=math.inf)
 TRANSCRIPT_ADVICE = (
     "Could not get the YouTube transcript. Upload the transcript as a text file instead."
 )
@@ -32,15 +39,20 @@ def resolve_host(hostname: str) -> list[str]:
 def http_get(url: str, headers: dict[str, str] | None = None) -> SimpleNamespace:
     # One request, no redirects. Stops reading once past MAX_BYTES (so it can hold up to one
     # network chunk more) and the caller can see "too large". Raw bytes: never decompresses.
-    # shortcut: the timeout is per network step, not a total deadline; add one if slow pages hurt.
+    end = deadline.get()
+    timeout = min(TIMEOUT_SECONDS, end - time.monotonic())
+    if timeout <= 0:
+        raise httpx.TimeoutException("Total time limit reached")
     with httpx.stream(
-        "GET", url, headers=headers, timeout=TIMEOUT_SECONDS, follow_redirects=False
+        "GET", url, headers=headers, timeout=timeout, follow_redirects=False
     ) as response:
         content = bytearray()
         for chunk in response.iter_raw():
             content += chunk
             if len(content) > MAX_BYTES:
                 break
+            if time.monotonic() > end:  # a server that drips bytes never hits the step timeout
+                raise httpx.TimeoutException("Total time limit reached")
         return SimpleNamespace(
             status_code=response.status_code,
             headers=dict(response.headers),
@@ -69,10 +81,11 @@ def check_public_url(url: httpx.URL) -> None:
 
 
 def fetch_page(link: str) -> tuple[bytes, str]:
-    """Returns the page body and its media type in lower case ("" if missing)."""
+    """Returns the page body and its Content-Type header ("" if missing)."""
     # The same parser (httpx) reads the URL for the check and for the request.
     # shortcut: the real request resolves DNS again after the check (DNS rebinding);
     # pin the checked address in the connection if the app ever serves untrusted users.
+    token = deadline.set(time.monotonic() + TOTAL_TIMEOUT_SECONDS)
     try:
         url = httpx.URL(link)
         for _ in range(MAX_REDIRECTS + 1):
@@ -93,10 +106,11 @@ def fetch_page(link: str) -> tuple[bytes, str]:
                 raise HTTPException(status_code=502, detail="The page was sent compressed")
             if len(response.content) > MAX_BYTES:
                 raise HTTPException(status_code=413, detail="Page is too large")
-            media_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            return response.content, media_type
+            return response.content, response.headers.get("content-type", "")
     except httpx.InvalidURL as error:
         raise HTTPException(status_code=400, detail="Invalid link") from error
+    finally:
+        deadline.reset(token)
     raise HTTPException(status_code=502, detail="Too many redirects")
 
 

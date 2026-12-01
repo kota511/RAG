@@ -39,10 +39,14 @@ class VisibleTextParser(HTMLParser):
             self.parts.append(" ".join(data.split()))
 
 
-def extract_text_from_html(contents: bytes) -> str:
-    # shortcut: assumes UTF-8 and ignores the page's charset; read the header if pages look garbled.
+def extract_text_from_html(contents: bytes, charset: str | None = None) -> str:
+    # No charset, or one Python does not know, falls back to UTF-8.
+    try:
+        text = contents.decode(charset or "utf-8", errors="replace")
+    except (LookupError, ValueError):
+        text = contents.decode("utf-8", errors="replace")
     parser = VisibleTextParser()
-    parser.feed(contents.decode("utf-8", errors="replace"))
+    parser.feed(text)
     parser.close()
     return "\n".join(parser.parts)
 

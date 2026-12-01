@@ -4,7 +4,9 @@ import os
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from email.message import Message
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -83,6 +85,13 @@ async def require_password(request: Request, call_next):
                 status_code=401,
                 headers={"WWW-Authenticate": "Basic"},
             )
+    # Cross-site check: a browser sends Origin on these methods; it must name this host and port.
+    # "Origin: null" has no host, so it is refused too.
+    origin = request.headers.get("origin")
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and origin is not None:
+        origin_host = urlsplit(origin).netloc.lower()
+        if not origin_host or origin_host != request.headers.get("host", "").lower():
+            return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
     return await call_next(request)
 
 
@@ -142,7 +151,7 @@ class QuizRequest(BaseModel):
 class GradeRequest(BaseModel):
     question: str = Field(min_length=1)
     chunk_id: str
-    answer: str = Field(min_length=1)
+    answer: str = Field(pattern=r"\S")  # at least one character that is not a space
 
 
 class ReviewItem(BaseModel):
@@ -216,14 +225,17 @@ def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
 
 @app.post("/documents/url")
 def add_web_page(request: LinkRequest) -> DocumentUploadResponse:
-    contents, media_type = fetch_page(request.url)
+    contents, content_type = fetch_page(request.url)
+    header = Message()
+    header["content-type"] = content_type
+    media_type = content_type.split(";")[0].strip().lower()
     if media_type == "application/pdf":
         text = read_pdf(contents)
     elif media_type == "text/plain":
         text = read_text(contents)
     elif media_type in ("", "text/html"):
         media_type = "text/html"
-        text = extract_text_from_html(contents)
+        text = extract_text_from_html(contents, header.get_content_charset())
         if not text:
             raise HTTPException(status_code=400, detail="Page has no readable text")
     else:
