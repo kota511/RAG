@@ -244,6 +244,29 @@ Each line is checked by a test, a command, or a real run.
   charset and that `GET` requests (for example semantic search, which calls
   OpenAI) are not cross-site checked.
 
+- 16.2 Free plan honesty (README and DEPLOY.md): the $100 credit lasts about
+  4.7 months with t3.small (about 7.6 with t3.micro); the Free plan ends after
+  six months or when the credit is used up, whichever comes first; then the
+  account closes and AWS keeps the content 90 days; upgrading to the Paid plan
+  keeps the account and carries over unused credit. Source: AWS docs
+  free-tier-plans page.
+- 16.3 Stack policy: `infra/stack-policy.json` denies `Update:Replace` on the
+  instance (allows all other updates); DEPLOY.md applies it right after the
+  create step with `aws cloudformation set-stack-policy`, and says what it
+  protects against.
+- 16.4 DEPLOY.md update flow: for an SSH address change, run the change set
+  first (it only changes the firewall), then back up; for other changes, back
+  up first. Only `Replacement` `False` may be run; `True` or `Conditional`
+  means stop. The update command keeps the current instance size (it says to
+  set `InstanceType` to the size in use, or leaves it out). The change set ID
+  is read with a command, not copied by hand. A "new PowerShell window" block
+  sets `$key`, `$ip`, `$id`, `$site`, and `$backup` again. Backup files are
+  owned by `ubuntu` and carry the date in their names. A first step asks the
+  owner to confirm the Region in AWS Settings (Overview > Additional Info >
+  Region).
+- 16.5 README: plain text is read as UTF-8; a web page uses the charset in its
+  `Content-Type` header, or UTF-8 if there is none.
+
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,
 scanned-PDF text recognition (OCR).
