@@ -81,7 +81,7 @@ def check_public_url(url: httpx.URL) -> None:
 
 
 def fetch_page(link: str) -> tuple[bytes, str]:
-    """Returns the page body and its media type in lower case ("" if missing)."""
+    """Returns the page body and its Content-Type header ("" if missing)."""
     # The same parser (httpx) reads the URL for the check and for the request.
     # shortcut: the real request resolves DNS again after the check (DNS rebinding);
     # pin the checked address in the connection if the app ever serves untrusted users.
@@ -106,8 +106,7 @@ def fetch_page(link: str) -> tuple[bytes, str]:
                 raise HTTPException(status_code=502, detail="The page was sent compressed")
             if len(response.content) > MAX_BYTES:
                 raise HTTPException(status_code=413, detail="Page is too large")
-            media_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            return response.content, media_type
+            return response.content, response.headers.get("content-type", "")
     except httpx.InvalidURL as error:
         raise HTTPException(status_code=400, detail="Invalid link") from error
     finally:

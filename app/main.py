@@ -4,6 +4,7 @@ import os
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from email.message import Message
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
@@ -216,14 +217,17 @@ def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
 
 @app.post("/documents/url")
 def add_web_page(request: LinkRequest) -> DocumentUploadResponse:
-    contents, media_type = fetch_page(request.url)
+    contents, content_type = fetch_page(request.url)
+    header = Message()
+    header["content-type"] = content_type
+    media_type = content_type.split(";")[0].strip().lower()
     if media_type == "application/pdf":
         text = read_pdf(contents)
     elif media_type == "text/plain":
         text = read_text(contents)
     elif media_type in ("", "text/html"):
         media_type = "text/html"
-        text = extract_text_from_html(contents)
+        text = extract_text_from_html(contents, header.get_content_charset())
         if not text:
             raise HTTPException(status_code=400, detail="Page has no readable text")
     else:
