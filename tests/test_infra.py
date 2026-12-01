@@ -12,8 +12,7 @@ ROOT = Path(__file__).parent.parent
 TEMPLATE = ROOT / "infra" / "rag.yaml"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 
-AMI_PARAM_TYPE = "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>"
-AMI_DEFAULT = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+AMI_PARAM_TYPE = "AWS::EC2::Image::Id"
 BADGE_URL = "https://github.com/kota511/RAG/actions/workflows/ci.yml/badge.svg"
 
 
@@ -141,25 +140,28 @@ def test_instance_uses_instance_type_parameter() -> None:
     assert is_ref(props("AWS::EC2::Instance").get("InstanceType"), "InstanceType")
 
 
-def ssm_params() -> dict[str, Any]:
+def image_params() -> dict[str, Any]:
     params = template().get("Parameters", {})
     return {n: p for n, p in params.items() if p.get("Type") == AMI_PARAM_TYPE}
 
 
-def test_image_parameter_is_ssm_image_id_type() -> None:
-    assert len(ssm_params()) == 1
+def test_image_parameter_is_plain_image_id_type() -> None:
+    assert list(image_params()) == ["ImageId"]
 
 
-def test_image_parameter_default_is_ubuntu_2404() -> None:
-    params = ssm_params()
+def test_image_parameter_has_no_default() -> None:
+    params = image_params()
     assert params
-    assert next(iter(params.values())).get("Default") == AMI_DEFAULT
+    assert "Default" not in params["ImageId"]
 
 
-def test_instance_image_comes_from_the_ssm_parameter() -> None:
-    names = list(ssm_params())
-    image = props("AWS::EC2::Instance").get("ImageId")
-    assert names and any(is_ref(image, n) for n in names)
+def test_no_ssm_image_parameter_is_left() -> None:
+    types = [p.get("Type", "") for p in template().get("Parameters", {}).values()]
+    assert not any(t.startswith("AWS::SSM::Parameter") for t in types)
+
+
+def test_instance_image_comes_from_the_image_parameter() -> None:
+    assert is_ref(props("AWS::EC2::Instance").get("ImageId"), "ImageId")
 
 
 def test_imdsv2_required() -> None:
@@ -237,6 +239,19 @@ def test_elastic_ip_is_attached_to_the_instance() -> None:
     attached = any(is_ref(e.get("Properties", {}).get("InstanceId"), inst_names[0]) for e in eips)
     attached = attached or any(is_ref(a.get("InstanceId"), inst_names[0]) for a in assocs)
     assert attached
+
+
+def test_template_has_no_other_resources() -> None:
+    allowed = {
+        "AWS::EC2::SecurityGroup",
+        "AWS::EC2::SecurityGroupIngress",
+        "AWS::EC2::Instance",
+        "AWS::EC2::EIP",
+        "AWS::EC2::EIPAssociation",
+    }
+    found = {r.get("Type") for r in template().get("Resources", {}).values()}
+    assert found <= allowed, f"unexpected resource types: {sorted(found - allowed)}"
+    assert len(resources_of("AWS::EC2::SecurityGroup")) == 1
 
 
 # ---------- 15.1 outputs ----------
