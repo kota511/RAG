@@ -156,14 +156,18 @@ Each line is checked by a test, a command, or a real run.
   the 3xx response); it stops reading soon after `MAX_BYTES`; it sends the
   headers it is given; a server that sends nothing for longer than
   `TIMEOUT_SECONDS` raises an error.
-- 14.2 One website link takes at most `TOTAL_TIMEOUT_SECONDS` (30) in total,
-  across all redirects and the body. A slower link returns 502 "Could not
-  fetch the page", also when the server keeps sending a few bytes at a time,
-  and also when each byte arrives just before the per-step timeout (the link
-  stops within 1 s after the limit). A link whose time is already used up
-  before a request returns the same 502. The limit does not carry over to a
-  later request (for example a YouTube transcript call). DNS lookups are not
-  covered by this limit (documented limit).
+- 14.2 One website link has a total limit of `TOTAL_TIMEOUT_SECONDS` (30),
+  across all redirects and the body. After the limit, the link returns 502
+  "Could not fetch the page" at the next piece of body data or at the next
+  per-step timeout, so it stops within `TIMEOUT_SECONDS` (10) after the limit
+  (about 40 s in total). This also holds when the server keeps sending a few
+  bytes at a time, and when each byte arrives just before the per-step
+  timeout. A link whose time is already used up before a request returns the
+  same 502. The limit does not carry over to a later request (for example a
+  YouTube transcript call). No timer thread closes the connection (owner's
+  choice, 2026-12-01: simple code over a strict limit). Documented limits,
+  listed in the README: DNS lookups, and a server that sends its response
+  headers very slowly, are not covered by this limit.
 - 14.3 Exact limits: 5 redirects are followed and the 6th returns 502 "Too
   many redirects"; a body of exactly `MAX_BYTES` is accepted and one byte
   more returns 413.
