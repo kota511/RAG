@@ -292,16 +292,19 @@ $cs = aws cloudformation list-change-sets --stack-name rag --query "sort_by(Summ
 aws cloudformation describe-change-set --stack-name rag --change-set-name $cs --query "Changes[].ResourceChange.[LogicalResourceId,Action,Replacement]" --output table
 ```
 
-Look at the row for `Instance`. Run the change set only if `Action` is
-`Modify` and `Replacement` is `False`. **Stop** in each other case:
+The change set lists only the resources that CloudFormation will change. If
+there is an `Instance` row, run the change set only if `Action` is `Modify`
+and `Replacement` is `False`. **Stop** in each other case:
 
 - `Replacement` is `True` or `Conditional`. You cannot know that `Conditional`
   is safe, and a replacement deletes the server disk and all your data.
 - `Action` is `Remove`. A removed server has no `Replacement` value.
-- There is no `Instance` row. Then the change set does not show what happens
-  to the server.
 
-Delete the change set and ask for help.
+If there is no `Instance` row, the server is not changed. This is normal for
+an SSH address change: only the firewall row shows. A removed or renamed server
+always shows a row with `Action` `Remove`.
+
+If you must stop, delete the change set and ask for help.
 
 ```powershell
 aws cloudformation delete-change-set --stack-name rag --change-set-name $cs
@@ -396,8 +399,9 @@ scp -i "$key" "$backup\qdrant_data-$stamp.tgz" "$backup\study_data-$stamp.tgz" "
 ```
 
 Now run the restore from the same window, so it uses the same `$stamp`. The
-command checks that both files are on the server. Only then does it stop the
-app and Qdrant. It empties each volume only after it checks that the matching
+command checks that both files are on the server and that `tar` can read each
+one to the end (a cut-off copy fails here). Only then does it stop the app and
+Qdrant. It empties each volume only after it checks that the matching
 file exists. The `find ... -delete` part deletes everything in the volume now,
 also hidden files.
 
@@ -406,6 +410,8 @@ $cmd = @(
   "cd ~/rag",
   "test -f ~/backups/qdrant_data-$stamp.tgz",
   "test -f ~/backups/study_data-$stamp.tgz",
+  "tar -tzf ~/backups/qdrant_data-$stamp.tgz > /dev/null",
+  "tar -tzf ~/backups/study_data-$stamp.tgz > /dev/null",
   "docker compose stop app qdrant",
   "docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 sh -c 'test -f /backup/qdrant_data-$stamp.tgz && find /data -mindepth 1 -delete && tar -xzf /backup/qdrant_data-$stamp.tgz -C /data'",
   "docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 sh -c 'test -f /backup/study_data-$stamp.tgz && find /data -mindepth 1 -delete && tar -xzf /backup/study_data-$stamp.tgz -C /data'",
@@ -413,6 +419,11 @@ $cmd = @(
 ) -join " && "
 ssh -i "$key" ubuntu@$ip $cmd
 ```
+
+If the restore command fails, the app and Qdrant may be stopped, and a volume
+may be empty. Copy the two archives again from your computer, then run the
+restore command again. Run `docker compose start qdrant app` on the server to
+start them again.
 
 Check the result. Open the web page, or call `GET /documents` with your
 password. The list must show your documents.
