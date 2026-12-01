@@ -120,6 +120,8 @@ bar. The chat lives only in the open page and is not saved.
 (HTTPS) on one server. [DEPLOY.md](DEPLOY.md) gives the steps for one EC2
 server in `eu-north-1`. The EC2 server, its disk and its public IP address cost
 money while they exist. The template `infra/rag.yaml` creates the server.
+The deployment is not yet tested end to end. It stays untested until a full
+run succeeds.
 
 ## Rough monthly cost
 
@@ -136,9 +138,10 @@ These are rough numbers for one owner, not a quote. Prices were read on
 | OpenAI, per question | see below | about $0.003 to $0.007 | <https://developers.openai.com/api/docs/pricing>, 2026-12-01 |
 | OpenAI, per quiz | see below | about $0.008 | same |
 | OpenAI, per graded answer | see below | about $0.002 | same |
-| Supadata, YouTube transcript | 1 credit per transcript | free: 100 credits per month; Basic: $5 per month for 300 credits (about $0.017 each) | <https://supadata.ai/pricing>, 2026-12-01 |
+| Supadata, YouTube transcript | 1 credit per transcript | free: 100 credits per month; Basic: $5 per month for 300 credits (about $0.017 each), billed yearly ($60 per year) | <https://supadata.ai/pricing>, 2026-12-01 |
 
-The AWS Free plan has a $100 credit until 2027-05-30, so the server may cost
+The AWS Free plan has a $100 credit until 2027-05-30 (source: the account's
+Free plan state, read 2026-12-01), so the server may cost
 nothing out of pocket until then. The 730 hours per month is an assumption
 (the server runs all the time).
 
@@ -148,7 +151,7 @@ input and $4.50 for output. I assume the dated name costs the same. Embeddings
 use `text-embedding-3-small` at $0.02 for input.
 
 Token counts are my estimates from the code, not measurements. I assume 4
-characters per token. A chunk is at most 1,000 characters, so about 250 tokens,
+characters per token, which fits English text. Other scripts cost more tokens. A chunk is at most 1,000 characters, so about 250 tokens,
 and about 280 with its ID and JSON wrapper. The instructions are about 100
 tokens. Reasoning tokens are billed as output.
 
@@ -276,6 +279,11 @@ uv run pytest --cov=app --cov-report=term-missing
 - YouTube links use the paid Supadata API and need `SUPADATA_API_KEY`. Only
   existing subtitles are read (`mode=native`). If there is no transcript or
   the call fails, the API returns 502: upload the transcript as a text file.
+- The character set of a web page comes only from the `Content-Type` header.
+  A charset set inside the HTML is ignored.
+- `GET` requests, for example `/semantic-search` (which calls OpenAI), are not
+  checked for cross-site use.
+- DNS lookups for website links are not covered by the 30 s limit.
 - Authentication is one shared password, with no limit on wrong guesses, so
   the password must be long and random. The deployment is one server with
   no automatic backups (see [DEPLOY.md](DEPLOY.md)).

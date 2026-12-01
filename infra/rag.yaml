@@ -16,9 +16,8 @@ Parameters:
       - t3.small
       - t3.micro
   ImageId:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
-    Description: Ubuntu 24.04 image, read from the public SSM parameter.
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu 24.04 image ID. Give it only at create time; updates keep the stack's value.
 
 Resources:
   SecurityGroup:

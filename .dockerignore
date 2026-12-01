@@ -7,3 +7,4 @@
 data
 benchmark_results
 **/__pycache__
+*.tgz

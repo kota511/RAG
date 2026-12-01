@@ -14,6 +14,9 @@ they stay after a restart.
 Status: these steps were written but **not tested** end to end. The commands
 were not run against AWS or on the server.
 
+The server runs Docker's install script from get.docker.com as root when it
+first starts. This is a trust choice: you trust that script and that website.
+
 ## What you need
 
 - The AWS CLI v2, signed in with the profile `rag`.
@@ -71,17 +74,28 @@ The template `infra/rag.yaml` builds everything for the server:
   Without it, the address (and so the HTTPS name) changes after each stop.
 - Docker with the Compose plugin, installed when the server first starts.
 
-Create it. This is also the command to update the server later:
+First read the current Ubuntu 24.04 image ID, once, from the public SSM
+parameter:
+
+```powershell
+$ami = aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text
+$ami
+```
+
+Then create the server. Pass `ImageId` only now, at create time:
 
 ```powershell
 $myIp = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 aws cloudformation deploy --stack-name rag --template-file infra/rag.yaml `
-  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=t3.small
+  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=t3.small ImageId=$ami
 ```
 
-Use `InstanceType=t3.micro` for the smaller server. If your home IP address
-changes, run the same command again with the new address. CloudFormation
-changes only the firewall rule.
+Use `InstanceType=t3.micro` for the smaller server. Do not use this command
+for updates. See "Update the server" below.
+
+The template does not look up the image again. Without that, a new Ubuntu
+image could replace the server on a later update. A replacement deletes the
+server disk and all your data.
 
 Read the outputs:
 
@@ -96,9 +110,8 @@ $site
 sslip.io service turns that name back into your IP address.
 
 Changing `InstanceType` stops and restarts the server. The disk and the data
-stay. Changing other settings, such as the image, can replace the server and
-delete its disk: run `aws cloudformation deploy` only after a backup, and read
-the change before you accept it.
+stay. Changing the image, or some other settings, replaces the server and
+deletes its disk. "Update the server" below shows how to check for this first.
 
 ## 4. Check Docker on the server
 
@@ -200,10 +213,50 @@ minute to get the certificate the first time.
 The containers start again by themselves after a server restart
 (`restart: unless-stopped`).
 
-## Update to a new version
+## Update the server
 
-To change the server (size or SSH address), run the `aws cloudformation deploy`
-command from step 3 again. To update the app, repeat step 5 (new archive,
+Use this to change the size or the SSH address (for example, when your home IP
+address changes). Do not give `ImageId` here. The stack keeps its old value.
+
+First make a change set. The flag `--no-execute-changeset` makes it, but does
+not run it:
+
+```powershell
+$myIp = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
+aws cloudformation deploy --stack-name rag --template-file infra/rag.yaml `
+  --no-execute-changeset `
+  --parameter-overrides KeyName=rag-key SshCidr="$myIp/32" InstanceType=t3.small
+```
+
+The command prints the change set name (a name like
+`awscli-cloudformation-package-deploy-...`). Put it in a variable and list the
+changes:
+
+```powershell
+$cs = "<the change set name from the output>"
+aws cloudformation describe-change-set --stack-name rag --change-set-name $cs --query "Changes[].ResourceChange.[LogicalResourceId,Action,Replacement]" --output table
+```
+
+Look at the row for `Instance`. If `Replacement` is `True`, **stop**. That
+change deletes the server disk and all your data. Delete the change set and ask
+for help. `Replacement` of `False` or `Conditional` needs care: `Conditional`
+can still replace the server.
+
+```powershell
+aws cloudformation delete-change-set --stack-name rag --change-set-name $cs
+```
+
+If the server is not replaced, make a backup (see "Back up the data"). Then run
+the change set:
+
+```powershell
+aws cloudformation execute-change-set --stack-name rag --change-set-name $cs
+aws cloudformation wait stack-update-complete --stack-name rag
+```
+
+## Update the app
+
+To update the app, repeat step 5 (new archive,
 copy, unpack over the old files), then on the server:
 
 ```bash
@@ -226,26 +279,56 @@ docker compose logs qdrant
 ## Back up the data
 
 The volumes are named after the folder (`rag`): `rag_qdrant_data` (documents)
-and `rag_study_data` (quiz attempts). Stop the app and Qdrant first so the
-files do not change during the copy:
+and `rag_study_data` (quiz attempts). Keep the backups in `~/backups`, not in
+`~/rag`. The folder `~/rag` is the Docker build folder, so a backup in it would
+go into the build. Stop the app and Qdrant first so the files do not change
+during the copy:
 
 ```bash
+mkdir -p ~/backups
 cd ~/rag
 docker compose stop app qdrant
-docker run --rm -v rag_qdrant_data:/data -v "$PWD":/backup alpine:3.20 tar -czf /backup/qdrant_data.tgz -C /data .
-docker run --rm -v rag_study_data:/data -v "$PWD":/backup alpine:3.20 tar -czf /backup/study_data.tgz -C /data .
+docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/qdrant_data.tgz -C /data .
+docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 tar -czf /backup/study_data.tgz -C /data .
 docker compose start qdrant app
 ```
 
-Copy the backups to a folder outside the project (in PowerShell). Backups hold
-your documents, so keep them private. The project folder ignores `*.tgz` files
-as a second safety net.
+Copy the backups to your computer, outside the project folder (in PowerShell).
+Backups hold your documents, so keep them private. The project folder ignores
+`*.tgz` files as a second safety net.
 
 ```powershell
 $backup = "$HOME\rag-backups"
 New-Item -ItemType Directory -Force "$backup" | Out-Null
-scp -i "$key" "ubuntu@${ip}:~/rag/*.tgz" "$backup"
+scp -i "$key" "ubuntu@${ip}:~/backups/*.tgz" "$backup"
 ```
+
+## Restore the data
+
+Use this on a new server, or after data loss. The server must have Docker, the
+code (step 5), and `.env` (step 6). Start the stack once with
+`docker compose up -d --build` so the volumes exist.
+
+Copy the two backup files to the server (PowerShell):
+
+```powershell
+ssh -i "$key" ubuntu@$ip "mkdir -p ~/backups"
+scp -i "$key" "$backup\qdrant_data.tgz" "$backup\study_data.tgz" "ubuntu@${ip}:~/backups/"
+```
+
+On the server, stop the app and Qdrant. Then replace the volume contents. The
+`rm -rf` deletes what is in the volume now.
+
+```bash
+cd ~/rag
+docker compose stop app qdrant
+docker run --rm -v rag_qdrant_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/qdrant_data.tgz -C /data"
+docker run --rm -v rag_study_data:/data -v ~/backups:/backup alpine:3.20 sh -c "rm -rf /data/* && tar -xzf /backup/study_data.tgz -C /data"
+docker compose start qdrant app
+```
+
+Check the result. Open the web page, or call `GET /documents` with your
+password. The list must show your documents.
 
 ## Stop the costs
 
