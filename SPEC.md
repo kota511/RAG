@@ -256,16 +256,17 @@ Each line is checked by a test, a command, or a real run.
   protects against.
 - 16.4 DEPLOY.md update flow: for an SSH address change, run the change set
   first (it only changes the firewall), then back up; for other changes, back
-  up first. Only an `Instance` row with `Action` `Modify` and `Replacement`
-  `False` may be run; `True`, `Conditional`, `Remove`, or a missing `Instance`
-  row means stop. The update command leaves `InstanceType` out, so the
+  up first. If the change set has an `Instance` row, it may run only with
+  `Action` `Modify` and `Replacement` `False`; `True`, `Conditional`, or
+  `Remove` means stop. No `Instance` row means the server is not changed. The update command leaves `InstanceType` out, so the
   current size is kept. The "new PowerShell window" block starts by moving to
   the project folder. The change set ID
   is read with a command, not copied by hand. A "new PowerShell window" block
   sets `$key`, `$ip`, `$id`, `$site`, and `$backup` again. Backup files are
   owned by `ubuntu` and carry the date and time in their names. Restore uses
   one backup name typed once (no working default), checks that the backup
-  file exists before it empties a volume. A first step asks the
+  file exists and is a complete archive (`tar -tzf`) before it empties a
+  volume, and says what to do if the restore command fails. A first step asks the
   owner to confirm the Region in AWS Settings (Overview > Additional Info >
   Region).
 - 16.5 README: plain text is read as UTF-8; a web page uses the charset in its
