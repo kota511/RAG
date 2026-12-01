@@ -3,9 +3,7 @@ import json
 import math
 import os
 import socket
-import threading
 import time
-from contextlib import suppress
 from contextvars import ContextVar
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -49,28 +47,15 @@ def http_get(url: str, headers: dict[str, str] | None = None) -> SimpleNamespace
         "GET", url, headers=headers, timeout=timeout, follow_redirects=False
     ) as response:
         # The read timeout restarts on every byte, so a dripping server could pass the total limit.
-        # At the deadline, stop the socket: a blocked read then fails (httpx.ReadError or
-        # RemoteProtocolError) or ends early, which the check after the loop turns into a timeout.
-        sock = response.extensions["network_stream"].get_extra_info("socket")
-
-        def stop() -> None:
-            with suppress(OSError):  # the read may have just finished and closed the socket
-                sock.shutdown(socket.SHUT_RDWR)  # wakes a blocked read on Linux
-            sock.close()  # wakes it on Windows; does nothing if already closed
-
-        wait = min(end - time.monotonic(), threading.TIMEOUT_MAX)  # end is inf for YouTube calls
-        watchdog = threading.Timer(wait, stop)
-        watchdog.start()
-        try:
-            content = bytearray()
-            for chunk in response.iter_raw():
-                content += chunk
-                if len(content) > MAX_BYTES:
-                    break
-        finally:
-            watchdog.cancel()
-        if time.monotonic() > end:
-            raise httpx.TimeoutException("Total time limit reached")
+        # After the limit, this stops at the next chunk or the next step timeout (at most
+        # TIMEOUT_SECONDS later). Time spent before the response headers arrive is not covered.
+        content = bytearray()
+        for chunk in response.iter_raw():
+            content += chunk
+            if time.monotonic() > end:
+                raise httpx.TimeoutException("Total time limit reached")
+            if len(content) > MAX_BYTES:
+                break
         return SimpleNamespace(
             status_code=response.status_code,
             headers=dict(response.headers),

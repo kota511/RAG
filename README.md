@@ -290,7 +290,7 @@ uv run pytest --cov=app --cov-report=term-missing
   A charset set inside the HTML is ignored.
 - `GET` requests, for example `/semantic-search` (which calls OpenAI), are not
   checked for cross-site use.
-- DNS lookups for website links are not covered by the 30 s limit.
+- The 30 s limit for website links is checked between pieces of data, so a link can take up to about 40 s. DNS lookups and a server that sends its headers very slowly are not covered.
 - Authentication is one shared password, with no limit on wrong guesses, so
   the password must be long and random. The deployment is one server with
   no automatic backups (see [DEPLOY.md](DEPLOY.md)).
