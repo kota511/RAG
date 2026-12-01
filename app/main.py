@@ -151,7 +151,7 @@ class QuizRequest(BaseModel):
 class GradeRequest(BaseModel):
     question: str = Field(min_length=1)
     chunk_id: str
-    answer: str = Field(min_length=1)
+    answer: str = Field(pattern=r"\S")  # at least one character that is not a space
 
 
 class ReviewItem(BaseModel):
