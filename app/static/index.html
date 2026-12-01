@@ -111,7 +111,7 @@
   .welcome h2 { font-size: 22px; line-height: 1.3; margin-bottom: 8px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
   .chip {
-    padding: 8px 14px; border-radius: 9999px; border: 1px solid var(--hairline); background: var(--canvas);
+    padding: 8px 14px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--canvas);
     font-size: 14px; color: var(--charcoal); transition: background-color 150ms ease;
   }
   .chip:hover { background: var(--surface); }
@@ -144,7 +144,7 @@
   .composer textarea {
     flex: 1; border: 0; padding: 8px 0; resize: none; line-height: 24px; max-height: 164px; outline: none;
   }
-  .send { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: #fff; }
+  .send { width: 40px; height: 40px; border-radius: 8px; background: var(--primary); color: #fff; }
   .send:hover { background: var(--primary-pressed); }
 
   /* Study */
@@ -166,7 +166,7 @@
   .bar span { display: block; height: 100%; background: var(--primary); border-radius: 9999px; }
 
   /* Phone: one panel at a time, bottom tab bar. */
-  @media (max-width: 767px) {
+  @media (max-width: 1023px) {
     .app { grid-template-columns: minmax(0, 1fr); height: calc(100vh - 56px); height: calc(100dvh - 56px); }
     .app > .panel:not(.active) { display: none; }
     #sources, #study { border: 0; }
@@ -293,6 +293,8 @@ const docNames = new Map();
 const documentRequests = new Map();
 let nextId = 0;
 
+const TOO_LARGE = "File is too large (max 10 MB)";
+
 async function api(method, path, body) {
   const options = { method };
   if (body instanceof FormData) {
@@ -304,6 +306,7 @@ async function api(method, path, body) {
   // Absolute URL: browsers refuse relative fetches on a page opened as https://user:pass@host/.
   const response = await fetch(new URL(path, location.origin), options);
   if (response.status === 204) return null;
+  if (response.status === 413) throw new Error(TOO_LARGE); // the proxy's 413 is not JSON
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data && data.detail;
@@ -322,7 +325,8 @@ async function busy(button, status, message, task) {
   status.replaceChildren(el("span", { className: "spinner" }), message);
   try {
     await task();
-    status.replaceChildren();
+    // Keep an error the task wrote itself (for example a failed list refresh).
+    if (!status.classList.contains("error")) status.replaceChildren();
   } catch (error) {
     status.className = "status error";
     status.textContent = error.message;
@@ -347,9 +351,13 @@ for (const button of document.querySelectorAll(".mobile-tabs button")) {
 
 function typeLabel(doc) {
   if (doc.content_type === "application/pdf") return "PDF";
-  if (doc.content_type === "text/html") return "Web";
-  if ((doc.filename || "").startsWith("http")) return "YouTube";
-  return "Text";
+  try {
+    const url = new URL(doc.filename);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(url.hostname) ? "YouTube" : "Web";
+    }
+  } catch {}
+  return doc.content_type === "text/html" ? "Web" : "Text";
 }
 
 async function loadDocuments() {
@@ -422,6 +430,13 @@ for (const choice of addMenu.querySelectorAll("button")) {
 $("#file-input").addEventListener("change", (event) => {
   const input = event.currentTarget;
   if (!input.files.length) return;
+  if (input.files[0].size > 10 * 1024 * 1024) {
+    const status = $("#source-status");
+    status.className = "status error";
+    status.textContent = TOO_LARGE;
+    input.value = "";
+    return;
+  }
   const body = new FormData();
   body.append("file", input.files[0]);
   busy(addButton, $("#source-status"), `Reading ${input.files[0].name}…`, async () => {
