@@ -421,9 +421,11 @@ ssh -i "$key" ubuntu@$ip $cmd
 ```
 
 If the restore command fails, the app and Qdrant may be stopped, and a volume
-may be empty. Copy the two archives again from your computer, then run the
-restore command again. Run `docker compose start qdrant app` on the server to
-start them again.
+may be empty or only partly filled. Do not start the app on that data. Copy
+the two archives again from your computer and run the restore command again.
+It starts the app and Qdrant itself when it succeeds. Only if you give up on
+the restore, run `docker compose start qdrant app` on the server. The app then
+runs with whatever data is in the volumes.
 
 Check the result. Open the web page, or call `GET /documents` with your
 password. The list must show your documents.
