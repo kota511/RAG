@@ -7,7 +7,7 @@ files, PDFs, web pages, and YouTube transcripts, finds relevant passages,
 generates grounded answers with validated citations, and makes and grades
 quizzes.
 
-The project is an evaluated local prototype. It demonstrates the RAG pipeline
+The project is an evaluated prototype, deployed on one AWS server. It demonstrates the RAG pipeline
 directly with FastAPI, OpenAI, and Qdrant rather than hiding it behind a
 framework.
 
@@ -163,8 +163,11 @@ used only to rewrite a follow-up question before the search.
 (HTTPS) on one server. [DEPLOY.md](DEPLOY.md) gives the steps for one EC2
 server in `eu-north-1`. The EC2 server, its disk and its public IP address cost
 money while they exist. The template `infra/rag.yaml` creates the server.
-The deployment is not yet tested end to end. It stays untested until a full
-run succeeds.
+The deployment was tested end to end on 2026-12-02 on a `t3.micro` server:
+HTTPS, the password (a missing or wrong one gets 401), PDF upload, chat with
+a follow-up, quiz modes, the PDF viewer, Review, Progress, and a phone. After
+a server restart (`sudo reboot`), the counts of quiz attempts, chat messages
+and stored chunks were the same as before.
 
 ## Rough monthly cost
 
