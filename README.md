@@ -14,8 +14,11 @@ framework.
 ## Architecture
 
 ```text
-text, PDF, web page, or YouTube transcript -> sentence-aware chunks -> OpenAI embeddings
--> Qdrant cosine search -> OpenAI Responses API -> citation validation
+text, PDF (page by page), web page, or YouTube transcript
+  -> sentence-aware chunks with overlap (+ page, + topic)
+  -> dense vectors (OpenAI embeddings)  +  keyword vectors (BM25 with IDF)
+question -> (follow-up rewritten with the chat) -> dense search + keyword search
+  -> reciprocal rank fusion -> OpenAI Responses API -> citation validation
 ```
 
 Documents are packed into complete sentences up to 1,000 characters. A sentence
@@ -23,6 +26,24 @@ is split on words only when it exceeds that limit. This keeps passages coherent
 without extra semantic-chunking model calls. Chunks are sent to the embedding
 API in batches of 100, in order, so a 10 MiB document stays under OpenAI's
 per-call input limits.
+
+Retrieval details:
+
+- **Page-aware chunks.** A PDF is read page by page and chunks never cross a
+  page, so every chunk, quiz question and citation knows its page.
+- **Overlap.** The last whole sentences of a chunk (at most 150 characters)
+  also start the next chunk, so an idea cut at a border is still whole once.
+- **Hybrid search.** Meaning search (dense vectors) misses exact names and
+  rare terms; keyword search (BM25 sparse vectors in a second Qdrant
+  collection, with Qdrant's IDF) misses paraphrases. Each returns 4 × the
+  wanted results, and reciprocal rank fusion (`1 / (60 + rank)`, summed over
+  both lists) merges them by rank, because their scores are not comparable.
+  The fusion is plain Python in `app/hybrid.py`.
+- **Follow-up questions.** With chat history on (the web page always sends
+  it), a question like "explain that more simply" is first rewritten into a
+  full question using the last 3 chat messages, then searched.
+- **Topics.** A PDF with bookmarks uses its chapters. Otherwise the model
+  names 2 to 12 topics once at upload. Progress and quizzes use them.
 
 ## Run locally
 
@@ -84,20 +105,29 @@ Invoke-RestMethod `
 | `POST` | `/documents/youtube` | Get a YouTube transcript (`{"url": ...}`) and index it |
 | `GET` | `/documents` | List uploaded documents |
 | `GET` | `/documents/{id}` | Fetch a document and its chunks |
+| `GET` | `/documents/{id}/file` | The original PDF (for the in-page viewer) |
+| `GET` | `/chunks/{chunk_id}` | One chunk with its page and topic |
 | `DELETE` | `/documents/{id}` | Delete a document and its vectors |
 | `GET` | `/search` | Lexical chunk search |
 | `GET` | `/semantic-search` | Embedding-based chunk search |
-| `POST` | `/answers` | Generate a grounded answer with citations |
-| `POST` | `/documents/{id}/quiz` | Write 1 to 10 quiz questions (`{"count": n}`), each tied to a chunk ID |
+| `POST` | `/answers` | Grounded answer with citations (hybrid search; `use_chat_history` rewrites follow-ups) |
+| `POST` | `/documents/{id}/quiz` | Write 1 to 30 questions (`count`, `mode`: `spread`, `new`, `weak`, `deep`, `topic` + `topic`), each with a checked quote, page and topic |
 | `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`) against the stored chunk: score 0, 1 or 2, feedback, missing points |
 | `GET` | `/review` | Questions to study again (`limit` 1 to 100, default 20) |
-| `GET` | `/progress` | Attempts and average score per document |
+| `GET` | `/due` | Spaced repetition: questions due now, and when the next one is due |
+| `GET` | `/progress` | Per document: coverage, mastery, and the same per topic |
 | `GET` | `/chat` | Saved chat, latest messages oldest first (`limit` 1 to 200, default 50) |
 | `DELETE` | `/chat` | Delete the whole chat (quiz attempts are kept) |
 
 A quiz sends at most 20 chunks to the model. A longer document gives 20
 chunks spread evenly from the first to the last, so questions cover the whole
-document but not every chunk.
+document but not every chunk. Coverage in Progress shows how much has been
+quizzed, and the `new` and `deep` modes ask about the parts not quizzed yet.
+
+Each question comes with a `quote`: the exact words of its chunk that hold
+the answer. The server keeps the quote only if it really is in the chunk, so
+a made-up quote is never shown. A question that contains an internal ID is
+refused (502).
 
 If an OpenAI call fails (timeout, rate limit, connection or server error), the
 API returns 502 and saves nothing.
@@ -112,15 +142,20 @@ shows its sign-in box first. It has three panels:
 - Chat: ask questions; each answer shows numbered source passages. The chat
   is saved on the server, so it is still there after a reload or on another
   device. "Clear chat" deletes it.
-- Study: quiz one question at a time with grading, review weak answers, and
-  see progress per source.
+- Study: quizzes (whole source, new material, weak spots, one topic, or a
+  deep pass in reading order; 1 to 30 questions), graded "Wrong", "Partly
+  right" or "Correct" with the missing points and the quote and page it came
+  from; Review (spaced repetition); Progress (coverage and mastery per source
+  and per topic).
+- PDF viewer: a quote or a citation of a PDF opens the PDF inside the page at
+  that page, with the quote highlighted (Mozilla PDF.js 3.11.174 from cdnjs,
+  pinned with an integrity hash, loaded only when a PDF is opened).
 
 Below 1024 px wide (phones and tablets) it shows one panel at a time with a bottom tab
 bar.
 
-There is one chat, not many. Each answer uses only the question and the
-sources: earlier messages are not sent to the model, so a follow-up such as
-"explain that more simply" does not know what "that" is.
+There is one chat, not many. The sources are the context; the chat history is
+used only to rewrite a follow-up question before the search.
 
 ## Deploy
 
@@ -181,6 +216,10 @@ tokens. Reasoning tokens are billed as output.
   (assumed 300 tokens) = $0.0014. Total about $0.0017.
 - Adding a document: a 100 KB text is about 25,000 tokens, so about $0.0005 at
   $0.02 per 1M. A 10 MiB upload (the limit) is about 2.6M tokens, so about $0.05.
+  A source without PDF bookmarks and with 4+ chunks also makes one topic call
+  (at most 150 × 200 characters in, about 10,000 tokens: about $0.01).
+- A follow-up question (any question after the first in the chat) makes one
+  extra small rewrite call before the answer: about $0.001.
 
 **The app does not cap OpenAI cost.** There is no limit on questions, quizzes
 or uploads. Set a monthly spend limit in your OpenAI account. A leaked password
@@ -235,6 +274,19 @@ Analyze either report offline without OpenAI or Docker:
 uv run python -m benchmarks.hotpotqa_failures --input benchmark_results/hotpotqa_sentence_chunks.json
 ```
 
+The benchmark can also measure sentence overlap and hybrid search, with the
+same cases and the same fusion as the app:
+
+```powershell
+uv run --group benchmark --env-file .env python -m benchmarks.hotpotqa_retrieval --count 200 --hybrid --output benchmark_results/hotpotqa_hybrid.json
+uv run --group benchmark --env-file .env python -m benchmarks.hotpotqa_retrieval --count 200 --chunk-size 300 --overlap 60 --output benchmark_results/hotpotqa_overlap.json
+```
+
+Most HotpotQA documents are one short paragraph (one chunk at 1,000
+characters), so overlap is measured at a smaller chunk size.
+
+Hybrid search and overlap: not measured yet.
+
 ## Quiz grader evaluation
 
 The benchmark grades HotpotQA gold answers with the real grader. For each case,
@@ -255,8 +307,15 @@ by `STUDY_DB_PATH` (default `data/study.db`).
 
 - `GET /review?limit=20` lists questions to study again: the latest attempt of
   the question scored below 2. Oldest first. `limit` is 1 to 100.
+- `GET /due` is spaced repetition, worked out from the saved attempts (no
+  extra table): after a wrong answer a question is due at once, after a
+  partly right one in 1 day, and after 1, 2, 3, 4+ correct answers in a row in
+  3, 7, 14 and 30 days. The web page's Review tab uses it.
 - `GET /progress` lists each document with attempts: attempt count, average
-  score (0 to 2) and the time of the latest attempt.
+  score (0 to 2), the time of the latest attempt, and coverage (chunks with at
+  least one answer) and mastery (the latest score of every chunk, 0 if never
+  answered, as a share of the best possible), also per topic.
+- Each attempt also keeps its missing points.
 
 Deleting a document also deletes its attempts.
 
@@ -307,6 +366,12 @@ uv run pytest --cov=app --cov-report=term-missing
   the password must be long and random. The deployment is one server with
   no automatic backups (see [DEPLOY.md](DEPLOY.md)).
 - Live application and benchmark runs use paid OpenAI APIs.
+- Documents added before page numbers, topics and keyword vectors existed
+  have none of them: upload them again.
+- The PDF highlight matches the quote against the PDF's own text pieces and
+  marks whole pieces (often whole lines). If the PDF's text differs too much
+  from the extracted text, the page opens without a highlight.
+- The PDF viewer loads PDF.js from cdnjs, so it needs that site to be reachable.
 - The benchmark evaluates retrieval rather than generated-answer quality.
 
 The project should therefore be described as an evaluated local RAG prototype,

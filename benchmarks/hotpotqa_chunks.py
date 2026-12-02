@@ -22,6 +22,7 @@ class PreparedDocument:
 def prepare_case_documents(
     case: HotpotQACase,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
+    overlap: int = 0,
 ) -> tuple[PreparedDocument, ...]:
     prepared_documents = []
     for document in case.documents:
@@ -29,6 +30,7 @@ def prepare_case_documents(
         chunks = chunk_text(
             text,
             chunk_size=chunk_size,
+            overlap=overlap,
         )
         prepared_documents.append(
             PreparedDocument(

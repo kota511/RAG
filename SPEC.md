@@ -300,6 +300,85 @@ Each line is checked by a test, a command, or a real run.
   button (with a confirm step) empties the chat on the server and in the page.
   Checked by hand in a browser.
 
+### 18. Sources you can check (owner's feedback, 2026-12-02)
+- 18.1 A PDF is read page by page. Chunks never cross a page, and each chunk
+  stores its page number (1 = first page). Other sources have no page.
+- 18.2 Chunks overlap: the last whole sentences of a chunk (at most 150
+  characters together) also start the next chunk. `chunk_text` keeps
+  overlap 0 by default, so old callers get the old result.
+- 18.3 Quiz questions never contain the document or chunk ID; a quiz whose
+  question does returns 502. The prompt also forbids it.
+- 18.4 Each quiz question has a `quote`: the exact words of its chunk that
+  hold the answer. The server keeps it only if it is really in the chunk
+  (spaces may differ) and at most 400 characters; otherwise `quote` is null.
+  Each question also has its `page` and `topic`.
+- 18.5 Each attempt saves its missing points. An older database gets the new
+  column at start-up, and its old attempts have an empty list.
+- 18.6 A PDF's original file is kept next to the study database
+  (`files/<document id>.pdf`). `GET /documents/{id}/file` returns it (404 for
+  other sources or IDs that this app does not make). Deleting the document
+  deletes the file.
+- 18.7 `GET /chunks/{chunk_id}` returns one chunk: text, page, topic and its
+  document (404 if unknown). Search results and citations carry `page`.
+- 18.8 Page: grades read "Wrong", "Partly right" or "Correct". A quiz card
+  shows the quote and page, with "Show full passage"; a review card (no saved
+  quote) shows the full passage and page. A quote or
+  citation of a PDF opens the PDF inside the page at that page, with the quote
+  highlighted (PDF.js, pinned version). Checked by hand in a browser.
+
+### 19. Topics and progress
+- 19.1 Each chunk has a topic. A PDF with bookmarks uses its chapters (the
+  top level, or the level under a single top entry); chunks before the first
+  chapter are "Front matter". Without bookmarks: under 4 chunks the topic is
+  "Whole source"; otherwise the model names 2 to 12 topics once at upload
+  from the start of up to 150 chunks. A bad or empty model answer gives
+  "Whole source". `GET /documents` lists each source's topics in order.
+- 19.2 `GET /progress` keeps its fields (12.4) and adds, per source: chunk
+  count, covered chunks (with at least one answer), coverage, mastery,
+  questions mastered (latest answer correct), questions to review, and per
+  topic: chunk count, covered chunks and mastery. Mastery = the latest score of every chunk (0 if
+  never answered) divided by 2 per chunk, so it is 0 to 1.
+- 19.3 Page: progress shows coverage and mastery per source and per topic,
+  not the average score.
+
+### 20. Quiz modes
+- 20.1 A quiz asks 1 to 30 questions (was 1 to 10).
+- 20.2 Modes: `spread` (default: the whole source, as 13.2), `new` (chunks
+  never answered), `weak` (chunks whose latest answer is below 2), `topic`
+  (one topic; `topic` is required, 422 without it, 400 if unknown) and `deep`
+  (the next 20 chunks never answered, in reading order). `new`, `weak` and
+  `topic` spread their chunks like 13.2. `new` or `deep` with nothing left,
+  and `weak` with no weak chunks, return 400 with a message that says what to
+  try instead.
+
+### 21. Spaced repetition
+- 21.1 `GET /due?limit=n` (1 to 100, default 20) lists questions whose next
+  review time has come, most overdue first, with the review fields, missing
+  points and `due_at`; also `due_count` and `next_due_at` (the next question
+  that is not yet due, or null).
+- 21.2 Next review time after the latest answer: wrong = at once; partly
+  right = 1 day; correct = 3, 7, 14, then 30 days for 1, 2, 3, 4+ correct
+  answers in a row. It is worked out from the saved attempts (no new table).
+- 21.3 Page: the Review tab lists due questions (correct ones come back when
+  due) and says when the next one is due.
+
+### 22. Deeper retrieval
+- 22.1 Hybrid search for answers: meaning search (dense vectors) and keyword
+  search (BM25 sparse vectors with IDF, in a second Qdrant collection) each
+  return `4 × limit` candidates; reciprocal rank fusion (k = 60) merges them;
+  the top `limit` are used. A citation's `score` is its fused score.
+  `/semantic-search` and `/search` are unchanged.
+- 22.2 Deleting a document also deletes its keyword vectors. At start-up,
+  chunks stored before hybrid search get their keyword vectors from their
+  text (no paid calls). PDF.js runs with `isEvalSupported: false`.
+- 22.3 `POST /answers` with `use_chat_history: true` (the page sends it)
+  first rewrites the question with the last 3 chat messages into a full
+  question, and uses that for search and answer. The chat saves the question
+  as typed. Without the flag, or with no chat yet, nothing is rewritten.
+- 22.4 The retrieval benchmark can run with chunk overlap and with hybrid
+  search, so the README can compare them with measured numbers (paid run:
+  ask the owner first).
+
 ## Not in this version
-Hybrid search, reranking, answer-quality tests, accounts for many users,
+Reranking (planned as optional; left out until the hybrid numbers are measured), answer-quality tests, accounts for many users,
 scanned-PDF text recognition (OCR).

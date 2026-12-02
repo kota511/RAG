@@ -167,6 +167,24 @@
   .progress-list li { padding: 12px 0; border-bottom: 1px solid var(--hairline); }
   .bar { height: 6px; margin-top: 6px; background: var(--hairline); border-radius: 9999px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--primary); border-radius: 9999px; }
+  .bar.coverage span { background: var(--stone); }
+  .topic-list { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--hairline); }
+  .topic-list li { padding: 6px 0; border: 0; font-size: 14px; }
+  .quote {
+    margin: 0; padding: 10px 14px; border-left: 3px solid var(--primary); background: var(--tint-lavender);
+    border-radius: 0 8px 8px 0; font-size: 14px; color: var(--charcoal); white-space: pre-wrap;
+  }
+  .link-button { border: 0; background: none; padding: 0; color: var(--primary); font-size: 14px; font-weight: 500; text-decoration: underline; }
+
+  /* PDF viewer */
+  .viewer { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: rgba(15, 15, 15, 0.55); }
+  .viewer-box { display: flex; flex-direction: column; margin: 24px auto; width: min(920px, calc(100% - 32px)); min-height: 0; flex: 1; background: var(--canvas); border-radius: 12px; overflow: hidden; }
+  .viewer-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--hairline); }
+  .viewer-head .doc-name { font-weight: 500; }
+  .viewer-body { flex: 1; overflow: auto; background: var(--surface); padding: 16px; }
+  .viewer-page { position: relative; margin: 0 auto; box-shadow: rgba(15, 15, 15, 0.12) 0 2px 8px; background: #fff; }
+  .viewer-page canvas { display: block; }
+  .hl { position: absolute; background: rgba(255, 213, 0, 0.42); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
 
   /* Phone: one panel at a time, bottom tab bar. */
   @media (max-width: 1023px) {
@@ -177,6 +195,8 @@
     .mobile-tabs button { flex: 1; border: 0; background: transparent; color: var(--slate); font-size: 14px; font-weight: 500; }
     .mobile-tabs button[aria-current="page"] { color: var(--ink); box-shadow: inset 0 2px 0 var(--ink); }
     .welcome { padding-top: 6vh; }
+    .viewer-box { margin: 0; width: 100%; border-radius: 0; }
+    .viewer-body { padding: 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -253,8 +273,20 @@
       <form id="quiz-form" class="card">
         <label for="quiz-doc" style="margin-top: 0">Source</label>
         <select id="quiz-doc" required></select>
-        <label for="quiz-count">Number of questions (1 to 10)</label>
-        <input id="quiz-count" type="number" min="1" max="10" value="5" required>
+        <label for="quiz-mode">Questions about</label>
+        <select id="quiz-mode">
+          <option value="spread">The whole source</option>
+          <option value="new">New material (parts not quizzed yet)</option>
+          <option value="weak">Weak spots (wrong or partly right)</option>
+          <option value="deep">Deep: next unquizzed parts, in order</option>
+          <option value="topic">One topic</option>
+        </select>
+        <div id="quiz-topic-field" hidden>
+          <label for="quiz-topic">Topic</label>
+          <select id="quiz-topic"></select>
+        </div>
+        <label for="quiz-count">Number of questions (1 to 30)</label>
+        <input id="quiz-count" type="number" min="1" max="30" value="5" required>
         <div class="actions"><button class="primary" type="submit">Start quiz</button></div>
         <p class="status" role="status"></p>
       </form>
@@ -263,7 +295,7 @@
 
     <section id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
       <div class="row" style="margin-top: 12px; justify-content: space-between">
-        <p class="meta">Latest answer scored below 2, oldest first.</p>
+        <p id="due-summary" class="meta">Questions due for another try.</p>
         <button id="review-refresh" class="secondary" type="button">Refresh</button>
       </div>
       <p id="review-status" class="status" role="status"></p>
@@ -272,13 +304,29 @@
 
     <section id="progress" role="tabpanel" aria-labelledby="tab-progress" hidden>
       <div class="row" style="margin-top: 12px; justify-content: space-between">
-        <p class="meta">Attempts and average score per source.</p>
+        <p class="meta">Coverage: parts of a source you were quizzed on. Mastery: how much of it you answered correctly.</p>
         <button id="progress-refresh" class="secondary" type="button">Refresh</button>
       </div>
       <p id="progress-status" class="status" role="status"></p>
       <ul id="progress-list" class="progress-list"></ul>
     </section>
   </aside>
+</div>
+
+<div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-title" hidden>
+  <div class="viewer-box">
+    <div class="viewer-head">
+      <span id="viewer-title" class="doc-name"></span>
+      <button id="viewer-prev" class="icon-button" type="button" aria-label="Previous page">‹</button>
+      <span id="viewer-page-label" class="meta"></span>
+      <button id="viewer-next" class="icon-button" type="button" aria-label="Next page">›</button>
+      <button id="viewer-close" class="secondary" type="button">Close</button>
+    </div>
+    <div id="viewer-body" class="viewer-body">
+      <p id="viewer-status" class="status" role="status"></p>
+      <div id="viewer-page" class="viewer-page"></div>
+    </div>
+  </div>
 </div>
 
 <nav class="mobile-tabs" aria-label="Panels">
@@ -297,8 +345,10 @@ function el(tag, props, ...children) {
 
 const $ = (selector) => document.querySelector(selector);
 const docNames = new Map();
-const documentRequests = new Map();
+const docInfo = new Map();  // document ID -> its summary (topics, has_file)
+const chunkRequests = new Map();
 let nextId = 0;
+const GRADE_LABELS = ["Wrong", "Partly right", "Correct"];
 
 const TOO_LARGE = "File is too large (max 10 MB)";
 
@@ -375,6 +425,7 @@ async function loadDocuments() {
   try {
     const documents = await api("GET", "/documents");
     docNames.clear();
+    docInfo.clear();
     const list = $("#doc-list");
     const select = $("#quiz-doc");
     list.replaceChildren();
@@ -382,6 +433,7 @@ async function loadDocuments() {
     for (const doc of documents) {
       const name = doc.filename || doc.document_id;
       docNames.set(doc.document_id, name);
+      docInfo.set(doc.document_id, doc);
       const remove = el("button", { type: "button", className: "icon-button", title: "Delete" });
       remove.setAttribute("aria-label", `Delete ${name}`);
       remove.append($("#trash-icon").content.cloneNode(true));
@@ -401,6 +453,7 @@ async function loadDocuments() {
     if (!documents.length) list.append(el("li", { className: "meta" }, "No sources yet. Add a file or a link."));
     if (!documents.length) select.append(el("option", { value: "" }, "No sources yet"));
     select.disabled = $("#quiz-form .primary").disabled = !documents.length;
+    updateTopics();
   } catch (error) {
     status.className = "status error";
     status.textContent = error.message;
@@ -521,9 +574,11 @@ function answerMessage(data) {
   const chips = el("div", { className: "source-chips" });
   message.append(chips);
   data.citations.forEach((citation, index) => {
+    const label = (docNames.get(citation.document_id) || "Source") + (citation.page ? ` · page ${citation.page}` : "");
     const passage = el("div", { className: "passage", id: `passage-${nextId++}`, hidden: true },
-      el("span", { className: "meta" }, docNames.get(citation.document_id) || "Source"),
-      citation.text);
+      el("span", { className: "meta" }, label),
+      citation.text,
+      pdfButton(citation.document_id, citation.page, citation.text));
     const chip = el("button", { type: "button", className: "source-chip" }, `[${index + 1}]`);
     chip.setAttribute("aria-expanded", "false");
     chip.setAttribute("aria-controls", passage.id);
@@ -564,7 +619,8 @@ askForm.addEventListener("submit", async (event) => {
     el("span"), el("span"), el("span"));
   addMessage(typing);
   try {
-    const data = await api("POST", "/answers", { question, limit: 5 });
+    // use_chat_history: a follow-up ("explain that simply") is rewritten with the chat first.
+    const data = await api("POST", "/answers", { question, limit: 5, use_chat_history: true });
     typing.replaceWith(answerMessage(data));
   } catch (error) {
     typing.replaceWith(el("div", { className: "message" }, el("p", { className: "notice-error" }, error.message)));
@@ -595,30 +651,193 @@ for (const tab of document.querySelectorAll('[role="tab"]')) {
   });
 }
 
-// ---------------------------------------------------------------- Grading (Quiz and Review)
+// ---------------------------------------------------------------- Chunks and the PDF viewer
 
-async function passageText(documentId, chunkId) {
-  if (!documentRequests.has(documentId)) {
-    documentRequests.set(documentId, api("GET", `/documents/${encodeURIComponent(documentId)}`));
+function chunkInfo(chunkId) {
+  if (!chunkRequests.has(chunkId)) {
+    chunkRequests.set(chunkId, api("GET", `/chunks/${encodeURIComponent(chunkId)}`).catch((error) => {
+      chunkRequests.delete(chunkId);
+      throw error;
+    }));
   }
+  return chunkRequests.get(chunkId);
+}
+
+// "Open in PDF" for a PDF source with a page; null otherwise.
+function pdfButton(documentId, page, quote) {
+  const doc = docInfo.get(documentId);
+  if (!doc || !doc.has_file || !page) return null;
+  const button = el("button", { type: "button", className: "link-button" }, `Open in PDF (page ${page})`);
+  button.style.display = "block";
+  button.style.marginTop = "8px";
+  button.addEventListener("click", () => openPdf(documentId, page, quote));
+  return button;
+}
+
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let pdfjsReady = null;
+const viewer = { pdf: null, documentId: null, page: 1, quote: "", opener: null, renders: 0, opens: 0 };
+
+function loadPdfjs() {
+  // Loaded only when a PDF is first opened; the integrity hash pins the exact file.
+  pdfjsReady ||= new Promise((resolve, reject) => {
+    const script = el("script", {
+      src: `${PDFJS}pdf.min.js`,
+      integrity: "sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e",
+      crossOrigin: "anonymous",
+    });
+    script.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS}pdf.worker.min.js`;
+      resolve(window.pdfjsLib);
+    };
+    script.onerror = () => { pdfjsReady = null; reject(new Error("Could not load the PDF viewer")); };
+    document.head.append(script);
+  });
+  return pdfjsReady;
+}
+
+async function openPdf(documentId, page, quote) {
+  const open = ++viewer.opens;  // a newer open wins over an older one still loading
+  viewer.opener = document.activeElement;
+  $("#viewer").hidden = false;
+  $("#viewer-title").textContent = docNames.get(documentId) || "PDF";
+  $("#viewer-close").focus();
+  const status = $("#viewer-status");
+  status.className = "status";
+  status.replaceChildren(el("span", { className: "spinner" }), "Opening the PDF…");
   try {
-    const doc = await documentRequests.get(documentId);
-    const chunk = doc.chunks.find((item) => item.chunk_id === chunkId);
-    return chunk ? chunk.text : null;
-  } catch {
-    documentRequests.delete(documentId);
-    return null;
+    const pdfjsLib = await loadPdfjs();
+    if (viewer.documentId !== documentId) {
+      viewer.pdf = null;
+      viewer.documentId = null;
+      $("#viewer-page").replaceChildren();
+      const pdf = await pdfjsLib.getDocument({
+        // Same origin, so the browser sends the sign-in it already has.
+        url: new URL(`/documents/${encodeURIComponent(documentId)}/file`, location.origin).href,
+        // Never run code from a PDF's fonts (CVE-2024-4367 in PDF.js before 4.2.67).
+        isEvalSupported: false,
+      }).promise;
+      if (open !== viewer.opens) return;
+      viewer.pdf = pdf;
+      viewer.documentId = documentId;
+    }
+    viewer.quote = quote || "";
+    await showPdfPage(page);
+    if (open === viewer.opens) status.replaceChildren();
+  } catch (error) {
+    if (open !== viewer.opens) return;
+    status.className = "status error";
+    status.textContent = error.message || "Could not open the PDF";
   }
 }
 
-function gradingCard(question, chunkId, documentId, heading, onNext) {
+async function showPdfPage(number) {
+  viewer.page = Math.min(Math.max(number, 1), viewer.pdf.numPages);
+  $("#viewer-page-label").textContent = `Page ${viewer.page} of ${viewer.pdf.numPages}`;
+  $("#viewer-prev").disabled = viewer.page === 1;
+  $("#viewer-next").disabled = viewer.page === viewer.pdf.numPages;
+  const render = ++viewer.renders;  // a newer render (page change, resize) wins
+  const page = await viewer.pdf.getPage(viewer.page);
+  if (render !== viewer.renders) return;
+  const holder = $("#viewer-page");
+  const width = $("#viewer-body").clientWidth - 32;
+  // Fit the page to the width, but at most 1.5 times its size.
+  const viewport = page.getViewport({ scale: Math.min(1.5, Math.max(0.5, width / page.getViewport({ scale: 1 }).width)) });
+  const ratio = window.devicePixelRatio || 1;
+  const canvas = el("canvas", { width: Math.floor(viewport.width * ratio), height: Math.floor(viewport.height * ratio) });
+  canvas.style.width = `${viewport.width}px`;
+  canvas.style.height = `${viewport.height}px`;
+  holder.style.width = `${viewport.width}px`;
+  holder.replaceChildren(canvas);
+  await page.render({ canvasContext: canvas.getContext("2d"), viewport, transform: [ratio, 0, 0, ratio, 0, 0] }).promise;
+  const content = await page.getTextContent();
+  if (render === viewer.renders) highlightQuote(holder, viewport, content);
+}
+
+// Marks the text items that hold the quote. Spaces and case are ignored,
+// because the PDF's text pieces split words differently from the stored chunk.
+function highlightQuote(holder, viewport, content) {
+  const target = viewer.quote.toLowerCase().replace(/\s+/g, "");
+  if (!target) return;
+  let joined = "";
+  const owner = [];
+  content.items.forEach((item, index) => {
+    for (const char of item.str.toLowerCase().replace(/\s+/g, "")) { joined += char; owner.push(index); }
+  });
+  let start = joined.indexOf(target);
+  let length = target.length;
+  if (start < 0 && target.length > 40) {  // fall back to the start of the quote
+    start = joined.indexOf(target.slice(0, 40));
+    length = 40;
+  }
+  if (start < 0) return;
+  let first = null;
+  for (const index of new Set(owner.slice(start, start + length))) {
+    const item = content.items[index];
+    const [, , c, d, x, y] = item.transform;
+    const height = item.height || Math.hypot(c, d);
+    const [x1, y1, x2, y2] = viewport.convertToViewportRectangle([x, y, x + item.width, y + height]);
+    const mark = el("div", { className: "hl" });
+    Object.assign(mark.style, {
+      left: `${Math.min(x1, x2)}px`, top: `${Math.min(y1, y2)}px`,
+      width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px`,
+    });
+    holder.append(mark);
+    first ||= mark;
+  }
+  if (first) first.scrollIntoView({ block: "center" });
+}
+
+function closeViewer() {
+  $("#viewer").hidden = true;
+  if (viewer.opener) viewer.opener.focus();
+}
+
+$("#viewer-close").addEventListener("click", closeViewer);
+$("#viewer").addEventListener("keydown", (event) => { if (event.key === "Escape") closeViewer(); });
+function turnPage(number) {
+  if (!viewer.pdf) return;
+  showPdfPage(number).catch((error) => {
+    $("#viewer-status").className = "status error";
+    $("#viewer-status").textContent = error.message || "Could not show the page";
+  });
+}
+
+$("#viewer-prev").addEventListener("click", () => turnPage(viewer.page - 1));
+$("#viewer-next").addEventListener("click", () => turnPage(viewer.page + 1));
+window.addEventListener("resize", () => { if (!$("#viewer").hidden) turnPage(viewer.page); });
+
+// ---------------------------------------------------------------- Grading (Quiz and Review)
+
+// The evidence for a question: the short quote (or the passage), its page, and the PDF.
+async function evidence(chunkId, documentId, quote) {
+  let chunk = null;
+  try { chunk = await chunkInfo(chunkId); } catch { return null; }
+  // With a quote the full passage is behind a toggle; without one it is shown.
+  const full = el("p", { className: "passage", hidden: Boolean(quote) }, chunk.text);
+  const toggle = el("button", { type: "button", className: "link-button" }, "Show full passage");
+  toggle.addEventListener("click", () => {
+    full.hidden = !full.hidden;
+    toggle.textContent = full.hidden ? "Show full passage" : "Hide full passage";
+  });
+  const where = [chunk.page && `Page ${chunk.page}`, chunk.topic].filter(Boolean).join(" · ");
+  return el("div", {},
+    el("p", { className: "strong" }, "From the source"),
+    where ? el("p", { className: "meta" }, where) : null,
+    quote ? el("blockquote", { className: "quote", style: "margin-top: 6px" }, quote) : null,
+    quote ? toggle : full,
+    quote ? full : null,
+    pdfButton(documentId, chunk.page, quote || chunk.text));
+}
+
+function gradingCard(item, documentId, heading, onNext, onGraded) {
   const answer = el("textarea", { id: `answer-${nextId++}`, rows: 4, required: true });
   const submit = el("button", { type: "submit", className: "primary" }, "Check answer");
   const status = el("p", { className: "status", role: "status" });
   const result = el("div", { className: "result" });
   const form = el("form", { className: "card" },
     heading && el("p", { className: "meta" }, heading),
-    el("p", { className: "strong" }, question),
+    el("p", { className: "strong" }, item.question),
     el("label", { htmlFor: answer.id }, "Your answer"),
     answer,
     el("div", { className: "actions" }, submit),
@@ -627,19 +846,17 @@ function gradingCard(question, chunkId, documentId, heading, onNext) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     busy(submit, status, "Grading your answer…", async () => {
-      const grade = await api("POST", "/quiz/grade", { question, chunk_id: chunkId, answer: answer.value });
-      const passage = await passageText(documentId, chunkId);
+      const grade = await api("POST", "/quiz/grade", { question: item.question, chunk_id: item.chunk_id, answer: answer.value });
+      if (onGraded) onGraded(grade.score);
       answer.readOnly = true;
       submit.hidden = true;
       result.replaceChildren(...[
-        el("p", {}, el("span", { className: `badge score-${grade.score}` }, `Score ${grade.score} / 2`)),
-        el("p", {}, grade.feedback),
+        el("p", {}, el("span", { className: `badge score-${grade.score}` }, GRADE_LABELS[grade.score])),
+        grade.feedback ? el("p", {}, grade.feedback) : null,
         grade.missing_points.length ? el("div", {},
           el("p", { className: "strong" }, "Missing points"),
           el("ul", {}, ...grade.missing_points.map((point) => el("li", {}, point)))) : null,
-        passage ? el("div", {},
-          el("p", { className: "strong" }, "Source passage"),
-          el("p", { className: "passage" }, passage)) : null].filter(Boolean));
+        await evidence(item.chunk_id, documentId, item.quote)].filter(Boolean));
       if (onNext) {
         const next = el("button", { type: "button", className: "primary" }, "Next");
         next.addEventListener("click", onNext);
@@ -653,25 +870,43 @@ function gradingCard(question, chunkId, documentId, heading, onNext) {
 
 // ---------------------------------------------------------------- Quiz
 
+function updateTopics() {
+  const doc = docInfo.get($("#quiz-doc").value);
+  const topics = doc && doc.topics && doc.topics.length ? doc.topics : [];
+  $("#quiz-topic").replaceChildren(...topics.map((topic) => el("option", { value: topic }, topic)));
+  const topicOption = $('#quiz-mode option[value="topic"]');
+  topicOption.disabled = topics.length < 2;  // one topic is the same as the whole source
+  if (topicOption.disabled && $("#quiz-mode").value === "topic") $("#quiz-mode").value = "spread";
+  $("#quiz-topic-field").hidden = $("#quiz-mode").value !== "topic";
+}
+
+$("#quiz-doc").addEventListener("change", updateTopics);
+$("#quiz-mode").addEventListener("change", updateTopics);
+
 $("#quiz-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const documentId = $("#quiz-doc").value;
+  const mode = $("#quiz-mode").value;
   const area = $("#quiz-area");
   busy(form.querySelector("button"), form.querySelector(".status"), "Writing quiz questions…", async () => {
     area.replaceChildren();
     const quiz = await api("POST", `/documents/${encodeURIComponent(documentId)}/quiz`, {
       count: Number($("#quiz-count").value),
+      mode,
+      topic: mode === "topic" ? $("#quiz-topic").value : null,
     });
-    const show = (index) => {
+    const scores = [];
+    const show = async (index) => {
       if (index === quiz.questions.length) {
-        area.replaceChildren(el("p", { className: "notice", style: "margin-top: 12px" },
-          "Quiz finished. Your answers are saved in Review and Progress."));
+        area.replaceChildren(await quizSummary(documentId, scores));
         return;
       }
       const item = quiz.questions[index];
-      const card = gradingCard(item.question, item.chunk_id, documentId,
-        `Question ${index + 1} of ${quiz.questions.length}`, () => show(index + 1));
+      const where = [item.page && `page ${item.page}`, item.topic].filter(Boolean).join(" · ");
+      const card = gradingCard(item, documentId,
+        `Question ${index + 1} of ${quiz.questions.length}${where ? ` · ${where}` : ""}`,
+        () => show(index + 1), (score) => { scores[index] = score; });
       area.replaceChildren(card);
       card.querySelector("textarea").focus();
     };
@@ -679,37 +914,70 @@ $("#quiz-form").addEventListener("submit", (event) => {
   });
 });
 
-// ---------------------------------------------------------------- Review
+async function quizSummary(documentId, scores) {
+  const count = (score) => scores.filter((value) => value === score).length;
+  const lines = [`Quiz finished: ${count(2)} correct, ${count(1)} partly right, ${count(0)} wrong.`];
+  try {
+    const row = (await api("GET", "/progress")).find((item) => item.document_id === documentId);
+    if (row) lines.push(`This source now: ${percent(row.coverage)} covered, ${percent(row.mastery)} mastered.`);
+  } catch {}
+  lines.push("Wrong and partly right questions come back in Review.");
+  return el("div", { className: "notice", style: "margin-top: 12px" }, ...lines.map((line) => el("p", {}, line)));
+}
+
+function percent(share) {
+  return `${Math.round(share * 100)}%`;
+}
+
+// ---------------------------------------------------------------- Review (spaced repetition)
+
+function inDays(isoTime) {
+  const days = Math.ceil((new Date(isoTime) - Date.now()) / 86400000);
+  return days <= 1 ? "within a day" : `in ${days} days`;
+}
 
 function loadReview() {
   const list = $("#review-list");
   busy($("#review-refresh"), $("#review-status"), "Loading…", async () => {
-    const items = await api("GET", "/review?limit=50");
-    list.replaceChildren(...items.map((item) => {
+    const due = await api("GET", "/due?limit=50");
+    $("#due-summary").textContent = due.due_count
+      ? `${due.due_count} question${due.due_count === 1 ? "" : "s"} due now. Correct answers come back later, wrong ones sooner.`
+      : "Nothing due now.";
+    list.replaceChildren(...due.items.map((item) => {
       const again = el("button", { type: "button", className: "secondary" }, "Answer again");
       const card = el("div", { className: "card" },
         el("p", { className: "meta" },
           `${docNames.get(item.document_id) || "Source"} · ${item.attempt_count} ` +
           `attempt${item.attempt_count === 1 ? "" : "s"} · ${new Date(item.attempted_at).toLocaleString()}`),
         el("p", { className: "strong", style: "margin-top: 4px" }, item.question),
-        el("p", { style: "margin-top: 8px" }, el("span", { className: `badge score-${item.score}` }, `Last score ${item.score} / 2`)),
+        el("p", { style: "margin-top: 8px" }, el("span", { className: `badge score-${item.score}` }, `Last time: ${GRADE_LABELS[item.score]}`)),
         el("p", { className: "meta", style: "margin-top: 8px" }, `Your answer: ${item.answer}`),
-        el("p", { className: "meta", style: "margin-top: 4px" }, `Feedback: ${item.feedback}`),
+        item.feedback ? el("p", { className: "meta", style: "margin-top: 4px" }, `Feedback: ${item.feedback}`) : null,
+        item.missing_points.length ? el("ul", { className: "meta" }, ...item.missing_points.map((point) => el("li", {}, point))) : null,
         el("div", { className: "actions" }, again));
       again.addEventListener("click", () => {
-        const grading = gradingCard(item.question, item.chunk_id, item.document_id, docNames.get(item.document_id), null);
+        const grading = gradingCard(item, item.document_id, docNames.get(item.document_id), null, null);
         card.replaceWith(grading);
         grading.querySelector("textarea").focus();
       });
       return card;
     }));
-    if (!items.length) list.append(el("p", { className: "notice", style: "margin-top: 12px" }, "Nothing to review. Well done."));
+    if (!due.items.length) {
+      list.append(el("p", { className: "notice", style: "margin-top: 12px" },
+        due.next_due_at ? `Nothing to review now. The next question is due ${inDays(due.next_due_at)}.` : "Nothing to review yet. Take a quiz first."));
+    }
   });
 }
 
 $("#review-refresh").addEventListener("click", loadReview);
 
 // ---------------------------------------------------------------- Progress
+
+function meter(label, share, className) {
+  return el("div", { style: "margin-top: 8px" },
+    el("p", { className: "meta" }, `${label} ${percent(share)}`),
+    el("div", { className: `bar ${className || ""}`, ariaHidden: "true" }, el("span", { style: `width: ${share * 100}%` })));
+}
 
 function loadProgress() {
   const list = $("#progress-list");
@@ -718,9 +986,14 @@ function loadProgress() {
     list.replaceChildren(...rows.map((row) => el("li", {},
       el("p", { className: "strong", style: "font-size: 14px" }, row.filename || row.document_id),
       el("p", { className: "meta" },
-        `${row.attempt_count} attempt${row.attempt_count === 1 ? "" : "s"} · average ${row.average_score.toFixed(2)} / 2`),
-      el("div", { className: "bar", ariaHidden: "true" },
-        el("span", { style: `width: ${(row.average_score / 2) * 100}%` })))));
+        `${row.questions_mastered} question${row.questions_mastered === 1 ? "" : "s"} correct · ` +
+        `${row.questions_to_review} to review · ${row.covered_chunks} of ${row.chunk_count} parts quizzed`),
+      meter("Coverage", row.coverage, "coverage"),
+      meter("Mastery", row.mastery),
+      row.topics.length > 1 ? el("ul", { className: "topic-list" }, ...row.topics.map((topic) => el("li", {},
+        el("p", {}, topic.title),
+        el("p", { className: "meta" }, `Mastery ${percent(topic.mastery)} · ${topic.covered_chunks} of ${topic.chunk_count} parts quizzed`),
+        el("div", { className: "bar", ariaHidden: "true" }, el("span", { style: `width: ${topic.mastery * 100}%` }))))) : null)));
     if (!rows.length) list.append(el("li", { className: "meta" }, "No quiz attempts yet."));
   });
 }

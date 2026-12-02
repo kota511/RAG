@@ -1,0 +1,53 @@
+"""Keyword (BM25) vectors and reciprocal rank fusion for hybrid search.
+
+Dense vectors find chunks with the same meaning; keyword vectors find chunks
+with the same rare words (names, terms, numbers). Each search returns a
+ranked list, and reciprocal rank fusion merges the two lists by rank only,
+because their scores are on different scales.
+"""
+import re
+import zlib
+from collections import Counter, defaultdict
+
+from qdrant_client import models
+
+# Standard BM25 settings: K1 limits how much repeating a word helps, B how much
+# a long chunk is penalised. A 1000-character chunk has about 170 words.
+K1 = 1.2
+B = 0.75
+AVERAGE_WORDS = 170
+# The usual RRF constant: a lower rank adds 1 / (60 + rank).
+RRF_K = 60
+
+
+def tokenize(text: str) -> list[str]:
+    return re.findall(r"\w+", text.casefold())
+
+
+def term_id(token: str) -> int:
+    # CRC32 is stable across restarts (Python's hash() is not).
+    return zlib.crc32(token.encode())
+
+
+def document_vector(text: str) -> models.SparseVector:
+    """BM25 term weights. Qdrant multiplies them by IDF (rarer words count more)."""
+    counts = Counter(term_id(token) for token in tokenize(text))
+    length_factor = K1 * (1 - B + B * sum(counts.values()) / AVERAGE_WORDS)
+    return models.SparseVector(
+        indices=list(counts),
+        values=[count * (K1 + 1) / (count + length_factor) for count in counts.values()],
+    )
+
+
+def query_vector(text: str) -> models.SparseVector:
+    indices = sorted({term_id(token) for token in tokenize(text)})
+    return models.SparseVector(indices=indices, values=[1.0] * len(indices))
+
+
+def reciprocal_rank_fusion(rankings: list[list[str]]) -> dict[str, float]:
+    """Fused score per key; a key ranked high in either list ranks high overall."""
+    scores: dict[str, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, key in enumerate(ranking, start=1):
+            scores[key] += 1 / (RRF_K + rank)
+    return dict(sorted(scores.items(), key=lambda item: item[1], reverse=True))

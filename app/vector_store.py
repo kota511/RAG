@@ -4,6 +4,8 @@ import uuid
 from qdrant_client import QdrantClient, models
 
 COLLECTION_NAME = "document_chunks"
+# Keyword (BM25) vectors live in their own collection, with the same point IDs.
+KEYWORD_COLLECTION = "document_keywords"
 EMBEDDING_SIZE = 1536
 DEFAULT_QDRANT_URL = "http://localhost:6333"
 
@@ -24,6 +26,13 @@ def ensure_collection(client: QdrantClient) -> None:
                 size=EMBEDDING_SIZE,
                 distance=models.Distance.COSINE,
             ),
+        )
+    if not client.collection_exists(KEYWORD_COLLECTION):
+        client.create_collection(
+            collection_name=KEYWORD_COLLECTION,
+            vectors_config={},
+            # IDF: Qdrant weighs each word by how rare it is across all chunks.
+            sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
         )
 
 

@@ -315,6 +315,8 @@ def test_documents_are_listed_after_restart(
                 "size_bytes": len(DOCUMENT_ONE_TEXT),
                 "character_count": len(DOCUMENT_ONE_TEXT),
                 "chunk_count": 2,
+                "topics": ["Whole source"],
+                "has_file": False,
             },
             {
                 "document_id": uploaded[1]["document_id"],
@@ -323,6 +325,8 @@ def test_documents_are_listed_after_restart(
                 "size_bytes": 20,
                 "character_count": 20,
                 "chunk_count": 1,
+                "topics": ["Whole source"],
+                "has_file": False,
             },
             {
                 "document_id": uploaded[2]["document_id"],
@@ -331,6 +335,8 @@ def test_documents_are_listed_after_restart(
                 "size_bytes": 12,
                 "character_count": 10,
                 "chunk_count": 1,
+                "topics": ["Whole source"],
+                "has_file": False,
             },
         ],
         key=lambda item: item["document_id"],
@@ -376,6 +382,7 @@ def test_lexical_search_finds_documents_after_restart(
             "chunk_index": 0,
             "text": DOCUMENT_TWO_TEXT,
             "score": 1.0,
+            "page": None,
         }
     ]
     assert beta == [
@@ -385,6 +392,7 @@ def test_lexical_search_finds_documents_after_restart(
             "chunk_index": 1,
             "text": SECOND_SENTENCE,
             "score": 1.0,
+            "page": None,
         }
     ]
     assert [result["document_id"] for result in accent] == [uploaded[2]["document_id"]]
@@ -431,13 +439,16 @@ def test_answers_use_documents_after_restart(
     body = response.json()
     assert body["insufficient_context"] is False
     assert body["answer"] == "Gamma comes with delta."
+    # Hybrid search: the score is the fused rank score. Above 1/61 means the
+    # chunk was found by both the meaning search and the keyword search.
+    assert body["citations"][0].pop("score") > 1 / 61
     assert body["citations"] == [
         {
             "document_id": uploaded[1]["document_id"],
             "chunk_id": uploaded[1]["chunks"][0]["chunk_id"],
             "chunk_index": 0,
             "text": DOCUMENT_TWO_TEXT,
-            "score": pytest.approx(1.0),
+            "page": None,
         }
     ]
     assert {source.chunk_id for source in seen_sources} == {

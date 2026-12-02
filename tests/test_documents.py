@@ -189,6 +189,10 @@ def test_upload_stores_chunk_point(
         "character_count": 8,
         "chunk_count": 1,
         "document_text": "rag test",
+        "page": None,
+        "topic": "Whole source",
+        "topics": ["Whole source"],
+        "has_file": False,
     }
     assert points[0].vector == fake_embeddings(["rag test"])[0]
 
@@ -292,6 +296,8 @@ def test_lists_document_summaries() -> None:
             "size_bytes": 8,
             "character_count": 8,
             "chunk_count": 1,
+            "topics": ["Whole source"],
+            "has_file": False,
         }
     ]
 
@@ -366,6 +372,7 @@ def test_search_chunks_case_insensitively() -> None:
             "chunk_index": 0,
             "text": "answers use citations",
             "score": 1.0,
+            "page": None,
         }
     ]
 
@@ -443,6 +450,7 @@ def test_semantic_search_ranks_related_chunk_first(
             "chunk_index": 0,
             "text": "Grounded answers include citations.",
             "score": pytest.approx(1.0),
+            "page": None,
         }
     ]
 
@@ -474,7 +482,7 @@ def test_answers_returns_model_selected_citations(
             cited_chunk_ids=["document-2:0", "document-2:0"],
         )
     )
-    monkeypatch.setattr("app.main.retrieve_semantic_results", retrieve_results)
+    monkeypatch.setattr("app.main.retrieve_hybrid_results", retrieve_results)
     monkeypatch.setattr("app.main.generate_answer", generate)
 
     response = client.post(
@@ -493,6 +501,7 @@ def test_answers_returns_model_selected_citations(
                 "chunk_index": 0,
                 "text": "Citations identify supporting chunks.",
                 "score": 0.90,
+                "page": None,
             }
         ],
     }

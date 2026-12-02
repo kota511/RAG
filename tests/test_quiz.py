@@ -107,6 +107,10 @@ def post_quiz(document_id: str, body: dict[str, Any]) -> Any:
 # Criterion 5.1: quiz questions tied to chunks of the document.
 
 
+# Quiz items also carry a checked quote, the page and the topic (SPEC 18).
+NO_QUOTE = {"quote": None, "page": None, "topic": "Whole source"}
+
+
 def test_quiz_returns_generated_questions_in_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -121,9 +125,9 @@ def test_quiz_returns_generated_questions_in_order(
     assert response.status_code == 200
     assert response.json() == {
         "questions": [
-            {"question": "Question 0?", "chunk_id": chunk_ids[2]},
-            {"question": "Question 1?", "chunk_id": chunk_ids[0]},
-            {"question": "Question 2?", "chunk_id": chunk_ids[1]},
+            {"question": "Question 0?", "chunk_id": chunk_ids[2], **NO_QUOTE},
+            {"question": "Question 1?", "chunk_id": chunk_ids[0], **NO_QUOTE},
+            {"question": "Question 2?", "chunk_id": chunk_ids[1], **NO_QUOTE},
         ]
     }
 
@@ -189,7 +193,7 @@ def test_quiz_accepts_counts_in_range(
     "body",
     [
         {"count": 0},
-        {"count": 11},
+        {"count": 31},  # the limit was 10 until SPEC 20 raised it to 30
         {"count": -1},
         {},
         {"count": "three"},
