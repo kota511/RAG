@@ -37,6 +37,7 @@
   button, input, select, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   button:disabled { cursor: wait; opacity: 0.6; }
+  select:disabled { cursor: not-allowed; opacity: 0.6; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   h2 { font-size: 18px; font-weight: 600; line-height: 1.4; margin: 0; }
   p { margin: 0; }
@@ -105,6 +106,8 @@
   }
 
   /* Chat */
+  .chat-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; }
+  .chat-tools .status { margin: 0; }
   .thread { flex: 1; overflow-y: auto; }
   .thread-inner { max-width: 720px; margin: 0 auto; padding: 32px 16px 16px; }
   .welcome { text-align: center; padding-top: 12vh; }
@@ -210,6 +213,10 @@
   </aside>
 
   <main id="chat" class="panel chat active" aria-label="Chat">
+    <div id="chat-tools" class="chat-tools" hidden>
+      <p id="chat-status" class="status" role="status"></p>
+      <button id="clear-chat" class="secondary" type="button">Clear chat</button>
+    </div>
     <div id="thread" class="thread">
       <div id="thread-inner" class="thread-inner" role="log" aria-live="polite">
         <div id="welcome" class="welcome">
@@ -392,6 +399,8 @@ async function loadDocuments() {
       select.append(el("option", { value: doc.document_id }, name));
     }
     if (!documents.length) list.append(el("li", { className: "meta" }, "No sources yet. Add a file or a link."));
+    if (!documents.length) select.append(el("option", { value: "" }, "No sources yet"));
+    select.disabled = $("#quiz-form .primary").disabled = !documents.length;
   } catch (error) {
     status.className = "status error";
     status.textContent = error.message;
@@ -470,11 +479,40 @@ const threadInner = $("#thread-inner");
 const askInput = $("#ask-input");
 const askForm = $("#ask-form");
 
+const chatTools = $("#chat-tools");
+
 function addMessage(node) {
   $("#welcome").hidden = true;
+  chatTools.hidden = false;
   threadInner.append(node);
   thread.scrollTop = thread.scrollHeight;
 }
+
+function userMessage(question) {
+  return el("div", { className: "message user" }, el("p", {}, question));
+}
+
+// Shows the saved chat (oldest first) when the page opens.
+async function loadChat() {
+  try {
+    for (const message of await api("GET", "/chat")) {
+      addMessage(userMessage(message.question));
+      addMessage(answerMessage(message));
+    }
+  } catch (error) {
+    threadInner.append(el("p", { className: "notice-error" }, `Could not load the chat: ${error.message}`));
+  }
+}
+
+$("#clear-chat").addEventListener("click", (event) => {
+  if (!confirm("Clear the whole chat? Your sources and quiz attempts are kept.")) return;
+  busy(event.currentTarget, $("#chat-status"), "Clearing…", async () => {
+    await api("DELETE", "/chat");
+    for (const node of threadInner.querySelectorAll(".message")) node.remove();
+    $("#welcome").hidden = false;
+    chatTools.hidden = true;
+  });
+});
 
 function answerMessage(data) {
   const message = el("div", { className: "message" });
@@ -521,7 +559,7 @@ askForm.addEventListener("submit", async (event) => {
   send.disabled = true;
   askInput.value = "";
   growInput();
-  addMessage(el("div", { className: "message user" }, el("p", {}, question)));
+  addMessage(userMessage(question));
   const typing = el("div", { className: "message typing", role: "status", ariaLabel: "Writing an answer" },
     el("span"), el("span"), el("span"));
   addMessage(typing);
@@ -689,7 +727,8 @@ function loadProgress() {
 
 $("#progress-refresh").addEventListener("click", loadProgress);
 
-loadDocuments();
+// Documents first, so saved source chips can show their file names.
+loadDocuments().then(loadChat);
 </script>
 </body>
 </html>

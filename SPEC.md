@@ -263,7 +263,10 @@ Each line is checked by a test, a command, or a real run.
   first (it only changes the firewall), then back up; for other changes, back
   up first. If the change set has an `Instance` row, it may run only with
   `Action` `Modify` and `Replacement` `False`; `True`, `Conditional`, or
-  `Remove` means stop. No `Instance` row means the server is not changed. The update command leaves `InstanceType` out, so the
+  `Remove` means stop, with one exception (seen on the real stack,
+  2026-12-02): `Conditional` may run when the `Instance` row's only detail is
+  `SecurityGroupIds` caused by `SecurityGroup.GroupId` and every
+  `SecurityGroup` detail says `Never`. No `Instance` row means the server is not changed. The update command leaves `InstanceType` out, so the
   current size is kept. The "new PowerShell window" block starts by moving to
   the project folder. The change set ID
   is read with a command, not copied by hand. A "new PowerShell window" block
@@ -276,6 +279,26 @@ Each line is checked by a test, a command, or a real run.
   Region).
 - 16.5 README: plain text is read as UTF-8; a web page uses the charset in its
   `Content-Type` header, or UTF-8 if there is none.
+
+### 17. Chat memory (decided by the owner on 2026-12-02: one chat, on the server)
+- 17.1 Every successful `POST /answers` (also an "insufficient context"
+  answer) saves one chat message: the question, the answer, the
+  `insufficient_context` flag, the citations as returned, and the time (UTC).
+  A failed answer (401, 403, 422, 502) saves nothing.
+- 17.2 Chat messages are kept in the same SQLite file as the attempts
+  (`STUDY_DB_PATH`). They survive an app restart.
+- 17.3 `GET /chat?limit=n` (n from 1 to 200, default 50) returns the latest n
+  messages, oldest first. Each has: question, answer, `insufficient_context`,
+  citations (same fields as in `POST /answers`), and the time.
+- 17.4 `DELETE /chat` deletes all chat messages and returns 204. Quiz
+  attempts are not changed. Deleting a document does not change the chat (the
+  passages stay as they were shown).
+- 17.5 Answers still use only the question and the sources. Earlier chat
+  messages are not sent to the model.
+- 17.6 Page: on load it shows the saved chat, oldest first, with the same
+  source chips; with no messages it shows the welcome screen. A "Clear chat"
+  button (with a confirm step) empties the chat on the server and in the page.
+  Checked by hand in a browser.
 
 ## Not in this version
 Hybrid search, reranking, answer-quality tests, accounts for many users,

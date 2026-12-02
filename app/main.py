@@ -144,6 +144,11 @@ class AnswerResponse(BaseModel):
     citations: list[SearchResult]
 
 
+class ChatMessage(AnswerResponse):
+    question: str
+    asked_at: str
+
+
 class QuizRequest(BaseModel):
     count: int = Field(ge=1, le=10)
 
@@ -454,7 +459,16 @@ def retrieve_semantic_results(query: str, limit: int) -> list[SearchResult]:
 
 
 @app.post("/answers")
-def answer_question(request: AnswerRequest) -> AnswerResponse:
+def answer_question(body: AnswerRequest, request: Request) -> AnswerResponse:
+    response = build_answer(body)
+    learning.save_chat_message(
+        request.app.state.db_path, body.question, response.answer,
+        response.insufficient_context, [c.model_dump() for c in response.citations],
+    )
+    return response
+
+
+def build_answer(request: AnswerRequest) -> AnswerResponse:
     semantic_results = retrieve_semantic_results(
         request.question,
         request.limit,
@@ -557,6 +571,17 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
 @app.get("/review")
 def review(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> list[ReviewItem]:
     return learning.review_items(request.app.state.db_path, limit)
+
+
+@app.get("/chat")
+def get_chat(request: Request, limit: int = Query(default=50, ge=1, le=200)) -> list[ChatMessage]:
+    return learning.chat_messages(request.app.state.db_path, limit)
+
+
+@app.delete("/chat", status_code=204)
+def clear_chat(request: Request) -> Response:
+    learning.clear_chat(request.app.state.db_path)
+    return Response(status_code=204)
 
 
 @app.get("/progress")

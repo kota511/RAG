@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -17,6 +18,16 @@ def init_db(path: str) -> None:
                 score INTEGER NOT NULL,
                 feedback TEXT NOT NULL,
                 attempted_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                question TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                insufficient_context INTEGER NOT NULL,
+                citations TEXT NOT NULL,
+                asked_at TEXT NOT NULL
             )"""
         )
 
@@ -43,6 +54,38 @@ def save_attempt(
 def delete_document_attempts(path: str, document_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("DELETE FROM attempts WHERE document_id = ?", (document_id,))
+
+
+def save_chat_message(
+    path: str, question: str, answer: str, insufficient_context: bool, citations: list[dict],
+) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO chat_messages (question, answer, insufficient_context, citations,"
+            " asked_at) VALUES (?, ?, ?, ?, ?)",
+            (question, answer, insufficient_context, json.dumps(citations), now),
+        )
+
+
+def chat_messages(path: str, limit: int) -> list[dict]:
+    # Newest `limit` rows (inner query), shown oldest first (outer query).
+    rows = query(
+        path,
+        """SELECT question, answer, insufficient_context, citations, asked_at
+           FROM (SELECT * FROM chat_messages ORDER BY id DESC LIMIT ?)
+           ORDER BY id""",
+        (limit,),
+    )
+    for row in rows:
+        row["insufficient_context"] = bool(row["insufficient_context"])
+        row["citations"] = json.loads(row["citations"])
+    return rows
+
+
+def clear_chat(path: str) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DELETE FROM chat_messages")
 
 
 def review_items(path: str, limit: int) -> list[dict]:

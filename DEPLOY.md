@@ -296,13 +296,26 @@ The change set lists only the resources that CloudFormation will change. If
 there is an `Instance` row, run the change set only if `Action` is `Modify`
 and `Replacement` is `False`. **Stop** in each other case:
 
-- `Replacement` is `True` or `Conditional`. You cannot know that `Conditional`
-  is safe, and a replacement deletes the server disk and all your data.
+- `Replacement` is `True`, or `Conditional` for any reason other than the one
+  below. A replacement deletes the server disk and all your data.
 - `Action` is `Remove`. A removed server has no `Replacement` value.
 
-If there is no `Instance` row, the server is not changed. This is normal for
-an SSH address change: only the firewall row shows. A removed or renamed server
-always shows a row with `Action` `Remove`.
+An SSH address change also shows an `Instance` row with `Replacement`
+`Conditional` (seen on the real stack, 2026-12-02). The server points to the
+firewall by its ID, and CloudFormation cannot check before the update that the
+ID stays the same. Check why the row is there:
+
+```powershell
+aws cloudformation describe-change-set --stack-name rag --change-set-name $cs --query "Changes[].ResourceChange.{R:LogicalResourceId,D:Details[].[Target.Name,Target.RequiresRecreation,CausingEntity]}" --output json
+```
+
+You may go on only if the `Instance` row has exactly one detail,
+`SecurityGroupIds` caused by `SecurityGroup.GroupId`, and every
+`SecurityGroup` detail says `Never` (the firewall is changed, not re-created,
+so its ID stays the same). Any other detail on the `Instance` row means stop.
+
+If there is no `Instance` row, the server is not changed. A removed or renamed
+server always shows a row with `Action` `Remove`.
 
 If you must stop, delete the change set and ask for help.
 

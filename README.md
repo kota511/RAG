@@ -92,6 +92,8 @@ Invoke-RestMethod `
 | `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`) against the stored chunk: score 0, 1 or 2, feedback, missing points |
 | `GET` | `/review` | Questions to study again (`limit` 1 to 100, default 20) |
 | `GET` | `/progress` | Attempts and average score per document |
+| `GET` | `/chat` | Saved chat, latest messages oldest first (`limit` 1 to 200, default 50) |
+| `DELETE` | `/chat` | Delete the whole chat (quiz attempts are kept) |
 
 A quiz sends at most 20 chunks to the model. A longer document gives 20
 chunks spread evenly from the first to the last, so questions cover the whole
@@ -107,12 +109,18 @@ JavaScript, no build step). It is behind the same password, so the browser
 shows its sign-in box first. It has three panels:
 
 - Sources: add a text file, PDF, website link or YouTube link; delete a source.
-- Chat: ask questions; each answer shows numbered source passages.
+- Chat: ask questions; each answer shows numbered source passages. The chat
+  is saved on the server, so it is still there after a reload or on another
+  device. "Clear chat" deletes it.
 - Study: quiz one question at a time with grading, review weak answers, and
   see progress per source.
 
 Below 1024 px wide (phones and tablets) it shows one panel at a time with a bottom tab
-bar. The chat lives only in the open page and is not saved.
+bar.
+
+There is one chat, not many. Each answer uses only the question and the
+sources: earlier messages are not sent to the model, so a follow-up such as
+"explain that more simply" does not know what "that" is.
 
 ## Deploy
 
@@ -251,6 +259,10 @@ by `STUDY_DB_PATH` (default `data/study.db`).
   score (0 to 2) and the time of the latest attempt.
 
 Deleting a document also deletes its attempts.
+
+Every successful `POST /answers` also saves the question, the answer and its
+cited passages in the same SQLite file (the chat). Deleting a document does not
+change the chat: the passages stay as they were shown.
 
 ## Tests
 
