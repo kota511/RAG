@@ -291,11 +291,12 @@ Results (same 200 cases, 2026-12-02):
 |---|---:|---:|---:|---:|
 | Supporting-document Recall@5 | 86.5% | 88.5% | 84.0% | 83.5% |
 | Complete supporting retrieval@5 | 76.0% | 78.0% | 70.0% | 69.0% |
-| MRR@5 | 0.912 | 0.950 | 0.922 | 0.917 |
+| MRR@5 | 0.912 | 0.950 | 0.922 | 0.918 |
 
 - Hybrid search improved recall in 20 cases, reduced it in 13, and left 167
-  unchanged. The largest gain is MRR (+0.038): the right document comes first
-  more often. The recall gain (+2.0 pp) is inside the margin of error.
+  unchanged. The largest gain is MRR (+0.039): the right document comes first
+  more often (better in 22 cases, worse in 4; a sign test gives p < 0.001).
+  The recall gain (+2.0 pp) is inside the margin of error.
 - Overlap changed recall in only 4 cases (1 better, 3 worse). On HotpotQA it
   gives no gain. Its purpose in the app is to keep a sentence pair that spans
   two chunks of a long PDF together; this benchmark does not test that.
