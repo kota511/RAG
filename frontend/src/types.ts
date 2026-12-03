@@ -52,10 +52,12 @@ export interface ChunkDetail {
 }
 
 export type QuizMode = "spread" | "new" | "weak" | "deep" | "topic";
+export type QuizDepth = "mixed" | "facts" | "why" | "apply";
 
 export interface QuizItem {
   question: string;
   chunk_id: string;
+  document_id: string;
   quote?: string | null;
   key_points?: string[];
   page?: number | null;

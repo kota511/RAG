@@ -32,7 +32,7 @@ from app.documents import (
 from app import learning
 from app.embeddings import create_embeddings
 from app.hybrid import document_vector, query_vector, reciprocal_rank_fusion
-from app.quiz import GradeResult, generate_quiz, generate_topics, grade_answer
+from app.quiz import GradeResult, QuizDepth, generate_quiz, generate_topics, grade_answer
 from app.sources import fetch_page, fetch_youtube_transcript
 from app.vector_store import (
     COLLECTION_NAME,
@@ -252,17 +252,24 @@ class ChatMessage(AnswerResponse):
 
 
 class QuizRequest(BaseModel):
-    count: int = Field(ge=1, le=30)
+    # null: one question per part the quiz uses (at most QUIZ_MAX_CHUNKS).
+    count: int | None = Field(ge=1, le=30)
     # spread: the whole source, spread evenly. new: parts never quizzed.
     # weak: parts whose latest answer was not correct. deep: the next parts
     # never quizzed, in reading order. topic: one topic (needs `topic`).
     mode: Literal["spread", "new", "weak", "deep", "topic"] = "spread"
     topic: str | None = None
+    depth: QuizDepth = "mixed"
+
+
+class SourcesQuizRequest(QuizRequest):
+    document_ids: list[str] = Field(min_length=1, max_length=MAX_SOURCES_PER_USER)
 
 
 class QuizItem(BaseModel):
     question: str
     chunk_id: str
+    document_id: str
     quote: str | None = None
     key_points: list[str] = []
     page: int | None = None
@@ -892,26 +899,57 @@ def insufficient_context_response() -> AnswerResponse:
     )
 
 
-def quiz_payloads(payloads: list[dict], request: QuizRequest, latest: dict[str, int]) -> list[dict]:
-    """The chunks a quiz may ask about, by mode (at most QUIZ_MAX_CHUNKS)."""
+def mode_payloads(payloads: list[dict], request: QuizRequest, latest: dict[str, int]) -> list[dict]:
+    """The chunks of one source that the mode allows, in reading order."""
     if request.mode == "topic":
-        payloads = [p for p in payloads if p.get("topic") == request.topic]
-        if not payloads:
+        return [p for p in payloads if p.get("topic") == request.topic]
+    if request.mode in ("new", "deep"):
+        return [p for p in payloads if p["chunk_id"] not in latest]
+    if request.mode == "weak":
+        return [p for p in payloads if latest.get(p["chunk_id"], 2) < 2]
+    return payloads
+
+
+def share_parts(sizes: list[int], limit: int) -> list[int]:
+    """How many chunks each source gives to one quiz.
+
+    `sizes`: the chunks each source has for this quiz (all 1 or more).
+    Returns one number per source: each at most its size, together at most `limit`.
+    """
+    # Equal shares; what a small source cannot use goes back to the bigger ones.
+    shares = [0] * len(sizes)
+    left = limit
+    open_sources = list(range(len(sizes)))
+    while left and open_sources:
+        each = max(1, left // len(open_sources))
+        for i in list(open_sources):
+            give = min(each, sizes[i] - shares[i], left)
+            shares[i] += give
+            left -= give
+            if shares[i] == sizes[i]:
+                open_sources.remove(i)
+            if not left:
+                break
+    return shares
+
+
+def quiz_payloads(per_source: list[list[dict]], request: QuizRequest) -> list[dict]:
+    """The chunks a quiz may ask about (at most QUIZ_MAX_CHUNKS), from one or more sources."""
+    per_source = [payloads for payloads in per_source if payloads]
+    if not per_source:
+        if request.mode == "topic":
             raise HTTPException(status_code=400, detail="This source has no such topic")
-    elif request.mode in ("new", "deep"):
-        payloads = [p for p in payloads if p["chunk_id"] not in latest]
-        if not payloads:
-            raise HTTPException(
-                status_code=400,
-                detail="Every part of this source has been quizzed. Try weak spots or the whole source.",
-            )
-        if request.mode == "deep":
-            return payloads[:QUIZ_MAX_CHUNKS]  # the next unread parts, in reading order
-    elif request.mode == "weak":
-        payloads = [p for p in payloads if latest.get(p["chunk_id"], 2) < 2]
-        if not payloads:
+        if request.mode == "weak":
             raise HTTPException(status_code=400, detail="No weak spots yet: no wrong or partly right answers.")
-    return spread_evenly(payloads, QUIZ_MAX_CHUNKS)
+        raise HTTPException(
+            status_code=400,
+            detail="Every part has been quizzed. Try weak spots or the whole source.",
+        )
+    chosen = []
+    for payloads, share in zip(per_source, share_parts([len(p) for p in per_source], QUIZ_MAX_CHUNKS)):
+        # deep: the next unread parts, in reading order. Other modes: spread over the source.
+        chosen += payloads[:share] if request.mode == "deep" else spread_evenly(payloads, share)
+    return chosen
 
 
 def verified_quote(quote: str | None, text: str) -> str | None:
@@ -926,24 +964,44 @@ def verified_quote(quote: str | None, text: str) -> str | None:
 
 @app.post("/documents/{document_id}/quiz")
 def create_quiz(document_id: str, body: QuizRequest, request: Request) -> QuizResponse:
+    return make_quiz([document_id], body, request)
+
+
+@app.post("/quiz")
+def create_sources_quiz(body: SourcesQuizRequest, request: Request) -> QuizResponse:
+    """One quiz over one or more sources."""
+    return make_quiz(list(dict.fromkeys(body.document_ids)), body, request)
+
+
+def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> QuizResponse:
     if body.mode == "topic" and not body.topic:
         raise HTTPException(status_code=422, detail="Choose a topic")
+    if body.mode == "topic" and len(document_ids) > 1:
+        raise HTTPException(status_code=422, detail="A topic quiz uses one source")
     user_id = user_id_of(request)
-    latest = learning.latest_score_per_chunk(request.app.state.db_path, user_id, document_id)
-    payloads = quiz_payloads(document_payloads(user_id, document_id), body, latest)
+    db_path = request.app.state.db_path
+    payloads = quiz_payloads([
+        mode_payloads(
+            document_payloads(user_id, document_id), body,
+            learning.latest_score_per_chunk(db_path, user_id, document_id),
+        )
+        for document_id in document_ids
+    ], body)
+    count = body.count or len(payloads)
     use_ai(request)
     quiz = generate_quiz(
         [AnswerSource(chunk_id=p["chunk_id"], text=p["text"]) for p in payloads],
-        body.count,
+        count,
+        body.depth,
     )
     if quiz is None:
         raise HTTPException(status_code=502, detail="Quiz generation failed")
 
     by_id = {payload["chunk_id"]: payload for payload in payloads}
-    if len(quiz.questions) != body.count or any(
+    if len(quiz.questions) != count or any(
         question.chunk_id not in by_id
         # An internal ID in the question text means the model ignored the rules.
-        or document_id in question.question
+        or any(document_id in question.question for document_id in document_ids)
         for question in quiz.questions
     ):
         raise HTTPException(status_code=502, detail="Quiz was invalid")
@@ -952,6 +1010,7 @@ def create_quiz(document_id: str, body: QuizRequest, request: Request) -> QuizRe
             QuizItem(
                 question=question.question,
                 chunk_id=question.chunk_id,
+                document_id=by_id[question.chunk_id]["document_id"],
                 quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
                 key_points=question.key_points,
                 page=by_id[question.chunk_id].get("page"),

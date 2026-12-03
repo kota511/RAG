@@ -56,12 +56,12 @@ describe("App", () => {
   it("lists the user's sources and shows their profile", async () => {
     fakeServer({ "GET /account": { body: ACCOUNT }, "GET /documents": { body: DOCUMENTS }, "GET /chat": { body: [] } });
     render(<App />);
-    const sources = await screen.findByRole("complementary", { name: "Sources" });
+    const sources = await screen.findByRole("complementary", { name: "Knowledge base" });
     expect(await within(sources).findByText("Biology notes.txt")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Your profile" }));
-    expect(screen.getByText("Sam Student")).toBeInTheDocument();
-    expect(screen.getByText(/4/, { selector: ".meter-row strong" })).toHaveTextContent("4 of 150");
+    const profile = screen.getByRole("dialog", { name: "Sam Student" });
+    expect(within(profile).getByText(/^4/, { selector: "strong" })).toHaveTextContent("4 of 150");
   });
 
   it("asks a question and shows the answer with its source passage", async () => {
@@ -86,6 +86,30 @@ describe("App", () => {
     expect(screen.getByText("Light splits water.")).toBeInTheDocument();
   });
 
+  it("starts one quiz over two sources, with a length and a kind of question", async () => {
+    const two = [...DOCUMENTS, { ...DOCUMENTS[0], document_id: "doc2", filename: "Chemistry.pdf" }];
+    const calls = fakeServer({
+      "GET /account": { body: ACCOUNT }, "GET /documents": { body: two }, "GET /chat": { body: [] },
+      "POST /quiz": { body: { questions: [{ question: "Why does salt dissolve?", chunk_id: "doc2:0", document_id: "doc2" }] } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Practice quiz" }));
+    const setup = screen.getByRole("dialog", { name: "New practice quiz" });
+    expect(within(setup).getByRole("checkbox", { name: "Biology notes.txt" })).toBeChecked();  // the first source by default
+    await userEvent.click(within(setup).getByRole("checkbox", { name: "Chemistry.pdf" }));
+    expect(within(setup).getByRole("radio", { name: "One topic" })).toBeDisabled();  // topics belong to one source
+    await userEvent.click(within(setup).getByRole("radio", { name: "Why and how" }));
+    await userEvent.click(within(setup).getByRole("radio", { name: /Full/ }));
+    await userEvent.click(within(setup).getByRole("button", { name: "Start quiz" }));
+
+    const quiz = await screen.findByRole("main", { name: "Quiz" });
+    expect(within(quiz).getByText("Why does salt dissolve?")).toBeInTheDocument();
+    expect(within(quiz).getByText("Chemistry.pdf")).toBeInTheDocument();  // each question names its source
+    expect(calls.find((call) => call.route === "POST /quiz")?.body).toEqual({
+      document_ids: ["doc1", "doc2"], count: null, mode: "spread", topic: null, depth: "why",
+    });
+  });
+
   it("goes back to the sign-in screen when the session ends mid-use", async () => {
     let signedIn = true;
     fakeServer({
@@ -94,8 +118,9 @@ describe("App", () => {
       "POST /answers": { status: 401, body: { detail: "Not signed in" } },
     });
     render(<App />);
+    const input = await screen.findByLabelText("Your question");
     signedIn = false;
-    await userEvent.type(await screen.findByLabelText("Your question"), "Hello?{Enter}");
+    await userEvent.type(input, "Hello?{Enter}");
     expect(await screen.findByRole("link", { name: /sign in with google/i })).toBeInTheDocument();
   });
 });

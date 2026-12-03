@@ -57,7 +57,7 @@ class QuizRecorder:
         self.calls: list[tuple[list[AnswerSource], int]] = []
 
     def __call__(
-        self, sources: list[AnswerSource], count: int
+        self, sources: list[AnswerSource], count: int, depth: str = "mixed"
     ) -> GeneratedQuiz | None:
         self.calls.append((sources, count))
         return self.result
@@ -127,9 +127,9 @@ def test_quiz_returns_generated_questions_in_order(
     assert response.status_code == 200
     assert response.json() == {
         "questions": [
-            {"question": "Question 0?", "chunk_id": chunk_ids[2], **NO_QUOTE},
-            {"question": "Question 1?", "chunk_id": chunk_ids[0], **NO_QUOTE},
-            {"question": "Question 2?", "chunk_id": chunk_ids[1], **NO_QUOTE},
+            {"question": "Question 0?", "chunk_id": chunk_ids[2], "document_id": document["document_id"], **NO_QUOTE},
+            {"question": "Question 1?", "chunk_id": chunk_ids[0], "document_id": document["document_id"], **NO_QUOTE},
+            {"question": "Question 2?", "chunk_id": chunk_ids[1], "document_id": document["document_id"], **NO_QUOTE},
         ]
     }
 

@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
@@ -7,7 +8,7 @@ const API_PATHS = ["/auth", "/account", "/documents", "/answers", "/chat", "/chu
 const apiTarget = process.env.API_URL ?? "http://localhost:8765";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   build: {
     // FastAPI serves this folder (app/main.py). It is built, not stored in git.
     outDir: "../app/static/dist",

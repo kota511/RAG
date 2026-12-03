@@ -3,12 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<title>Study assistant</title>
-<script>
-  // Before the page draws, so it never flashes in the wrong theme.
-  document.documentElement.dataset.theme = localStorage.getItem("theme")
-    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-</script>
+<meta name="theme-color" content="#0a0c10">
+<title>Shu</title>
+<link rel="icon" type="image/svg+xml" href="/assets/shu.svg">
 </head>
 <body>
 <div id="root"></div>

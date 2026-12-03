@@ -24,7 +24,7 @@ export function useTask() {
 export function Status({ status }: { status: TaskStatus }) {
   if (!status) return null;
   return (
-    <p className={status.kind === "error" ? "status error" : "status"} role="status">
+    <p className={`flex items-center gap-2 text-sm ${status.kind === "error" ? "text-wrong" : "text-slate-300"}`} role="status">
       {status.kind === "busy" && <span className="spinner" />}
       {status.text}
     </p>

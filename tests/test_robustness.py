@@ -155,7 +155,7 @@ class QuizRecorder:
     def __init__(self) -> None:
         self.calls: list[tuple[list[AnswerSource], int]] = []
 
-    def __call__(self, sources: list[AnswerSource], count: int) -> GeneratedQuiz:
+    def __call__(self, sources: list[AnswerSource], count: int, depth: str = "mixed") -> GeneratedQuiz:
         self.calls.append((sources, count))
         return GeneratedQuiz(
             questions=[

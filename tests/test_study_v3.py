@@ -15,8 +15,8 @@ from app.answers import GeneratedAnswer
 from app.documents import chunk_text
 from app.hybrid import reciprocal_rank_fusion
 from app.claim_data import claim
-from app.main import app
-from app.quiz import GeneratedQuiz, GradeResult, QuizQuestion, TopicPlan, TopicStart
+from app.main import app, share_parts
+from app.quiz import QUIZ_INSTRUCTIONS, GeneratedQuiz, GradeResult, QuizQuestion, TopicPlan, TopicStart, generate_quiz
 from app.vector_store import EMBEDDING_SIZE, KEYWORD_COLLECTION
 
 PASSWORD = "test-password"
@@ -99,7 +99,8 @@ class FakeQuizModel:
         self.quote: str | None = None
         self.question_text = "What does the text say?"
 
-    def __call__(self, sources, count):
+    def __call__(self, sources, count, depth="mixed"):
+        self.depth = depth
         self.seen_chunk_ids = [source.chunk_id for source in sources]
         return GeneratedQuiz(questions=[
             QuizQuestion(
@@ -606,3 +607,62 @@ def test_page_is_checked_for_a_new_version_each_time(client) -> None:
     response = client.get("/", auth=AUTH)
     assert response.headers["cache-control"] == "no-cache"
     assert "etag" in response.headers
+
+
+# ------------------------------------------------------------ quiz over several sources, depth, size
+
+
+def sources_quiz(client: TestClient, document_ids: list[str], **body):
+    return client.post("/quiz", json={"count": None, "document_ids": document_ids, **body}, auth=AUTH)
+
+
+@pytest.mark.parametrize("sizes", [[5], [50], [3, 4], [100, 3], [1, 1, 40], [7] * 25, [30, 30, 30]])
+def test_share_parts_fits_the_limit_and_skips_no_source(sizes: list[int]) -> None:
+    shares = share_parts(sizes, 20)
+    assert len(shares) == len(sizes)
+    assert sum(shares) == min(20, sum(sizes))  # use the whole limit when there is enough
+    assert all(0 <= share <= size for share, size in zip(shares, sizes))
+    if len(sizes) <= 20:
+        assert all(share >= 1 for share in shares)  # a small source is never left out
+
+
+def test_quiz_over_two_sources_uses_both_and_names_each_source(client, quiz_model) -> None:
+    big = upload_text(client, sentences(90), "big.txt")
+    small = upload_text(client, sentences(4), "small.txt")
+    response = sources_quiz(client, [big["document_id"], small["document_id"]])
+    assert response.status_code == 200, response.text
+    small_ids = {c["chunk_id"] for c in small["chunks"]}
+    assert len(quiz_model.seen_chunk_ids) == 20
+    assert small_ids & set(quiz_model.seen_chunk_ids)
+    owners = {c["chunk_id"]: d["document_id"] for d in (big, small) for c in d["chunks"]}
+    assert all(q["document_id"] == owners[q["chunk_id"]] for q in response.json()["questions"])
+
+
+def test_empty_count_asks_one_question_per_part(client, quiz_model, four_chunks) -> None:
+    response = sources_quiz(client, [four_chunks["document_id"]])
+    assert len(response.json()["questions"]) == len(four_chunks["chunks"])
+    assert quiz(client, four_chunks["document_id"], count=None).status_code == 200
+
+
+def test_sources_quiz_checks_its_input(client, quiz_model, four_chunks) -> None:
+    other = upload_text(client, "Other text.")
+    ids = [four_chunks["document_id"], other["document_id"]]
+    assert sources_quiz(client, ids, mode="topic", topic="Cells").status_code == 422
+    assert sources_quiz(client, []).status_code == 422
+    assert sources_quiz(client, [four_chunks["document_id"], "unknown"]).status_code == 404
+    assert sources_quiz(client, [four_chunks["document_id"]] * 2).status_code == 200  # repeats are merged
+
+
+def test_depth_is_sent_to_the_model(client, quiz_model, four_chunks) -> None:
+    sources_quiz(client, [four_chunks["document_id"]], depth="apply")
+    assert quiz_model.depth == "apply"
+    assert sources_quiz(client, [four_chunks["document_id"]], depth="deepest").status_code == 422
+
+
+def test_mixed_depth_keeps_the_measured_prompt(monkeypatch) -> None:
+    seen = []
+    monkeypatch.setattr("app.quiz.parse_structured", lambda instructions, data, schema: seen.append(instructions))
+    generate_quiz([], 1)
+    generate_quiz([], 1, "why")
+    assert seen[0] == QUIZ_INSTRUCTIONS
+    assert seen[1].startswith(QUIZ_INSTRUCTIONS) and "Depth: ask why or how" in seen[1]

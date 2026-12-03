@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { documentName, useLibrary, type PdfTarget } from "../library";
-import { NewTabIcon } from "./Icons";
+import { ArrowUpRightIcon } from "./Icons";
 
 // PDF.js 3.11.174 (Apache 2.0) is served by this app from /assets/pdfjs and loaded only
 // when a PDF is first opened. The integrity hash pins the exact file.
@@ -161,33 +161,33 @@ export function PdfViewer({ target, onClose }: { target: PdfTarget; onClose: () 
   }
 
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-title" onKeyDown={onKeyDown}>
-      <div ref={box} className="viewer-box">
-        <div className="viewer-head">
-          <span id="viewer-title" className="doc-name">{documentName(documents, target.documentId)}</span>
-          <button className="icon-button" type="button" aria-label="Previous page" disabled={!pdf || shown === 1}
+    <div className="fixed inset-0 z-50 flex flex-col bg-ink-950/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="viewer-title" onKeyDown={onKeyDown}>
+      <div ref={box} className="mx-auto flex min-h-0 w-full flex-1 flex-col overflow-hidden border-ink-600 bg-ink-800 shadow-2xl sm:my-6 sm:w-[min(920px,calc(100%-2rem))] sm:rounded-2xl sm:border">
+        <div className="flex flex-wrap items-center gap-1 border-b border-ink-700 px-3 py-2.5">
+          <span id="viewer-title" className="mr-auto min-w-0 truncate px-2 text-sm font-semibold text-white max-sm:basis-[calc(100%-90px)]">{documentName(documents, target.documentId)}</span>
+          <button className="icon-btn text-lg" type="button" aria-label="Previous page" disabled={!pdf || shown === 1}
             onClick={() => setPage(shown - 1)}>‹</button>
-          <span className="meta">{pdf ? `Page ${shown} of ${pages}` : ""}</span>
-          <button className="icon-button" type="button" aria-label="Next page" disabled={!pdf || shown === pages}
+          <span className="px-1 text-xs font-semibold whitespace-nowrap text-slate-400">{pdf ? `Page ${shown} of ${pages}` : ""}</span>
+          <button className="icon-btn text-lg" type="button" aria-label="Next page" disabled={!pdf || shown === pages}
             onClick={() => setPage(shown + 1)}>›</button>
-          <button className="icon-button" type="button" aria-label="Zoom out" disabled={zoom <= 0.5}
+          <button className="icon-btn text-lg" type="button" aria-label="Zoom out" disabled={zoom <= 0.5}
             onClick={() => setZoom(Math.max(0.5, zoom * 0.8))}>−</button>
-          <button className="icon-button" type="button" aria-label="Zoom in" disabled={zoom >= 3}
+          <button className="icon-btn text-lg" type="button" aria-label="Zoom in" disabled={zoom >= 3}
             onClick={() => setZoom(Math.min(3, zoom * 1.25))}>+</button>
           {/* The browser's own PDF viewer, at the same page. */}
-          <a className="icon-button" target="_blank" rel="noopener" aria-label="Open in a new tab"
+          <a className="icon-btn text-lg" target="_blank" rel="noopener" aria-label="Open in a new tab"
             title="Open in a new tab (search, zoom, download)"
-            href={`/documents/${encodeURIComponent(target.documentId)}/file#page=${shown}`}><NewTabIcon size={16} /></a>
-          <button ref={close} id="viewer-close" className="secondary" type="button" onClick={onClose}>Close</button>
+            href={`/documents/${encodeURIComponent(target.documentId)}/file#page=${shown}`}><ArrowUpRightIcon size={16} /></a>
+          <button ref={close} id="viewer-close" className="btn-secondary ml-2 h-9 max-sm:order-first max-sm:ml-0" type="button" onClick={onClose}>Close</button>
         </div>
-        <div ref={body} className="viewer-body">
+        <div ref={body} className="flex-1 overflow-auto bg-ink-950 p-2 sm:p-4">
           {status && (
-            <p className={status.error ? "status error" : "status"} role="status">
+            <p className={`flex items-center gap-2 text-sm ${status.error ? "text-wrong" : "text-slate-300"}`} role="status">
               {!status.error && <span className="spinner" />}
               {status.text}
             </p>
           )}
-          <div ref={holder} className="viewer-page" />
+          <div ref={holder} className="relative mx-auto bg-white shadow-2xl [&_canvas]:block" />
         </div>
       </div>
     </div>

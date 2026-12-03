@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { api } from "./api";
-import type { ChunkDetail, DocumentSummary } from "./types";
+import type { ChunkDetail, DocumentSummary, ProgressItem } from "./types";
 
 export interface PdfTarget {
   documentId: string;
@@ -8,9 +8,12 @@ export interface PdfTarget {
   quote: string;
 }
 
-/** What every panel needs: the user's sources, a way to reload them, and the PDF viewer. */
+/** What every panel needs: the user's sources and their progress, a way to reload them, and the PDF viewer. */
 export interface Library {
   documents: DocumentSummary[];
+  progress: ProgressItem[];  // only sources with quiz answers
+  dueCount: number;
+  /** Loads the sources, progress, due count and today's AI usage again (after any change). */
   reload: () => Promise<void>;
   openPdf: (target: PdfTarget) => void;
 }

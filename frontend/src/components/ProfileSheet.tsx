@@ -1,18 +1,18 @@
 import { useEffect, useRef } from "react";
 import { api } from "../api";
 import type { Account } from "../types";
-import { CloseIcon } from "./Icons";
+import { ChevronRightIcon, CloseIcon, LogOutIcon } from "./Icons";
 import { Avatar } from "./TopBar";
 
-function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
+function Meter({ label, used, limit, color }: { label: string; used: number; limit: number; color: string }) {
   return (
-    <div className="meter">
-      <div className="meter-row">
-        <span>{label}</span>
-        <strong>{used} <span>of {limit}</span></strong>
+    <div>
+      <div className="flex justify-between text-sm">
+        <span className="text-slate-300">{label}</span>
+        <strong className="font-bold text-white">{used} <span className="font-medium text-slate-400">of {limit}</span></strong>
       </div>
-      <div className={used >= limit ? "bar full" : "bar"}>
-        <span style={{ width: `${Math.min(100, (100 * used) / limit)}%` }} />
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink-700" aria-hidden="true">
+        <div className={`h-full rounded-full ${used >= limit ? "bg-wrong" : color}`} style={{ width: `${Math.min(100, (100 * used) / limit)}%` }} />
       </div>
     </div>
   );
@@ -43,31 +43,36 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
     }
   }
 
+  const link = "flex items-center justify-between rounded-lg px-3 py-2.5 text-slate-200 hover:bg-ink-700";
   return (
     // A click on the dimmed backdrop lands on the dialog itself and closes it.
-    <dialog ref={dialog} className="profile" aria-labelledby="profile-name" onClose={onClose}
+    <dialog ref={dialog} className="sheet" aria-labelledby="profile-name" onClose={onClose}
       onClick={(event) => event.target === dialog.current && onClose()}>
-      <div className="profile-head">
-        <button className="icon-button" type="button" onClick={onClose} aria-label="Close profile"><CloseIcon /></button>
-        <Avatar account={account} className="avatar" />
-        <h2 id="profile-name" className="profile-name">{account.name || account.email.split("@")[0]}</h2>
-        <p className="profile-email">{account.email}</p>
-        <p className="profile-since">Member since {since}</p>
-      </div>
-      <div className="profile-body">
-        <h3>Today</h3>
-        <Meter label="AI requests" used={account.ai_requests_today} limit={account.daily_ai_limit} />
-        <Meter label="Sources in your library" used={account.sources} limit={account.max_sources} />
-        <p className="meta" style={{ marginTop: 12 }}>The AI request count starts again at midnight UTC.</p>
-        <h3>Your data</h3>
-        <div className="profile-links">
-          <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
-          <a href="/terms" target="_blank" rel="noopener">Terms of use</a>
+      <div className="flex h-full flex-col">
+        <div className="flex justify-end p-4">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close profile"><CloseIcon size={18} /></button>
         </div>
-      </div>
-      <div className="profile-foot">
-        <button className="secondary" type="button" onClick={signOut}>Sign out</button>
-        <button className="danger-button" type="button" onClick={deleteAccount}>Delete account and all data</button>
+        <div className="border-b border-ink-700 px-7 pb-6">
+          <Avatar account={account} className="h-16 w-16 border-accent-500/40 font-display text-xl shadow-glow" />
+          <h2 id="profile-name" className="mt-4 font-display text-2xl font-bold text-white">{account.name || account.email.split("@")[0]}</h2>
+          <p className="text-sm text-slate-300">{account.email}</p>
+          <p className="mt-1 text-xs text-slate-400">Member since {since}</p>
+        </div>
+        <div className="flex-1 space-y-5 overflow-y-auto px-7 py-6">
+          <h3 className="caps">Today</h3>
+          <Meter label="AI requests" used={account.ai_requests_today} limit={account.daily_ai_limit} color="bg-accent-500" />
+          <Meter label="Sources in your library" used={account.sources} limit={account.max_sources} color="bg-slate-300" />
+          <p className="text-xs text-slate-400">The AI request count starts again at midnight UTC.</p>
+          <h3 className="caps pt-2">Your data</h3>
+          <nav className="space-y-1 text-sm" aria-label="Your data">
+            <a className={link} href="/privacy" target="_blank" rel="noopener">Privacy policy <ChevronRightIcon className="text-slate-400" /></a>
+            <a className={link} href="/terms" target="_blank" rel="noopener">Terms of use <ChevronRightIcon className="text-slate-400" /></a>
+          </nav>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-700 px-7 py-5">
+          <button type="button" className="btn-secondary text-white" onClick={signOut}><LogOutIcon size={14} /> Sign out</button>
+          <button type="button" className="text-sm font-semibold text-wrong hover:underline" onClick={deleteAccount}>Delete account and all data</button>
+        </div>
       </div>
     </dialog>
   );
