@@ -14,7 +14,6 @@ function icon(paths: string[], extra?: React.ReactNode) {
 }
 
 export const PlusIcon = icon(["M5 12h14", "M12 5v14"]);
-export const MinusIcon = icon(["M5 12h14"]);
 export const SearchIcon = icon(["m21 21-4.3-4.3"], <circle cx="11" cy="11" r="8" />);
 export const TrashIcon = icon(["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "M10 11v6", "M14 11v6"]);
 export const FileTextIcon = icon(["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z", "M14 2v4a2 2 0 0 0 2 2h4", "M16 13H8", "M16 17H8", "M10 9H8"]);
@@ -26,7 +25,6 @@ export const EraserIcon = icon(["m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2
 export const ArrowUpIcon = icon(["m5 12 7-7 7 7", "M12 19V5"]);
 export const ArrowUpRightIcon = icon(["M7 7h10v10", "M7 17 17 7"]);
 export const ArrowRightIcon = icon(["M5 12h14", "m12 5 7 7-7 7"]);
-export const ChevronLeftIcon = icon(["m15 18-6-6 6-6"]);
 export const ChevronRightIcon = icon(["m9 18 6-6-6-6"]);
 export const CloseIcon = icon(["M18 6 6 18", "m6 6 12 12"]);
 export const CheckIcon = icon(["M20 6 9 17l-5-5"]);

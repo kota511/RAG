@@ -1,7 +1,9 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { percent, plural, typeLabel } from "../format";
 import { useLibrary } from "../library";
+import { Status, useTask } from "../task";
 import type { ProgressItem } from "../types";
+import { RefreshIcon } from "./Icons";
 import { PageHeader } from "./PageHeader";
 
 function Meter({ label, share, color = "bg-accent-500" }: { label: string; share: number; color?: string }) {
@@ -76,8 +78,10 @@ function SourceProgress({ row }: { row: ProgressItem }) {
 }
 
 export function ProgressView() {
-  const { progress, dueCount, reload } = useLibrary();
-  useEffect(() => { reload(); }, [reload]);  // fresh numbers each time the view opens
+  const { progress, dueCount, loadProgress } = useLibrary();
+  const task = useTask();
+  const load = useCallback(() => task.run("Loading…", loadProgress), [task.run, loadProgress]);
+  useEffect(() => { load(); }, [load]);  // fresh numbers each time the view opens
   const answered = progress.reduce((sum, row) => sum + row.questions_mastered + row.questions_to_review, 0);
   const correct = progress.reduce((sum, row) => sum + row.questions_mastered, 0);
   const tiles: [string, number, string][] = [
@@ -87,10 +91,12 @@ export function ProgressView() {
   ];
   return (
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="progress-title">
-      <PageHeader title="Progress">
+      <PageHeader title="Progress"
+        actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
         Coverage: the parts of a source you were quizzed on. Mastery: how much of it you answered correctly.
       </PageHeader>
       <div className="max-w-5xl space-y-6 px-6 py-6 sm:px-8">
+        <Status status={task.status} />
         <div className="grid grid-cols-3 gap-3">
           {tiles.map(([label, value, color]) => (
             <div key={label} className="panel-card p-4">
@@ -100,7 +106,7 @@ export function ProgressView() {
           ))}
         </div>
         {progress.map((row) => <SourceProgress key={row.document_id} row={row} />)}
-        {!progress.length && <p className="panel-card px-5 py-4 text-sm text-slate-300">No quiz answers yet. Start a practice quiz from the knowledge base.</p>}
+        {!progress.length && !task.status && <p className="panel-card px-5 py-4 text-sm text-slate-300">No quiz answers yet. Start a practice quiz from the knowledge base.</p>}
       </div>
     </section>
   );

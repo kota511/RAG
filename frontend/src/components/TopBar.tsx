@@ -74,7 +74,7 @@ export function TopBar({ account, view, onView, onProfile }: {
           </span>
         </div>
         <button type="button" onClick={onProfile} aria-haspopup="dialog" aria-label="Your profile" title={account.email}
-          className="rounded-full transition-shadow hover:shadow-glow">
+          className="tap rounded-full transition-shadow hover:shadow-glow">
           <Avatar account={account} className="h-9 w-9 text-xs hover:border-accent-500" />
         </button>
       </div>

@@ -12,7 +12,7 @@ function DueCard({ item }: { item: DueItem }) {
   const { documents } = useLibrary();
   const [open, setOpen] = useState(false);
   const name = documentName(documents, item.document_id);
-  const when = new Date(item.attempted_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const when = new Date(item.attempted_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const meta = `${name} · ${plural(item.attempt_count, "attempt")} · last on ${when}`;
   if (!open) {
     return (

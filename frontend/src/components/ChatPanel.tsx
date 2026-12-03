@@ -58,7 +58,7 @@ function Citations({ citations }: { citations: Citation[] }) {
           return (
             <button key={citation.chunk_id} type="button" title={label}
               aria-expanded={shown} aria-label={`Source ${index + 1}: ${label}`} onClick={() => toggle(index)}
-              className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${shown
+              className={`inline-flex max-w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${shown
                 ? "border-accent-500/40 bg-accent-500/10 text-accent-400 shadow-glow"
                 : "border-ink-600 bg-ink-800 text-slate-300 hover:bg-ink-700"}`}>
               <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full text-[10px] ${shown ? "bg-accent-500/20" : "bg-ink-700"}`}>{index + 1}</span>
@@ -231,7 +231,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
               }}
               className="block max-h-48 w-full resize-none bg-transparent py-4 pr-14 pl-4 text-sm text-white outline-none placeholder:text-slate-400" />
             <button type="submit" aria-label="Send" disabled={sending}
-              className="absolute right-2 bottom-2 flex h-10 w-10 items-center justify-center rounded-lg bg-accent-500 text-ink-900 shadow-glow transition-colors hover:bg-accent-400 disabled:opacity-50">
+              className="tap absolute right-2 bottom-2 flex h-10 w-10 items-center justify-center rounded-lg bg-accent-500 text-ink-900 shadow-glow transition-colors hover:bg-accent-400 disabled:opacity-50">
               <ArrowUpIcon size={18} />
             </button>
           </div>

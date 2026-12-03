@@ -68,6 +68,22 @@ dialog.sheet { @apply m-0 ml-auto h-full max-h-none w-full max-w-[400px] border-
 dialog.sheet::backdrop { @apply bg-ink-950/60 backdrop-blur-sm; }
 dialog.modal { @apply m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-ink-600 bg-ink-800 p-0 text-slate-200 shadow-2xl; }
 dialog.modal::backdrop { @apply bg-ink-950/70 backdrop-blur-sm; }
+/* Phones and tablets: every control is at least 44 x 44 px to tap (desktop, 1024 px and wider, is unchanged).
+   The element rules sit in the base layer, so a larger min-h-* / min-w-* utility still wins; min-height wins over h-*.
+   An inline <a> ignores min-height, so links inside text keep their size. */
+@media (max-width: 1023px) {
+  @layer base {
+    button:not(.link-btn), a[href], select,
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    label:has(> input[type="radio"], > input[type="checkbox"]) { min-height: 44px; }
+    button:not(.link-btn) { min-width: 44px; }
+  }
+  .icon-btn, .tap { min-width: 44px; min-height: 44px; }
+  .tap { display: inline-flex; align-items: center; justify-content: center; }
+  /* A text link keeps its box (and its margins); a clear layer 14 px above and below makes the tap area 44 px high. */
+  .link-btn { position: relative; }
+  .link-btn::after { content: ""; position: absolute; inset: -14px 0; }
+}
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

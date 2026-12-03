@@ -72,14 +72,16 @@ interface Props {
   heading?: string;
   big?: boolean;  // the question as a large title (the running quiz)
   intro?: ReactNode;  // shown between the question and the answer box
+  answerId?: string;  // a fixed id for the answer box, so other code can focus it
   onGraded?: (score: Score, answer: string) => void;
   onRetry?: () => void;
   onNext?: () => void;
   nextLabel?: string;
 }
 
-export function GradingCard({ item, documentId, heading, big = false, intro, onGraded, onRetry, onNext, nextLabel = "Next question" }: Props) {
-  const id = useId();
+export function GradingCard({ item, documentId, heading, big = false, intro, answerId, onGraded, onRetry, onNext, nextLabel = "Next question" }: Props) {
+  const generatedId = useId();
+  const id = answerId ?? generatedId;
   const { reload } = useLibrary();
   const [answer, setAnswer] = useState("");
   const [grade, setGrade] = useState<Grade | null>(null);

@@ -263,7 +263,7 @@ class QuizRequest(BaseModel):
 
 
 class SourcesQuizRequest(QuizRequest):
-    document_ids: list[str] = Field(min_length=1, max_length=MAX_SOURCES_PER_USER)
+    document_ids: list[str] = Field(min_length=1, max_length=QUIZ_MAX_CHUNKS)
 
 
 class QuizItem(BaseModel):

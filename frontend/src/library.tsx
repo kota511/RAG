@@ -15,6 +15,8 @@ export interface Library {
   dueCount: number;
   /** Loads the sources, progress, due count and today's AI usage again (after any change). */
   reload: () => Promise<void>;
+  /** Loads the progress and the due count again; fails if /progress fails (reload hides that). */
+  loadProgress: () => Promise<void>;
   openPdf: (target: PdfTarget) => void;
 }
 

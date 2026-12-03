@@ -113,7 +113,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
           <div className="relative">
             <button type="button" aria-expanded={menuOpen} aria-controls="add-menu" disabled={task.busy}
               onClick={() => setMenuOpen(!menuOpen)}
-              className="flex h-8 items-center gap-1.5 rounded-md bg-accent-500/10 px-3 text-xs font-semibold text-accent-400 transition-colors hover:bg-accent-500/20 disabled:opacity-50">
+              className="tap flex h-8 items-center gap-1.5 rounded-md bg-accent-500/10 px-3 text-xs font-semibold text-accent-400 transition-colors hover:bg-accent-500/20 disabled:opacity-50">
               <PlusIcon size={14} /> Add source
             </button>
             {menuOpen && (

@@ -23,6 +23,12 @@ const DEPTHS: { value: QuizDepth; label: string }[] = [
 ];
 
 // "full": one question per part the quiz uses (the server stops at 20 parts).
+// The server takes at most this many sources in one quiz (it uses at most 20 parts).
+const MAX_QUIZ_SOURCES = 20;
+
+// The running quiz's answer box: the setup dialog focuses it after a quiz starts.
+const ANSWER_ID = "quiz-answer";
+
 const SIZES = [
   { value: "5", label: "Quick · 5" },
   { value: "10", label: "Standard · 10" },
@@ -62,17 +68,26 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   const [size, setSize] = useState("5");
   const [depth, setDepth] = useState<QuizDepth>("mixed");
   const task = useTask();
+  const closes = useRef(0);  // counts closes: a quiz that arrives after a close is ignored
+  const focusAnswer = useRef(false);
 
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
-    if (!open && dialog.current?.open) dialog.current.close();
-  }, [open]);
+    if (!open) {
+      closes.current++;
+      task.clear();  // an old error or "Writing…" must not show when the dialog opens again
+      if (dialog.current?.open) dialog.current.close();  // close() gives focus back to the opening button ...
+      if (focusAnswer.current) document.getElementById(ANSWER_ID)?.focus();  // ... so focus the answer after it
+      focusAnswer.current = false;
+    }
+  }, [open, task.clear]);
 
   // Keep the chosen sources valid when the list changes (first load, a delete).
   const chosen = (picked ?? documents.slice(0, 1).map((item) => item.document_id))
     .filter((id) => documents.some((item) => item.document_id === id));
   const single = chosen.length === 1 ? documents.find((item) => item.document_id === chosen[0]) : undefined;
   const topics = single?.topics ?? [];
+  const tooMany = chosen.length > MAX_QUIZ_SOURCES;
   const topicMode = mode === "topic" && topics.length >= 2;  // one topic is the same as the whole source
   const effectiveMode: QuizMode = mode === "topic" && !topicMode ? "spread" : mode;
 
@@ -82,8 +97,9 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
 
   function start(event: FormEvent) {
     event.preventDefault();
-    if (!chosen.length) return;
+    if (!chosen.length || tooMany || task.busy) return;
     const chosenTopic = topics.includes(topic) ? topic : topics[0];
+    const startedAt = closes.current;
     task.run("Writing quiz questions…", async () => {
       const result = await api<{ questions: QuizItem[] }>("POST", "/quiz", {
         document_ids: chosen,
@@ -91,8 +107,10 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
         mode: effectiveMode,
         topic: topicMode ? chosenTopic : null,
         depth,
-      });
+      });  // closed meanwhile: task.clear() already made this run stale, so its error is not shown
+      if (startedAt !== closes.current) return;  // closed meanwhile: no quiz, no view change
       const about = topicMode ? chosenTopic : MODES.find((item) => item.value === effectiveMode)!.label.toLowerCase();
+      focusAnswer.current = true;
       onStart({ id: nextQuizId++, documentIds: chosen, about, questions: result.questions });
       reload();  // today's AI usage
     });
@@ -119,6 +137,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
                 </label>
               ))}
             </div>
+            {tooMany && <p className="mt-2 text-xs text-wrong" role="alert">{`One quiz takes at most ${MAX_QUIZ_SOURCES} sources. Untick some.`}</p>}
           </fieldset>
           <fieldset>
             <legend className="caps">Questions about</legend>
@@ -164,7 +183,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
         <div className="flex items-center justify-end gap-3 border-t border-ink-700 px-6 py-4">
           <div className="mr-auto"><Status status={task.status} /></div>
           <button type="button" className="btn-secondary border-transparent" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn-primary" disabled={!chosen.length || task.busy}><PlayIcon size={14} /> Start quiz</button>
+          <button type="submit" className="btn-primary" disabled={!chosen.length || tooMany || task.busy}><PlayIcon size={14} /> Start quiz</button>
         </div>
       </form>
     </dialog>
@@ -277,7 +296,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
           <span className="truncate text-slate-400">{names} · {quiz.about}</span>
         </div>
         <button type="button" onClick={end}
-          className="flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-slate-400 hover:text-white">
+          className="flex shrink-0 items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-slate-400 hover:text-white">
           <CloseIcon size={14} /> End quiz
         </button>
       </div>
@@ -297,7 +316,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
                   : scores[i] !== undefined ? GRADE_LOOK[scores[i]].bar : "bg-ink-600"}`} />
               ))}
             </div>
-            <GradingCard key={`${round}-${index}-${attempt}`} item={item} documentId={item.document_id} big
+            <GradingCard key={`${round}-${index}-${attempt}`} item={item} documentId={item.document_id} big answerId={ANSWER_ID}
               onGraded={(score, answer) => {
                 setScores((list) => Object.assign([...list], { [index]: score }));
                 setAnswers((list) => Object.assign([...list], { [index]: answer }));

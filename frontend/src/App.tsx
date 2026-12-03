@@ -35,10 +35,13 @@ export function App() {
   const [quiz, setQuiz] = useState<Quiz | null>(null);
 
   const loadAccount = useCallback(() => api<Account>("GET", "/account").then(setAccount), []);
+  const loadProgress = useCallback(async () => {
+    api<DueResponse>("GET", "/due?limit=1").then((due) => setDueCount(due.due_count), () => null);
+    setProgress(await api<ProgressItem[]>("GET", "/progress"));
+  }, []);
   const reload = useCallback(async () => {
     // Progress, the due count and usage only decorate the page: if one fails, the rest still shows.
-    api<ProgressItem[]>("GET", "/progress").then(setProgress, () => null);
-    api<DueResponse>("GET", "/due?limit=1").then((due) => setDueCount(due.due_count), () => null);
+    loadProgress().catch(() => null);
     loadAccount().catch(() => null);
     try {
       setDocuments(await api<DocumentSummary[]>("GET", "/documents"));
@@ -46,7 +49,7 @@ export function App() {
     } catch (error) {
       setDocumentsError((error as Error).message);
     }
-  }, [loadAccount]);
+  }, [loadAccount, loadProgress]);
 
   useEffect(() => {
     whenSignedOut(() => setAccount(null));
@@ -59,8 +62,8 @@ export function App() {
   }, [loadAccount, reload]);
 
   const library = useMemo<Library>(
-    () => ({ documents, progress, dueCount, reload, openPdf: setPdf }),
-    [documents, progress, dueCount, reload],
+    () => ({ documents, progress, dueCount, reload, loadProgress, openPdf: setPdf }),
+    [documents, progress, dueCount, reload, loadProgress],
   );
 
   if (account === undefined) return <div className="h-full bg-ink-950" />;
