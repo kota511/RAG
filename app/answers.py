@@ -15,6 +15,9 @@ If the sources do not support an answer, set has_sufficient_context to false,
 return an empty answer, and return no cited chunk IDs.
 If the sources support an answer, set has_sufficient_context to true, answer
 concisely, and cite only the chunk IDs that directly support the answer.
+Format for a student reading on a phone: start with a one-sentence answer;
+use a short "-" list or a "1." list for several points; mark a few key terms
+with **bold**; no headings, no tables, no other Markdown.
 Never cite a chunk ID that was not supplied.
 """.strip()
 

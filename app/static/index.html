@@ -124,6 +124,7 @@
     text-decoration: underline; text-decoration-color: var(--hairline-strong); text-underline-offset: 3px;
   }
   .doc-open:hover { color: var(--primary); text-decoration-color: var(--primary); }
+  .doc-old { border: 0; background: none; padding: 0; text-align: left; color: var(--slate); }
   .doc-list li.empty, .empty {
     display: block; padding: 24px 16px; text-align: center; font-size: 14px; color: var(--slate);
     border: 1px dashed var(--hairline-strong); border-radius: 12px; background: transparent;
@@ -160,7 +161,11 @@
   .message { margin-bottom: 24px; overflow-wrap: anywhere; }
   .user { display: flex; justify-content: flex-end; }
   .user p { max-width: 85%; background: var(--surface); border-radius: 18px 18px 4px 18px; padding: 10px 16px; white-space: pre-wrap; }
-  .answer-text { white-space: pre-wrap; }
+  .answer-text p { margin: 0 0 8px; }
+  .answer-text ul, .answer-text ol { margin: 4px 0 10px; padding-left: 22px; }
+  .answer-text li + li { margin-top: 4px; }
+  .answer-text > :last-child { margin-bottom: 0; }
+  .source-from { width: 100%; font-size: 13px; color: var(--slate); }
   .source-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .source-chip {
     min-width: 32px; max-width: 100%; padding: 2px 10px; border-radius: 9999px; border: 1px solid var(--hairline);
@@ -221,7 +226,9 @@
   .viewer { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: rgba(15, 15, 15, 0.55); }
   .viewer-box { display: flex; flex-direction: column; margin: 24px auto; width: min(920px, calc(100% - 32px)); min-height: 0; flex: 1; background: var(--canvas); border-radius: 12px; overflow: hidden; }
   .viewer-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--hairline); }
+  .viewer-head { flex-wrap: wrap; }
   .viewer-head .doc-name { font-weight: 500; }
+  .viewer-head .icon-button { font-size: 18px; }
   .viewer-body { flex: 1; overflow: auto; background: var(--surface); padding: 16px; }
   .viewer-page { position: relative; margin: 0 auto; box-shadow: rgba(15, 15, 15, 0.12) 0 2px 8px; background: #fff; }
   .viewer-page canvas { display: block; }
@@ -234,7 +241,7 @@
     #sources, #study { border: 0; }
     .brand-note { display: none; }
     .icon-button { width: 44px; height: 44px; }
-    .source-chip, .doc-open { min-height: 44px; }
+    .source-chip, .doc-open, .doc-old { min-height: 44px; }
     .tabs button { min-height: 44px; flex: 1; }
     .mobile-tabs {
       display: flex; gap: 4px; height: 64px; padding: 6px 8px; border-top: 1px solid var(--hairline); background: var(--canvas);
@@ -247,6 +254,8 @@
     .welcome { padding-top: 6vh; }
     .viewer-box { margin: 0; width: 100%; border-radius: 0; }
     .viewer-body { padding: 8px; }
+    .viewer-head .doc-name { flex: 1 1 calc(100% - 100px); order: -2; }
+    #viewer-close { order: -1; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -382,6 +391,11 @@
       <button id="viewer-prev" class="icon-button" type="button" aria-label="Previous page">‹</button>
       <span id="viewer-page-label" class="meta"></span>
       <button id="viewer-next" class="icon-button" type="button" aria-label="Next page">›</button>
+      <button id="viewer-zoom-out" class="icon-button" type="button" aria-label="Zoom out">−</button>
+      <button id="viewer-zoom-in" class="icon-button" type="button" aria-label="Zoom in">+</button>
+      <a id="viewer-tab" class="icon-button" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab (search, zoom, download)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+      </a>
       <button id="viewer-close" class="secondary" type="button">Close</button>
     </div>
     <div id="viewer-body" class="viewer-body">
@@ -519,6 +533,13 @@ async function loadDocuments() {
       if (doc.has_file) {
         title = el("button", { type: "button", className: "doc-name doc-open", title: `Open ${name}` }, name);
         title.addEventListener("click", () => openPdf(doc.document_id, 1, ""));
+      } else if (typeLabel(doc) === "PDF") {
+        // Added before PDFs were kept, so there is no file to show.
+        title = el("button", { type: "button", className: "doc-name doc-old", title: "Upload again to open" }, name);
+        title.addEventListener("click", () => {
+          status.className = "status";
+          status.textContent = `"${name}" was added before PDFs could be opened. Delete it and upload it again to view it.`;
+        });
       }
       list.append(el("li", {},
         title,
@@ -644,21 +665,50 @@ $("#clear-chat").addEventListener("click", (event) => {
   });
 });
 
+// Light formatting for answers: paragraphs, "-" and "1." lists, **bold**.
+// Everything stays text nodes; no HTML from the model is ever used.
+function formatAnswer(text) {
+  const box = el("div", { className: "answer-text" });
+  const inline = (line) => line.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? el("strong", {}, part) : part));
+  let list = null;
+  for (const line of text.split("\n")) {
+    const item = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/);
+    if (!item) {
+      list = null;
+      if (line.trim()) box.append(el("p", {}, ...inline(line)));
+      continue;
+    }
+    const tag = item[1] ? "OL" : "UL";
+    if (!list || list.tagName !== tag) {
+      list = el(tag.toLowerCase());
+      if (item[1]) list.start = Number(item[1]);
+      box.append(list);
+    }
+    list.append(el("li", {}, ...inline(item[2])));
+  }
+  return box;
+}
+
 function answerMessage(data) {
   const message = el("div", { className: "message" });
-  message.append(el("p", { className: data.insufficient_context ? "notice" : "answer-text" }, data.answer));
+  message.append(data.insufficient_context ? el("p", { className: "notice" }, data.answer) : formatAnswer(data.answer));
   if (!data.citations.length) return message;
   const chips = el("div", { className: "source-chips" });
   message.append(chips);
+  // One source: name it once, and the chips show only their number and page.
+  const names = new Set(data.citations.map((citation) => docNames.get(citation.document_id) || "Source"));
+  if (names.size === 1) chips.append(el("span", { className: "source-from" }, `From ${[...names][0]}`));
   data.citations.forEach((citation, index) => {
     const label = (docNames.get(citation.document_id) || "Source") + (citation.page ? ` · page ${citation.page}` : "");
+    const short = names.size === 1 ? (citation.page ? `page ${citation.page}` : "") : label;
     const passage = el("div", { className: "passage", id: `passage-${nextId++}`, hidden: true },
       el("span", { className: "meta" }, label),
       citation.text,
       pdfButton(citation.document_id, citation.page, citation.text));
-    const chip = el("button", { type: "button", className: "source-chip", title: label }, `${index + 1} · ${label}`);
+    const chip = el("button", { type: "button", className: "source-chip", title: label }, short ? `${index + 1} · ${short}` : `${index + 1}`);
     chip.setAttribute("aria-expanded", "false");
     chip.setAttribute("aria-controls", passage.id);
+    chip.setAttribute("aria-label", `Source ${index + 1}: ${label}`);
     chip.addEventListener("click", () => {
       passage.hidden = !passage.hidden;
       chip.setAttribute("aria-expanded", String(!passage.hidden));
@@ -752,7 +802,7 @@ function pdfButton(documentId, page, quote) {
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 let pdfjsReady = null;
-const viewer = { pdf: null, documentId: null, page: 1, quote: "", opener: null, renders: 0, opens: 0 };
+const viewer = { pdf: null, documentId: null, page: 1, quote: "", opener: null, renders: 0, opens: 0, zoom: 1 };
 
 function loadPdfjs() {
   // Loaded only when a PDF is first opened; the integrity hash pins the exact file.
@@ -798,6 +848,7 @@ async function openPdf(documentId, page, quote) {
       viewer.documentId = documentId;
     }
     viewer.quote = quote || "";
+    viewer.zoom = 1;
     await showPdfPage(page);
     if (open === viewer.opens) status.replaceChildren();
   } catch (error) {
@@ -812,13 +863,18 @@ async function showPdfPage(number) {
   $("#viewer-page-label").textContent = `Page ${viewer.page} of ${viewer.pdf.numPages}`;
   $("#viewer-prev").disabled = viewer.page === 1;
   $("#viewer-next").disabled = viewer.page === viewer.pdf.numPages;
+  $("#viewer-zoom-out").disabled = viewer.zoom <= 0.5;
+  $("#viewer-zoom-in").disabled = viewer.zoom >= 3;
+  // The browser's own PDF viewer, at the same page.
+  $("#viewer-tab").href = `/documents/${encodeURIComponent(viewer.documentId)}/file#page=${viewer.page}`;
   const render = ++viewer.renders;  // a newer render (page change, resize) wins
   const page = await viewer.pdf.getPage(viewer.page);
   if (render !== viewer.renders) return;
   const holder = $("#viewer-page");
   const width = $("#viewer-body").clientWidth - 32;
   // Fit the page to the width, but at most 1.5 times its size.
-  const viewport = page.getViewport({ scale: Math.min(1.5, Math.max(0.5, width / page.getViewport({ scale: 1 }).width)) });
+  const fit = Math.min(1.5, Math.max(0.5, width / page.getViewport({ scale: 1 }).width));
+  const viewport = page.getViewport({ scale: fit * viewer.zoom });
   const ratio = window.devicePixelRatio || 1;
   const canvas = el("canvas", { width: Math.floor(viewport.width * ratio), height: Math.floor(viewport.height * ratio) });
   canvas.style.width = `${viewport.width}px`;
@@ -874,7 +930,7 @@ $("#viewer").addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeViewer();
   if (event.key !== "Tab") return;
   // Keep keyboard focus inside the open viewer.
-  const items = [...$("#viewer").querySelectorAll("button:not(:disabled)")];
+  const items = [...$("#viewer").querySelectorAll("button:not(:disabled), a[href]")];
   const first = items[0], last = items[items.length - 1];
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -889,6 +945,12 @@ function turnPage(number) {
 
 $("#viewer-prev").addEventListener("click", () => turnPage(viewer.page - 1));
 $("#viewer-next").addEventListener("click", () => turnPage(viewer.page + 1));
+for (const [id, factor] of [["#viewer-zoom-in", 1.25], ["#viewer-zoom-out", 0.8]]) {
+  $(id).addEventListener("click", () => {
+    viewer.zoom = Math.min(3, Math.max(0.5, viewer.zoom * factor));
+    turnPage(viewer.page);
+  });
+}
 window.addEventListener("resize", () => { if (!$("#viewer").hidden) turnPage(viewer.page); });
 
 // ---------------------------------------------------------------- Grading (Quiz and Review)
