@@ -1,0 +1,108 @@
+// The shapes the FastAPI server sends (see the response models in app/main.py).
+
+export interface Account {
+  email: string;
+  name: string | null;
+  picture: string | null;
+  member_since: string;
+  ai_requests_today: number;
+  daily_ai_limit: number;
+  sources: number;
+  max_sources: number;
+}
+
+export interface DocumentSummary {
+  document_id: string;
+  filename: string | null;
+  content_type: string | null;
+  size_bytes: number;
+  character_count: number;
+  chunk_count: number;
+  topics: string[];
+  has_file: boolean;
+}
+
+export interface Citation {
+  document_id: string;
+  chunk_id: string;
+  chunk_index: number;
+  text: string;
+  score: number;
+  page: number | null;
+}
+
+export interface Answer {
+  answer: string;
+  insufficient_context: boolean;
+  citations: Citation[];
+}
+
+export interface ChatMessage extends Answer {
+  question: string;
+  asked_at: string;
+}
+
+export interface ChunkDetail {
+  document_id: string;
+  chunk_id: string;
+  chunk_index: number;
+  text: string;
+  page: number | null;
+  topic: string | null;
+}
+
+export type QuizMode = "spread" | "new" | "weak" | "deep" | "topic";
+
+export interface QuizItem {
+  question: string;
+  chunk_id: string;
+  quote?: string | null;
+  key_points?: string[];
+  page?: number | null;
+  topic?: string | null;
+}
+
+export type Score = 0 | 1 | 2;
+
+export interface Grade {
+  score: Score;
+  feedback: string;
+  missing_points: string[];
+}
+
+export interface DueItem {
+  question: string;
+  chunk_id: string;
+  document_id: string;
+  score: Score;
+  answer: string;
+  feedback: string;
+  attempted_at: string;
+  attempt_count: number;
+  missing_points: string[];
+}
+
+export interface DueResponse {
+  items: DueItem[];
+  due_count: number;
+  next_due_at: string | null;
+}
+
+export interface TopicProgress {
+  title: string;
+  chunk_count: number;
+  covered_chunks: number;
+  mastery: number;
+}
+
+export interface ProgressItem {
+  document_id: string;
+  filename: string | null;
+  chunk_count: number;
+  covered_chunks: number;
+  coverage: number;
+  mastery: number;
+  questions_mastered: number;
+  questions_to_review: number;
+  topics: TopicProgress[];
+}

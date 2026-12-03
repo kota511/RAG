@@ -1,3 +1,12 @@
+# Stage 1: build the React page. Only the built files go into the final image, not Node.js.
+FROM node:26.14.0-slim AS page
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+# Writes to ../app/static/dist, that is /app/static/dist in this stage.
+RUN npm run build
+
 FROM python:3.12.9-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.23 /uv /bin/uv
@@ -12,6 +21,7 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --locked --no-dev
 
 COPY app ./app
+COPY --from=page /app/static/dist ./app/static/dist
 
 # /data holds the SQLite file; a new named volume copies this owner from the image.
 RUN useradd --create-home appuser && mkdir /data && chown appuser /data

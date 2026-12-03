@@ -51,15 +51,23 @@ Requirements:
 
 - Python 3.11 or newer
 - [uv](https://docs.astral.sh/uv/)
+- Node.js 22 or newer (to build the web page)
 - Docker
 - an OpenAI API key
 
 ```powershell
 Copy-Item .env.example .env
 uv sync --group dev --group benchmark
+npm --prefix frontend ci
+npm --prefix frontend run build
 docker compose up -d qdrant
 uv run --env-file .env uvicorn app.main:app --reload
 ```
+
+The build writes the page to `app/static/dist/` (not in git). To work on the
+page with instant reload, keep the API running and start the Vite dev server
+with `npm --prefix frontend run dev`; it sends API calls to port 8765 (set
+`API_URL` to change it).
 
 Set `OPENAI_API_KEY`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` in `.env`; the application does not start without the
@@ -161,8 +169,8 @@ that cost money. The AI's answers have no length cap.
 
 ## Web page
 
-`GET /` serves one page (`app/static/index.html`, plain HTML, CSS and
-JavaScript, no build step). A visitor who is not signed in sees a sign-in
+`GET /` serves one page: a React 19 + TypeScript app in `frontend/`, built by
+Vite into `app/static/dist/` (the Dockerfile and CI build it first). A visitor who is not signed in sees a sign-in
 screen ("Sign in with Google"). The profile (picture, top right) shows the
 name, email, join date, today's AI requests and the source count, with sign
 out, delete account, and the privacy and terms pages. A button switches light
@@ -184,8 +192,8 @@ and dark mode. The page has three panels:
   pinned with an integrity hash, loaded only when a PDF is opened).
 
 The page loads nothing from other sites: PDF.js and the fonts (Bricolage
-Grotesque and Geist, SIL Open Font License) are served from
-`app/static/assets/`, so no font or script host gets the visitor's IP address.
+Grotesque and Geist, SIL Open Font License) are kept in
+`frontend/public/assets/` and served from `/assets/`, so no font or script host gets the visitor's IP address.
 
 Below 1024 px wide (phones and tablets) it shows one panel at a time with a bottom tab
 bar.
@@ -424,6 +432,14 @@ API credits and does not require Docker:
 
 ```powershell
 uv run pytest --cov=app --cov-report=term-missing
+```
+
+The page tests in `tests/test_page.py` need the built page; they are skipped
+when `app/static/dist/` is missing. The front end has its own tests (Vitest,
+jsdom, Testing Library, with a fake server instead of the API):
+
+```powershell
+npm --prefix frontend test
 ```
 
 ## Limitations

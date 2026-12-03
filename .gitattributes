@@ -1,2 +1,2 @@
 # Downloaded files: keep the exact bytes (the PDF viewer is checked against a hash).
-app/static/assets/** -text
+frontend/public/assets/** -text

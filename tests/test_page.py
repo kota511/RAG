@@ -5,7 +5,10 @@ import pytest
 from fastapi.testclient import TestClient
 from qdrant_client import QdrantClient
 
-from app.main import app
+from app.main import BUILT_PAGE_DIR, INDEX_PAGE, app
+
+# These tests need the built React page. CI builds it first; locally run: cd frontend; npm run build
+needs_build = pytest.mark.skipif(not INDEX_PAGE.exists(), reason="build the page first: cd frontend && npm run build")
 
 PASSWORD = "page-test-password"
 
@@ -19,12 +22,14 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClie
         yield client
 
 
+@needs_build
 def test_page_opens_signed_out_but_its_data_does_not(client: TestClient) -> None:
     # The page shows its own sign-in screen; every API call still needs a session.
     assert client.get("/").status_code == 200
     assert client.get("/documents").status_code == 401
 
 
+@needs_build
 def test_page_is_served_with_password(client: TestClient) -> None:
     response = client.get("/", auth=("any-user", PASSWORD))
 
@@ -33,6 +38,7 @@ def test_page_is_served_with_password(client: TestClient) -> None:
     assert "<title>Study assistant</title>" in response.text
 
 
+@needs_build
 @pytest.mark.parametrize(
     "path", ["/assets/fonts/geist-latin.woff2", "/assets/fonts/OFL-Geist.txt", "/assets/pdfjs/pdf.min.js"]
 )
@@ -46,9 +52,12 @@ def test_assets_cannot_reach_other_files(client: TestClient) -> None:
         assert response.status_code != 200 and "FastAPI" not in response.text, path
 
 
+@needs_build
 def test_pages_load_nothing_from_other_sites(client: TestClient) -> None:
     # No third-party font or script host gets the visitor's IP address.
-    for path in ("/", "/privacy", "/terms"):
+    built = [f"/assets/{file.name}" for file in (BUILT_PAGE_DIR / "assets").glob("*.*") if file.suffix in (".js", ".css")]
+    assert built, "the build has no code or style files"
+    for path in ("/", "/privacy", "/terms", *built):
         page = client.get(path).text
         for host in ("googleapis.com", "gstatic.com", "cdnjs", "jsdelivr", "unpkg"):
             assert host not in page, (path, host)

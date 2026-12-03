@@ -1,0 +1,41 @@
+import { createContext, useContext } from "react";
+import { api } from "./api";
+import type { ChunkDetail, DocumentSummary } from "./types";
+
+export interface PdfTarget {
+  documentId: string;
+  page: number;
+  quote: string;
+}
+
+/** What every panel needs: the user's sources, a way to reload them, and the PDF viewer. */
+export interface Library {
+  documents: DocumentSummary[];
+  reload: () => Promise<void>;
+  openPdf: (target: PdfTarget) => void;
+}
+
+export const LibraryContext = createContext<Library | null>(null);
+
+export function useLibrary(): Library {
+  const library = useContext(LibraryContext);
+  if (!library) throw new Error("useLibrary needs a LibraryContext provider");
+  return library;
+}
+
+export function documentName(documents: DocumentSummary[], documentId: string): string {
+  const doc = documents.find((item) => item.document_id === documentId);
+  return doc?.filename || (doc ? doc.document_id : "Source");
+}
+
+// A chunk's text and page never change, so each is fetched once per page load.
+const chunkRequests = new Map<string, Promise<ChunkDetail>>();
+export function chunkInfo(chunkId: string): Promise<ChunkDetail> {
+  let request = chunkRequests.get(chunkId);
+  if (!request) {
+    request = api<ChunkDetail>("GET", `/chunks/${encodeURIComponent(chunkId)}`);
+    request.catch(() => chunkRequests.delete(chunkId));
+    chunkRequests.set(chunkId, request);
+  }
+  return request;
+}

@@ -50,7 +50,9 @@ INSUFFICIENT_CONTEXT_ANSWER = (
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 EMBEDDING_BATCH_SIZE = 100
 QUIZ_MAX_CHUNKS = 20
-INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
+# The React page, built by `npm run build` in frontend/ (the Docker build does it too).
+BUILT_PAGE_DIR = Path(__file__).parent / "static" / "dist"
+INDEX_PAGE = BUILT_PAGE_DIR / "index.html"
 # Fewer chunks than this get one topic without asking the model.
 TOPIC_MIN_CHUNKS = 4
 TOPIC_SAMPLE_CHUNKS = 150
@@ -332,8 +334,9 @@ def index_page() -> FileResponse:
     return FileResponse(INDEX_PAGE, headers={"Cache-Control": "no-cache"})
 
 
-# Fonts and the PDF viewer, served from here so visitors' browsers do not contact other sites.
-app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+# The page's code and styles, fonts and the PDF viewer, served from here so visitors'
+# browsers do not contact other sites. check_dir=False: the server starts before a build.
+app.mount("/assets", StaticFiles(directory=BUILT_PAGE_DIR / "assets", check_dir=False), name="assets")
 
 
 @app.get("/health")
