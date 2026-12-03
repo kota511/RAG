@@ -33,10 +33,12 @@ class GeneratedAnswer(BaseModel):
     cited_chunk_ids: list[str]
 
 
-def parse_structured(instructions: str, data: dict, text_format: type[T]) -> T | None:
+def parse_structured(
+    instructions: str, data: dict, text_format: type[T], model: str = ANSWER_MODEL
+) -> T | None:
     """One structured model call with the settings that answers, quizzes and grades share."""
     response = OpenAI().responses.parse(
-        model=ANSWER_MODEL,
+        model=model,
         reasoning={"effort": "low"},
         instructions=instructions,
         input=json.dumps(data),

@@ -180,6 +180,7 @@ def test_grader_failure_saves_nothing(client: TestClient, grader: FakeGrader) ->
         {"question": "", "answer": "x"},
         {"question": "Q?", "answer": ""},
         {"question": "", "answer": ""},
+        {"question": "Q?", "answer": "x" * 4001},  # longer than MAX_INPUT_CHARS
     ],
 )
 def test_invalid_request_saves_nothing(
@@ -637,3 +638,11 @@ def test_new_endpoints_need_password(client: TestClient, path: str, auth) -> Non
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"].startswith("Basic")
+
+
+def test_long_answer_up_to_the_limit_is_graded(client: TestClient, grader: FakeGrader) -> None:
+    _, chunk_id = one_chunk_doc(client)
+    grader.push(2)
+
+    body = {"question": "Q?", "chunk_id": chunk_id, "answer": "x" * 4000}
+    assert client.post("/quiz/grade", json=body, auth=AUTH).status_code == 200

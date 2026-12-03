@@ -132,6 +132,10 @@ refused (502).
 If an OpenAI call fails (timeout, rate limit, connection or server error), the
 API returns 502 and saves nothing.
 
+A question (`/answers`, `/quiz/grade`) and a quiz answer are at most 4,000
+characters (about one page); longer input returns 422. This stops huge pastes
+that cost money. The AI's answers have no length cap.
+
 ## Web page
 
 `GET /` serves one page (`app/static/index.html`, plain HTML, CSS and
@@ -318,6 +322,45 @@ uv run --group benchmark --env-file .env python -m benchmarks.quiz_grading --cou
 ```
 
 Grader accuracy: not measured yet.
+
+## Quiz question evaluation
+
+A stronger model (`gpt-5.5-2026-04-23`) judges the questions the app writes;
+the quiz model (`gpt-5.4-mini`) does not grade itself. Each of 12 HotpotQA
+cases gives 10 Wikipedia paragraphs as chunks and one 5-question quiz, so 60
+questions per run. The judge sees each question with its chunk, not the prompt.
+A question is good when it stands alone, the chunk answers it, it has one
+clear answer, and it does not repeat an earlier question. Free checks: the
+quote is really in the chunk, the chunk ID is real, the questions use
+different chunks. Each run makes 24 paid calls (about $0.25).
+
+```powershell
+uv run --group benchmark --env-file .env python -m benchmarks.quiz_questions --seed 2026 --label heldout_after
+```
+
+The prompt was tuned on one set of cases (seed 5114) by reading the failed
+questions: lists with many right answers, minor details, vague "What is notable
+about X?" questions, and no "why" or "how" questions. The result below is from
+a held-out set (seed 2026, no shared cases), old prompt against new prompt,
+2026-12-03:
+
+| Metric (60 questions) | Old prompt | New prompt |
+|---|---:|---:|
+| Good questions | 57 (95.0%) | 57 (95.0%) |
+| Ask why or how, or relate ideas | 0 (0%) | 19 (31.7%) |
+| Test a key idea (judge) | 57 (95.0%) | 60 (100%) |
+| Answerable from the chunk | 58 (96.7%) | 59 (98.3%) |
+| Quote found in the chunk | 58 (96.7%) | 57 (95.0%) |
+
+- The clear gain is depth: the old prompt asked only for copied facts; with
+  the new one, about a third of the questions ask "why" or "how". Basic
+  quality stayed the same.
+- The tuning set moved between runs (good: 85% old, 88% to 95% new), so
+  differences of a few points are noise at 60 questions. Results:
+  `benchmark_results/quiz_questions_*.json` (`tuning_after` is an earlier
+  version of the new prompt).
+- The judge is a model too. HotpotQA paragraphs are short facts, so study
+  notes, which explain more, should allow more "why" questions.
 
 ## Study progress
 
