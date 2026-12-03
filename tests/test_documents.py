@@ -15,17 +15,18 @@ from app.main import (
     INSUFFICIENT_CONTEXT_ANSWER,
     SearchResult,
     app,
-    stored_documents,
 )
 from app.vector_store import (
     COLLECTION_NAME,
     EMBEDDING_SIZE,
     ensure_collection,
     generate_point_id,
-    reset_collection,
 )
 
+TEST_PASSWORD = "test-password"
+
 client = TestClient(app)
+client.auth = ("test-user", TEST_PASSWORD)
 
 
 def test_health_check_returns_ok() -> None:
@@ -46,15 +47,13 @@ def fake_embeddings(texts: list[str]) -> list[list[float]]:
 def reset_application_state(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[QdrantClient]:
-    stored_documents.clear()
+    monkeypatch.setenv("APP_PASSWORD", TEST_PASSWORD)
     monkeypatch.setattr("app.main.create_embeddings", fake_embeddings)
     test_qdrant_client = QdrantClient(":memory:")
     monkeypatch.setattr("app.main.qdrant_client", test_qdrant_client)
 
     with client:
         yield test_qdrant_client
-
-    stored_documents.clear()
 
 
 def semantic_test_embeddings(texts: list[str]) -> list[list[float]]:
@@ -95,27 +94,6 @@ def test_ensure_collection_keeps_existing_points(
     assert vectors.size == EMBEDDING_SIZE
     assert vectors.distance == models.Distance.COSINE
     assert point_count == 1
-
-
-def test_reset_collection_removes_stale_points(
-    reset_application_state: QdrantClient,
-) -> None:
-    reset_application_state.upsert(
-        collection_name=COLLECTION_NAME,
-        points=[
-            models.PointStruct(
-                id=1,
-                vector=[1.0] * EMBEDDING_SIZE,
-            )
-        ],
-    )
-
-    reset_collection(reset_application_state)
-
-    assert reset_application_state.count(
-        collection_name=COLLECTION_NAME,
-        exact=True,
-    ).count == 0
 
 
 def test_chunks_text_on_sentence_boundaries() -> None:
@@ -205,6 +183,16 @@ def test_upload_stores_chunk_point(
         "chunk_id": chunk["chunk_id"],
         "chunk_index": 0,
         "text": "rag test",
+        "filename": "notes.txt",
+        "content_type": "text/plain",
+        "size_bytes": 8,
+        "character_count": 8,
+        "chunk_count": 1,
+        "document_text": "rag test",
+        "page": None,
+        "topic": "Whole source",
+        "topics": ["Whole source"],
+        "has_file": False,
     }
     assert points[0].vector == fake_embeddings(["rag test"])[0]
 
@@ -225,7 +213,7 @@ def test_fetches_uploaded_document() -> None:
 def test_upload_rejects_unsupported_type() -> None:
     response = client.post(
         "/documents",
-        files={"file": ("notes.pdf", "%PDF-1.7", "application/pdf")},
+        files={"file": ("photo.png", b"x", "image/png")},
     )
 
     assert response.status_code == 415
@@ -308,6 +296,8 @@ def test_lists_document_summaries() -> None:
             "size_bytes": 8,
             "character_count": 8,
             "chunk_count": 1,
+            "topics": ["Whole source"],
+            "has_file": False,
         }
     ]
 
@@ -382,6 +372,7 @@ def test_search_chunks_case_insensitively() -> None:
             "chunk_index": 0,
             "text": "answers use citations",
             "score": 1.0,
+            "page": None,
         }
     ]
 
@@ -459,6 +450,7 @@ def test_semantic_search_ranks_related_chunk_first(
             "chunk_index": 0,
             "text": "Grounded answers include citations.",
             "score": pytest.approx(1.0),
+            "page": None,
         }
     ]
 
@@ -490,7 +482,7 @@ def test_answers_returns_model_selected_citations(
             cited_chunk_ids=["document-2:0", "document-2:0"],
         )
     )
-    monkeypatch.setattr("app.main.retrieve_semantic_results", retrieve_results)
+    monkeypatch.setattr("app.main.retrieve_hybrid_results", retrieve_results)
     monkeypatch.setattr("app.main.generate_answer", generate)
 
     response = client.post(
@@ -509,6 +501,7 @@ def test_answers_returns_model_selected_citations(
                 "chunk_index": 0,
                 "text": "Citations identify supporting chunks.",
                 "score": 0.90,
+                "page": None,
             }
         ],
     }

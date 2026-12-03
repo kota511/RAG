@@ -1,0 +1,384 @@
+# Study Assistant – Spec (version 2)
+
+Goal: turn the RAG API into a study assistant that one person (the owner) uses
+on AWS. It takes in PDFs, text files, website links, and YouTube links. It
+answers questions with sources, makes quizzes, and grades the owner's answers.
+
+Check command: `uv run pytest` (all tests, no paid API calls, no Docker).
+
+## Done criteria
+
+Each line is checked by a test, a command, or a real run.
+
+### 1. Documents stay after a restart
+- 1.1 Start the app, upload a document, stop the app, start it again with the
+  same Qdrant. `GET /documents` still lists it and `POST /answers` still uses it.
+- 1.2 The collection is not deleted on start-up.
+- 1.3 Document details are kept in Qdrant (no second database).
+
+### 2. PDF upload
+- 2.1 `POST /documents` accepts `application/pdf` and indexes its text.
+- 2.2 A PDF with no text (for example, only scanned images) returns 400 with a
+  clear message.
+- 2.3 A file larger than 10 MB returns 413.
+- 2.4 Text files work as before.
+
+### 3. Website link
+- 3.1 `POST /documents/url` with `{"url": ...}` fetches the page, keeps the
+  readable text (no scripts, styles, or menus where possible), and indexes it.
+- 3.2 Links to private, loopback, or link-local addresses are refused with 400
+  (for example `http://localhost`, `http://127.0.0.1`, `http://169.254.169.254`,
+  `http://10.0.0.1`), also after redirects.
+- 3.3 Only `http` and `https`. Timeout and a size limit apply.
+
+### 4. YouTube link
+- 4.1 `POST /documents/youtube` with `{"url": ...}` gets the video transcript
+  from the Supadata API and indexes it. The document name is the video URL.
+  Request: `GET https://api.supadata.ai/v1/transcript?url=<url>&text=true&mode=native`
+  with header `x-api-key: <SUPADATA_API_KEY>`. A 200 response has the plain
+  transcript in `content`. (`mode=native` only reads existing subtitles: no AI
+  transcription cost and no background jobs.)
+- 4.2 Only `youtube.com` and `youtu.be` links are accepted; others return 400.
+- 4.3 Any other result (no `SUPADATA_API_KEY`, a non-200 status such as 202 or
+  206, a network error, or empty text) returns 502 with a message that says to
+  upload the transcript as a text file instead. The API key never appears in a
+  response or log.
+  (Why a paid API: YouTube blocks most cloud server addresses, AWS included.)
+
+### 5. Quiz
+- 5.1 `POST /documents/{id}/quiz` with `{"count": n}` (1–10) returns n
+  questions. Each question has the chunk ID it comes from, and that chunk
+  belongs to the document. Invalid chunk IDs from the model return 502.
+- 5.2 Unknown document returns 404.
+
+### 6. Grade an answer
+- 6.1 `POST /quiz/grade` with the question, the source chunk ID, and the
+  owner's answer returns: a score (0, 1, or 2), feedback, and the points that
+  are missing. The grade uses only the source chunk.
+- 6.2 Unknown chunk ID returns 404.
+
+### 7. Password
+- 7.1 Every endpoint except `GET /health` needs HTTP Basic auth: any user
+  name, and the password from the `APP_PASSWORD` setting. A wrong or missing
+  password returns 401 with a `WWW-Authenticate: Basic` header, so a browser
+  shows its own sign-in box. The password check is constant-time.
+- 7.2 The app does not start if `APP_PASSWORD` is empty or not set.
+
+### 8. Web page
+- 8.1 `GET /` serves one page (behind the browser sign-in box). On it the
+  owner can add a file or link, ask a question and see sources, and take a quiz with grading.
+- 8.1a Layout follows the common AI chat app pattern: a Sources panel on the
+  left (add file, website, or YouTube; list; delete), a Chat thread in the
+  centre (answers with numbered source chips that expand to the passage, input
+  fixed at the bottom), and a Study panel on the right (Quiz, Review,
+  Progress tabs). On a phone, one panel at a time with a bottom tab bar.
+- 8.2 Checked by hand in a browser against a real run.
+- 8.3 The page follows the style rules in `DESIGN.md` (a copy of the Notion
+  style file from VoltAgent/awesome-design-md): colours, fonts, spacing.
+  Style only: no other company's name, logo, or images.
+- 8.4 The page works on a phone screen (375 px wide) with no sideways scroll.
+  Below 1024 px wide (phones and tablets) it uses the phone layout: one panel
+  at a time with the bottom tab bar.
+
+### 9. Deployment on AWS
+- 9.1 A Dockerfile and `compose.yaml` run the app and Qdrant together.
+- 9.2 It runs on one small EC2 server in `eu-north-1`. Documents stay after a
+  server restart.
+- 9.3 `DEPLOY.md` explains each setup step in plain words.
+- 9.4 HTTPS so the password is not sent as plain text.
+
+### 10. Nothing breaks
+- 10.1 All earlier tests still pass, or are updated only where behaviour
+  changed on purpose.
+- 10.2 The README describes the new features, limits, and costs honestly.
+
+### 11. Grader evaluation (a number for the README)
+- 11.1 A benchmark script grades known answers with the real grader and
+  reports how often the grade is right. It uses HotpotQA cases with the
+  existing pinned dataset loader. For each case: the gold answer must get a
+  score of 2, and the gold answer of a different case must get 0.
+- 11.2 It prints and saves accuracy for correct answers, accuracy for wrong
+  answers, and overall accuracy. `--count` limits cost (default 50 cases).
+- 11.3 Its pure parts (case building, scoring) have tests with no API calls.
+
+### 12. Learning record
+- 12.1 Every successful `POST /quiz/grade` saves one attempt: the document ID
+  and chunk ID, the question, the owner's answer, the score, the feedback, and
+  the time (UTC). Failed grades (404, 502, 422, 401) save nothing.
+- 12.2 Attempts are kept in SQLite, in the file named by the `STUDY_DB_PATH`
+  setting (default `data/study.db`). They survive an app restart.
+- 12.3 `GET /review?limit=n` (n from 1 to 100, default 20) lists questions to
+  study again. For each distinct question (same chunk ID and same question
+  text) only the latest attempt counts. A question is listed when its latest
+  score is below 2. Oldest first (by the time of that latest attempt). Each
+  item has: question, chunk ID, document ID, latest score, latest answer,
+  feedback, time, and how many times it was attempted.
+- 12.4 `GET /progress` lists, for each document with at least one attempt:
+  document ID, file name, number of attempts, average score (0 to 2), and the
+  time of the latest attempt.
+- 12.5 `DELETE /documents/{id}` also deletes that document's attempts.
+
+### 13. Robustness (from review round 1)
+- 13.1 Embeddings are requested in batches of at most 100 texts per call, in
+  order, so a 10 MB document works (OpenAI refuses more than 2048 inputs or
+  300k tokens in one call).
+- 13.2 A quiz sends at most 20 chunks to the model. When a document has more,
+  pick 20 spread evenly from first to last (always including the first and
+  last chunk), in document order.
+- 13.3 Any OpenAI client error (timeout, rate limit, connection, server error)
+  during upload, answers, quiz, or grade returns 502 with a short message,
+  never 500, and saves nothing.
+- 13.4 Any error while reading a PDF (not only pypdf's own error type)
+  returns 400 "File is not a readable PDF".
+- 13.5 A text file or page that is only whitespace returns 400, like an empty
+  file.
+- 13.6 Website links use the response content type: HTML (or no content
+  type) is read as HTML, `text/plain` as text, `application/pdf` as a PDF
+  (same rules as PDF upload). Any other type returns 415.
+- 13.7 Website requests ask for `Accept-Encoding: identity`. A response with
+  any other `Content-Encoding` is refused with 502 (prevents a small
+  compressed page from using a lot of memory).
+- 13.8 IPv6 addresses that carry an IPv4 address (NAT64 `64:ff9b::/96` and
+  IPv4-compatible `::a.b.c.d`) are refused like private addresses.
+- 13.9 A grade whose document is deleted while the model is grading saves no
+  attempt and returns 404.
+- 13.10 Benchmark: a group with no cases reports `null` accuracy, not 0.0; a
+  failed grade is counted as an error and the run continues; the saved report
+  names HotpotQA cases and grading cases separately.
+- 13.11 DNS rebinding (the second DNS lookup inside the HTTP client) is an
+  accepted, documented limit for this one-owner app. Deployment reduces the
+  impact: the EC2 instance requires IMDSv2, Qdrant needs an API key, and
+  Caddy caps request bodies at 11 MB.
+
+### 14. Review round 2 (decided by the owner on 2026-12-01)
+- 14.1 The website reader `app.sources.http_get(url, headers=...)`, tested
+  against a real local HTTP server: it does not follow a redirect (it returns
+  the 3xx response); it stops reading soon after `MAX_BYTES`; it sends the
+  headers it is given; a server that sends nothing for longer than
+  `TIMEOUT_SECONDS` raises an error.
+- 14.2 One website link has a total limit of `TOTAL_TIMEOUT_SECONDS` (30),
+  across all redirects and the body. After the limit, the link returns 502
+  "Could not fetch the page" at the next piece of body data or at the next
+  per-step timeout, so it stops within `TIMEOUT_SECONDS` (10) after the limit
+  (about 40 s in total). This also holds when the server keeps sending a few
+  bytes at a time, and when each byte arrives just before the per-step
+  timeout. A link whose time is already used up before a request returns the
+  same 502. A page whose last bytes arrive after the limit, with no new body
+  data, may still be returned (no extra check). The limit does not carry
+  over to a later request (for example a YouTube transcript call). No timer
+  thread closes the connection (owner's choice, 2026-12-01: simple code over a strict limit). Documented limits,
+  listed in the README: DNS lookups, and a server that sends its response
+  headers in many slow pieces, are not covered by this limit.
+- 14.3 Exact limits: 5 redirects are followed and the 6th returns 502 "Too
+  many redirects"; a body of exactly `MAX_BYTES` is accepted and one byte
+  more returns 413.
+- 14.4 A Supadata response with status 202 or 206 returns 502 even when it
+  has a `content` field.
+- 14.5 Text from `<nav>` elements is not kept from HTML pages.
+- 14.6 Password edges: `/healthX`, `/health/`, `/docs`, `/redoc`, and
+  `/openapi.json` need the password. An `Authorization` header with any
+  scheme other than `Basic` (for example `Bearer`) returns 401.
+- 14.7 Links to shared carrier addresses (`100.64.0.0/10`) and multicast
+  addresses (`224.0.0.0/4`, `ff00::/8`) are refused with 400.
+- 14.8 Cross-site check: a `POST`, `PUT`, `PATCH`, or `DELETE` request with
+  the right password and an `Origin` header whose host and port differ from
+  the `Host` header returns 403 and changes nothing. A request with no
+  `Origin` header, or with a matching one, works as before. `GET` is not
+  checked. A wrong or missing password still returns 401 first. An `Origin`
+  of `null` or an empty `Origin` header is refused like a foreign one. The
+  host comparison ignores letter case.
+- 14.9 `POST /quiz/grade` with an answer that is empty after removing
+  spaces returns 422 and saves no attempt.
+- 14.10 HTML from a website link is decoded with the `charset` in its
+  `Content-Type` header (for example `iso-8859-1`). No charset, or an
+  unknown one, or any charset name Python cannot use (for example one with a
+  null character), falls back to UTF-8 with no error.
+- 14.11 Deploy files: `.gitignore` ignores `*.pem`, `*.tar.gz`, and `*.tgz`,
+  and still ignores `.env` and `data/`. `.dockerignore` ignores `*.tgz`.
+  `DEPLOY.md` keeps the SSH key and the data backups outside the project
+  folder (on the server: outside the Docker build folder). The `Caddyfile`
+  sends, inside its `header` block, `Strict-Transport-Security` with a
+  `max-age` of at least one year (31536000), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`.
+- 14.12 Page: the source label says YouTube only for `youtube.com` and
+  `youtu.be` links, and "Web" for other links; an error from refreshing the
+  source list stays visible; a file over 10 MB is refused in the page before
+  upload with "File is too large (max 10 MB)"; a 413 from the server shows
+  the server's message when it sends one (for example "Page is too large"
+  for a link), and "File is too large (max 10 MB)" when it does not (Caddy); suggestion chips and the send button use 8 px corners
+  (DESIGN.md: no pill buttons). Checked by hand in a browser.
+- 14.13 The README gives rough monthly costs with numbers and their sources
+  (EC2 server, disk, public IPv4 address, OpenAI per question and per quiz,
+  Supadata) and says that OpenAI cost is not capped by the app.
+
+### 15. Infrastructure as code and CI (CV upgrades, decided 2026-12-01)
+- 15.1 `infra/rag.yaml` is a CloudFormation template for the server steps
+  of DEPLOY.md: a security group (port 22 only from the `SshCidr`
+  parameter; ports 80 and 443 from anywhere; no other inbound rule); one EC2
+  instance (`InstanceType` parameter: `t3.small` default, or `t3.micro`;
+  `ImageId` parameter of type `AWS::EC2::Image::Id` with no default, so an
+  update never changes the image by itself; IMDSv2 required with hop
+  limit 1; one encrypted 20 GiB gp3 root disk; CPU credits `standard`, so
+  bursts cannot add charges; key pair from the `KeyName` parameter); and an
+  Elastic IP attached to the instance; no other resources. User data installs Docker with the
+  Compose plugin. Outputs: the instance ID and the public IP address.
+- 15.2 The template passes `cfn-lint` with no errors and
+  `aws cloudformation validate-template`.
+- 15.3 `DEPLOY.md` uses the template to create, update, and delete the
+  server, and still explains each step in plain words. It reads the current
+  Ubuntu 24.04 image ID once from the public SSM parameter
+  (`/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id`)
+  and passes it at create time; updates keep the stack's existing value.
+  Every update first creates a change set without running it
+  (`--no-execute-changeset`), shows how to check it for a server
+  replacement, and runs it only after a backup. It has restore steps for the
+  backups. It says that the user data runs Docker's install script from
+  get.docker.com as root (a trust choice).
+- 15.4 `.github/workflows/ci.yml` installs every dependency group the tests
+  need, runs the full test suite on every push and pull request, uses no
+  secrets, and names only action versions that exist (checked against each
+  action's GitHub releases).
+- 15.5 The README shows the CI status badge for that workflow.
+
+### 16. Docs honesty (review round 3, 2026-12-01)
+- 16.1 README: the $100 Free plan credit line names its source (the
+  account's Free plan state, read 2026-12-01); the Supadata Basic plan says
+  it is billed yearly ($60); the token estimates say they are for English
+  text (other scripts cost more); the Deploy section says the deployment is
+  not yet tested end to end (until it is); the limits list the header-only
+  charset and that `GET` requests (for example semantic search, which calls
+  OpenAI) are not cross-site checked.
+
+- 16.2 Free plan honesty (README and DEPLOY.md): the $100 credit lasts about
+  4.7 months with t3.small (about 7.6 with t3.micro); the Free plan ends after
+  six months or when the credit is used up, whichever comes first; then the
+  account closes and AWS keeps the content 90 days; upgrading to the Paid plan
+  keeps the account and carries over unused credit. Source: AWS docs
+  free-tier-plans page.
+- 16.3 Stack policy: `infra/stack-policy.json` denies `Update:Replace` and
+  `Update:Delete` on the instance (allows all other updates); DEPLOY.md applies it right after the
+  create step with `aws cloudformation set-stack-policy`, and says what it
+  protects against.
+- 16.4 DEPLOY.md update flow: for an SSH address change, run the change set
+  first (it only changes the firewall), then back up; for other changes, back
+  up first. If the change set has an `Instance` row, it may run only with
+  `Action` `Modify` and `Replacement` `False`; `True`, `Conditional`, or
+  `Remove` means stop, with one exception (seen on the real stack,
+  2026-12-02): `Conditional` may run when the `Instance` row's only detail is
+  `SecurityGroupIds` caused by `SecurityGroup.GroupId` and every
+  `SecurityGroup` detail says `Never`. No `Instance` row means the server is not changed. The update command leaves `InstanceType` out, so the
+  current size is kept. The "new PowerShell window" block starts by moving to
+  the project folder. The change set ID
+  is read with a command, not copied by hand. A "new PowerShell window" block
+  sets `$key`, `$ip`, `$id`, `$site`, and `$backup` again. Backup files are
+  owned by `ubuntu` and carry the date and time in their names. Restore uses
+  one backup name typed once (no working default), checks that the backup
+  file exists and is a complete archive (`tar -tzf`) before it empties a
+  volume, and says what to do if the restore command fails. A first step asks the
+  owner to confirm the Region in AWS Settings (Overview > Additional Info >
+  Region).
+- 16.5 README: plain text is read as UTF-8; a web page uses the charset in its
+  `Content-Type` header, or UTF-8 if there is none.
+
+### 17. Chat memory (decided by the owner on 2026-12-02: one chat, on the server)
+- 17.1 Every successful `POST /answers` (also an "insufficient context"
+  answer) saves one chat message: the question, the answer, the
+  `insufficient_context` flag, the citations as returned, and the time (UTC).
+  A failed answer (401, 403, 422, 502) saves nothing.
+- 17.2 Chat messages are kept in the same SQLite file as the attempts
+  (`STUDY_DB_PATH`). They survive an app restart.
+- 17.3 `GET /chat?limit=n` (n from 1 to 200, default 50) returns the latest n
+  messages, oldest first. Each has: question, answer, `insufficient_context`,
+  citations (same fields as in `POST /answers`), and the time.
+- 17.4 `DELETE /chat` deletes all chat messages and returns 204. Quiz
+  attempts are not changed. Deleting a document does not change the chat (the
+  passages stay as they were shown).
+- 17.5 Answers still use only the question and the sources. Earlier chat
+  messages are not sent to the model.
+- 17.6 Page: on load it shows the saved chat, oldest first, with the same
+  source chips; with no messages it shows the welcome screen. A "Clear chat"
+  button (with a confirm step) empties the chat on the server and in the page.
+  Checked by hand in a browser.
+
+### 18. Sources you can check (owner's feedback, 2026-12-02)
+- 18.1 A PDF is read page by page. Chunks never cross a page, and each chunk
+  stores its page number (1 = first page). Other sources have no page.
+- 18.2 Chunks overlap: the last whole sentences of a chunk (at most 150
+  characters together) also start the next chunk. `chunk_text` keeps
+  overlap 0 by default, so old callers get the old result.
+- 18.3 Quiz questions never contain the document or chunk ID; a quiz whose
+  question does returns 502. The prompt also forbids it.
+- 18.4 Each quiz question has a `quote`: the exact words of its chunk that
+  hold the answer. The server keeps it only if it is really in the chunk
+  (spaces may differ) and at most 400 characters; otherwise `quote` is null.
+  Each question also has its `page` and `topic`.
+- 18.5 Each attempt saves its missing points. An older database gets the new
+  column at start-up, and its old attempts have an empty list.
+- 18.6 A PDF's original file is kept next to the study database
+  (`files/<document id>.pdf`). `GET /documents/{id}/file` returns it (404 for
+  other sources or IDs that this app does not make). Deleting the document
+  deletes the file.
+- 18.7 `GET /chunks/{chunk_id}` returns one chunk: text, page, topic and its
+  document (404 if unknown). Search results and citations carry `page`.
+- 18.8 Page: grades read "Wrong", "Partly right" or "Correct". A quiz card
+  shows the quote and page, with "Show full passage"; a review card (no saved
+  quote) shows the full passage and page. A quote or
+  citation of a PDF opens the PDF inside the page at that page, with the quote
+  highlighted (PDF.js, pinned version). Checked by hand in a browser.
+
+### 19. Topics and progress
+- 19.1 Each chunk has a topic. A PDF with bookmarks uses its chapters (the
+  top level, or the level under a single top entry); chunks before the first
+  chapter are "Front matter". Without bookmarks: under 4 chunks the topic is
+  "Whole source"; otherwise the model names 2 to 12 topics once at upload
+  from the start of up to 150 chunks. A bad or empty model answer gives
+  "Whole source". `GET /documents` lists each source's topics in order.
+- 19.2 `GET /progress` keeps its fields (12.4) and adds, per source: chunk
+  count, covered chunks (with at least one answer), coverage, mastery,
+  questions mastered (latest answer correct), questions to review, and per
+  topic: chunk count, covered chunks and mastery. Mastery = the latest score of every chunk (0 if
+  never answered) divided by 2 per chunk, so it is 0 to 1.
+- 19.3 Page: progress shows coverage and mastery per source and per topic,
+  not the average score.
+
+### 20. Quiz modes
+- 20.1 A quiz asks 1 to 30 questions (was 1 to 10).
+- 20.2 Modes: `spread` (default: the whole source, as 13.2), `new` (chunks
+  never answered), `weak` (chunks whose latest answer is below 2), `topic`
+  (one topic; `topic` is required, 422 without it, 400 if unknown) and `deep`
+  (the next 20 chunks never answered, in reading order). `new`, `weak` and
+  `topic` spread their chunks like 13.2. `new` or `deep` with nothing left,
+  and `weak` with no weak chunks, return 400 with a message that says what to
+  try instead.
+
+### 21. Spaced repetition
+- 21.1 `GET /due?limit=n` (1 to 100, default 20) lists questions whose next
+  review time has come, most overdue first, with the review fields, missing
+  points and `due_at`; also `due_count` and `next_due_at` (the next question
+  that is not yet due, or null).
+- 21.2 Next review time after the latest answer: wrong = at once; partly
+  right = 1 day; correct = 3, 7, 14, then 30 days for 1, 2, 3, 4+ correct
+  answers in a row. It is worked out from the saved attempts (no new table).
+- 21.3 Page: the Review tab lists due questions (correct ones come back when
+  due) and says when the next one is due.
+
+### 22. Deeper retrieval
+- 22.1 Hybrid search for answers: meaning search (dense vectors) and keyword
+  search (BM25 sparse vectors with IDF, in a second Qdrant collection) each
+  return `4 × limit` candidates; reciprocal rank fusion (k = 60) merges them;
+  the top `limit` are used. A citation's `score` is its fused score.
+  `/semantic-search` and `/search` are unchanged.
+- 22.2 Deleting a document also deletes its keyword vectors. At start-up,
+  chunks stored before hybrid search get their keyword vectors from their
+  text (no paid calls). PDF.js runs with `isEvalSupported: false`.
+- 22.3 `POST /answers` with `use_chat_history: true` (the page sends it)
+  first rewrites the question with the last 3 chat messages into a full
+  question, and uses that for search and answer. The chat saves the question
+  as typed. Without the flag, or with no chat yet, nothing is rewritten.
+- 22.4 The retrieval benchmark can run with chunk overlap and with hybrid
+  search, so the README can compare them with measured numbers (paid run:
+  ask the owner first).
+
+## Not in this version
+Reranking (planned as optional; left out until the hybrid numbers are measured), answer-quality tests, accounts for many users,
+scanned-PDF text recognition (OCR).

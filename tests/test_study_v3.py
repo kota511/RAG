@@ -1,0 +1,602 @@
+"""Tests for SPEC.md sections 18 to 22 (study redesign)."""
+import io
+import json
+import sqlite3
+from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pypdf import PdfReader, PdfWriter
+from qdrant_client import QdrantClient
+
+from app.answers import GeneratedAnswer
+from app.documents import chunk_text
+from app.hybrid import reciprocal_rank_fusion
+from app.main import app
+from app.quiz import GeneratedQuiz, GradeResult, QuizQuestion, TopicPlan, TopicStart
+from app.vector_store import EMBEDDING_SIZE, KEYWORD_COLLECTION
+
+PASSWORD = "test-password"
+AUTH = ("user", PASSWORD)
+FIXTURES = Path(__file__).parent / "fixtures"
+TWO_PAGES = (FIXTURES / "two_pages.pdf").read_bytes()  # page 1: photosynthesis, page 2: mitochondria
+
+
+def unit_vector(position: int) -> list[float]:
+    vector = [0.0] * EMBEDDING_SIZE
+    vector[position] = 1.0
+    return vector
+
+
+def fake_embeddings(texts: list[str]) -> list[list[float]]:
+    return [unit_vector(0) for _ in texts]
+
+
+@pytest.fixture(autouse=True)
+def base_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("APP_PASSWORD", PASSWORD)
+    monkeypatch.setenv("STUDY_DB_PATH", str(tmp_path / "study.db"))
+    monkeypatch.setattr("app.main.create_embeddings", fake_embeddings)
+
+
+@pytest.fixture
+def qdrant(monkeypatch: pytest.MonkeyPatch) -> QdrantClient:
+    store = QdrantClient(":memory:")
+    store.close = lambda: None  # shared by every app start in a test
+    monkeypatch.setattr("app.main.qdrant_client", store)
+    return store
+
+
+@pytest.fixture
+def client(qdrant: QdrantClient) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def upload_text(client: TestClient, text: str, name: str = "notes.txt") -> dict:
+    response = client.post("/documents", files={"file": (name, text, "text/plain")}, auth=AUTH)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def upload_pdf(client: TestClient, data: bytes = TWO_PAGES, name: str = "book.pdf") -> dict:
+    response = client.post("/documents", files={"file": (name, data, "application/pdf")}, auth=AUTH)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def chunk(client: TestClient, chunk_id: str) -> dict:
+    response = client.get(f"/chunks/{chunk_id}", auth=AUTH)
+    assert response.status_code == 200
+    return response.json()
+
+
+def sentences(count: int, word: str = "word") -> str:
+    # Each sentence is about 300 characters, so 4 sentences make 2+ chunks.
+    return " ".join(f"{word}{i} " + "x " * 140 + "end." for i in range(count))
+
+
+def pdf_with_outline(entries: list[tuple[str, int]], parent: str | None = None) -> bytes:
+    writer = PdfWriter()
+    for page in PdfReader(io.BytesIO(TWO_PAGES)).pages:
+        writer.add_page(page)
+    top = writer.add_outline_item(title=parent, page_number=0) if parent else None
+    for title, page_index in entries:
+        writer.add_outline_item(title=title, page_number=page_index, parent=top)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+class FakeQuizModel:
+    """Asks one question per supplied chunk (cycling) with a chosen quote."""
+
+    def __init__(self) -> None:
+        self.seen_chunk_ids: list[str] = []
+        self.quote: str | None = None
+        self.question_text = "What does the text say?"
+
+    def __call__(self, sources, count):
+        self.seen_chunk_ids = [source.chunk_id for source in sources]
+        return GeneratedQuiz(questions=[
+            QuizQuestion(
+                question=self.question_text,
+                chunk_id=sources[i % len(sources)].chunk_id,
+                quote=self.quote if self.quote is not None else sources[i % len(sources)].text[:30],
+            )
+            for i in range(count)
+        ])
+
+
+@pytest.fixture
+def quiz_model(monkeypatch: pytest.MonkeyPatch) -> FakeQuizModel:
+    fake = FakeQuizModel()
+    monkeypatch.setattr("app.main.generate_quiz", fake)
+    return fake
+
+
+def grade(client: TestClient, chunk_id: str, score: int, monkeypatch, question: str = "Q?",
+          missing: list[str] | None = None):
+    monkeypatch.setattr(
+        "app.main.grade_answer",
+        lambda q, s, a: GradeResult(score=score, feedback="fb", missing_points=missing or []),
+    )
+    response = client.post(
+        "/quiz/grade", json={"question": question, "chunk_id": chunk_id, "answer": "a"}, auth=AUTH
+    )
+    assert response.status_code == 200, response.text
+
+
+def quiz(client: TestClient, document_id: str, **body):
+    return client.post(f"/documents/{document_id}/quiz", json={"count": 1, **body}, auth=AUTH)
+
+
+# ------------------------------------------------------------ 18.1 pages
+
+
+def test_pdf_chunks_carry_their_page(client) -> None:
+    document = upload_pdf(client)
+    pages = [chunk(client, c["chunk_id"])["page"] for c in document["chunks"]]
+    assert pages == [1, 2]
+
+
+def test_text_chunks_have_no_page(client) -> None:
+    document = upload_text(client, "Just text.")
+    assert chunk(client, document["chunks"][0]["chunk_id"])["page"] is None
+
+
+# ------------------------------------------------------------ 18.2 overlap
+
+
+def test_overlap_repeats_last_sentences_in_next_chunk() -> None:
+    text = "Aaaa aaaa. Bbbb bbbb. Cccc cccc. Dddd dddd."
+    assert chunk_text(text, chunk_size=21) == ["Aaaa aaaa. Bbbb bbbb.", "Cccc cccc. Dddd dddd."]
+    assert chunk_text(text, chunk_size=21, overlap=10) == [
+        "Aaaa aaaa. Bbbb bbbb.", "Bbbb bbbb. Cccc cccc.", "Cccc cccc. Dddd dddd.",
+    ]
+
+
+def test_overlap_never_repeats_more_than_allowed() -> None:
+    # The second sentence is longer than the overlap, so nothing is repeated.
+    assert chunk_text("Short one. A much longer sentence here.", chunk_size=30, overlap=5) == [
+        "Short one.", "A much longer sentence here.",
+    ]
+
+
+@pytest.mark.parametrize("overlap", [-1, 30])
+def test_overlap_must_be_smaller_than_chunk_size(overlap: int) -> None:
+    with pytest.raises(ValueError):
+        chunk_text("some text", chunk_size=30, overlap=overlap)
+
+
+# ------------------------------------------------------------ 18.3 / 18.4 quiz quotes
+
+
+def test_question_with_internal_id_is_refused(client, quiz_model) -> None:
+    document = upload_text(client, "Some text.")
+    quiz_model.question_text = f"What is in chunk {document['document_id']}:0?"
+    response = quiz(client, document["document_id"])
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Quiz was invalid"
+
+
+def test_quote_is_kept_when_it_is_in_the_chunk(client, quiz_model) -> None:
+    document = upload_pdf(client)
+    quiz_model.quote = "converts   sunlight\ninto chemical"  # spaces may differ
+    [item] = quiz(client, document["document_id"]).json()["questions"]
+    assert item["quote"] == "converts sunlight into chemical"
+    assert item["page"] == 1
+    assert item["topic"] == "Whole source"
+
+
+@pytest.mark.parametrize("quote", ["Photosynthesis needs moonlight.", "x" * 401, ""])
+def test_made_up_or_too_long_quote_is_dropped(client, quiz_model, quote: str) -> None:
+    document = upload_text(client, "x" * 500)
+    quiz_model.quote = quote
+    [item] = quiz(client, document["document_id"]).json()["questions"]
+    assert item["quote"] is None
+
+
+# ------------------------------------------------------------ 18.5 missing points
+
+
+def test_missing_points_are_saved_with_the_attempt(client, monkeypatch) -> None:
+    document = upload_text(client, "Some text.")
+    grade(client, document["chunks"][0]["chunk_id"], 1, monkeypatch, missing=["The date"])
+    [item] = client.get("/review", auth=AUTH).json()
+    assert item["missing_points"] == ["The date"]
+
+
+def test_old_database_gets_the_missing_points_column(qdrant, tmp_path: Path) -> None:
+    db = tmp_path / "study.db"
+    with sqlite3.connect(db) as old:
+        old.execute(
+            "CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, document_id TEXT NOT NULL,"
+            " chunk_id TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,"
+            " score INTEGER NOT NULL, feedback TEXT NOT NULL, attempted_at TEXT NOT NULL)"
+        )
+        old.execute(
+            "INSERT INTO attempts (document_id, chunk_id, question, answer, score, feedback,"
+            " attempted_at) VALUES ('d', 'd:0', 'Q?', 'a', 0, 'fb', '2026-12-01T10:00:00+00:00')"
+        )
+    with TestClient(app) as started:
+        [item] = started.get("/review", auth=AUTH).json()
+    assert item["missing_points"] == []
+
+
+# ------------------------------------------------------------ 18.6 PDF file
+
+
+def test_pdf_file_is_served_and_deleted_with_the_document(client, tmp_path: Path) -> None:
+    document = upload_pdf(client)
+    url = f"/documents/{document['document_id']}/file"
+    response = client.get(url, auth=AUTH)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content == TWO_PAGES
+    assert client.get(url).status_code == 401
+
+    assert client.delete(f"/documents/{document['document_id']}", auth=AUTH).status_code == 204
+    assert client.get(url, auth=AUTH).status_code == 404
+    assert list((tmp_path / "files").iterdir()) == []
+
+
+@pytest.mark.parametrize("document_id", ["not-a-uuid", "..%2Fstudy.db", "3b844828-326f-4a64-b009-d699b3187a26"])
+def test_no_file_for_unknown_ids(client, document_id: str) -> None:
+    assert client.get(f"/documents/{document_id}/file", auth=AUTH).status_code == 404
+
+
+def test_text_source_has_no_file(client) -> None:
+    document = upload_text(client, "Some text.")
+    assert client.get(f"/documents/{document['document_id']}/file", auth=AUTH).status_code == 404
+    [summary] = client.get("/documents", auth=AUTH).json()
+    assert summary["has_file"] is False
+
+
+# ------------------------------------------------------------ 18.7 chunks
+
+
+def test_unknown_chunk_is_404(client) -> None:
+    assert client.get("/chunks/nope:0", auth=AUTH).status_code == 404
+
+
+# ------------------------------------------------------------ 19.1 topics
+
+
+def test_topics_come_from_the_pdf_bookmarks(client) -> None:
+    document = upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)]))
+    topics = [chunk(client, c["chunk_id"])["topic"] for c in document["chunks"]]
+    assert topics == ["Plants", "Cells"]
+    [summary] = client.get("/documents", auth=AUTH).json()
+    assert summary["topics"] == ["Plants", "Cells"]
+
+
+def test_chunks_before_the_first_chapter_are_front_matter(client) -> None:
+    document = upload_pdf(client, pdf_with_outline([("Cells", 1)]))
+    topics = [chunk(client, c["chunk_id"])["topic"] for c in document["chunks"]]
+    assert topics == ["Front matter", "Cells"]
+
+
+def test_a_single_top_bookmark_uses_its_children(client) -> None:
+    document = upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)], parent="The Book"))
+    topics = [chunk(client, c["chunk_id"])["topic"] for c in document["chunks"]]
+    assert topics == ["Plants", "Cells"]
+
+
+def test_model_names_topics_without_bookmarks(client, monkeypatch) -> None:
+    seen = []
+
+    def fake_topics(chunk_starts):
+        seen.extend(chunk_starts)
+        # Out of order and a start that is not 0: the server sorts and fixes it.
+        return TopicPlan(topics=[TopicStart(title="Later", first_chunk_index=2),
+                                 TopicStart(title="Start", first_chunk_index=1)])
+
+    monkeypatch.setattr("app.main.generate_topics", fake_topics)
+    document = upload_text(client, sentences(14))
+    topics = [chunk(client, c["chunk_id"])["topic"] for c in document["chunks"]]
+    assert len(topics) >= 4
+    assert topics[:3] == ["Start", "Start", "Later"]
+    assert seen[0]["chunk_index"] == 0 and len(seen[0]["start"]) <= 200
+
+
+@pytest.mark.parametrize("plan", [None, TopicPlan(topics=[TopicStart(title=" ", first_chunk_index=0),
+                                                         TopicStart(title="X", first_chunk_index=99)])])
+def test_bad_model_topics_give_one_topic(client, monkeypatch, plan) -> None:
+    monkeypatch.setattr("app.main.generate_topics", lambda starts: plan)
+    document = upload_text(client, sentences(14))
+    assert {chunk(client, c["chunk_id"])["topic"] for c in document["chunks"]} == {"Whole source"}
+
+
+def test_small_source_does_not_ask_the_model(client, monkeypatch) -> None:
+    def must_not_run(starts):
+        raise AssertionError("model called")
+
+    monkeypatch.setattr("app.main.generate_topics", must_not_run)
+    upload_text(client, "One short text.")
+
+
+# ------------------------------------------------------------ 19.2 progress
+
+
+def test_progress_shows_coverage_and_mastery_per_topic(client, monkeypatch) -> None:
+    document = upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)]))
+    plants, cells = (c["chunk_id"] for c in document["chunks"])
+    grade(client, plants, 0, monkeypatch, question="A?")
+    grade(client, plants, 1, monkeypatch, question="B?")  # latest for this chunk: 1
+
+    [item] = client.get("/progress", auth=AUTH).json()
+    assert item["attempt_count"] == 2  # the 12.4 fields stay
+    assert (item["chunk_count"], item["covered_chunks"]) == (2, 1)
+    assert item["coverage"] == pytest.approx(0.5)
+    assert item["mastery"] == pytest.approx(1 / 4)  # (1 + 0) / (2 * 2 chunks)
+    assert (item["questions_mastered"], item["questions_to_review"]) == (0, 2)
+    assert item["topics"] == [
+        {"title": "Plants", "chunk_count": 1, "covered_chunks": 1, "mastery": 0.5},
+        {"title": "Cells", "chunk_count": 1, "covered_chunks": 0, "mastery": 0.0},
+    ]
+
+
+# ------------------------------------------------------------ 20 quiz modes
+
+
+@pytest.fixture
+def four_chunks(client) -> dict:
+    document = upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)]))
+    more = upload_text(client, sentences(4))  # a second source must never leak in
+    assert len(more["chunks"]) >= 2
+    return document
+
+
+def test_thirty_questions_are_allowed(client, quiz_model) -> None:
+    document = upload_text(client, "Some text.")
+    assert len(quiz(client, document["document_id"], count=30).json()["questions"]) == 30
+
+
+def test_new_mode_skips_answered_chunks(client, quiz_model, four_chunks, monkeypatch) -> None:
+    plants, cells = (c["chunk_id"] for c in four_chunks["chunks"])
+    grade(client, plants, 2, monkeypatch)
+    assert quiz(client, four_chunks["document_id"], mode="new").status_code == 200
+    assert quiz_model.seen_chunk_ids == [cells]
+
+    grade(client, cells, 0, monkeypatch)
+    response = quiz(client, four_chunks["document_id"], mode="new")
+    assert response.status_code == 400
+    assert "weak spots" in response.json()["detail"]
+
+
+def test_weak_mode_uses_only_wrong_or_partly_right_chunks(client, quiz_model, four_chunks, monkeypatch) -> None:
+    plants, cells = (c["chunk_id"] for c in four_chunks["chunks"])
+    assert quiz(client, four_chunks["document_id"], mode="weak").status_code == 400
+    grade(client, plants, 2, monkeypatch)
+    grade(client, cells, 1, monkeypatch)
+    assert quiz(client, four_chunks["document_id"], mode="weak").status_code == 200
+    assert quiz_model.seen_chunk_ids == [cells]
+
+
+def test_topic_mode(client, quiz_model, four_chunks) -> None:
+    cells = four_chunks["chunks"][1]["chunk_id"]
+    assert quiz(client, four_chunks["document_id"], mode="topic", topic="Cells").status_code == 200
+    assert quiz_model.seen_chunk_ids == [cells]
+    assert quiz(client, four_chunks["document_id"], mode="topic").status_code == 422
+    assert quiz(client, four_chunks["document_id"], mode="topic", topic="Stars").status_code == 400
+
+
+def test_deep_mode_takes_the_next_unanswered_chunks_in_order(client, quiz_model, monkeypatch) -> None:
+    document = upload_text(client, sentences(90))
+    ids = [c["chunk_id"] for c in document["chunks"]]
+    assert len(ids) > 25
+    grade(client, ids[0], 2, monkeypatch)
+    assert quiz(client, document["document_id"], mode="deep").status_code == 200
+    assert quiz_model.seen_chunk_ids == ids[1:21]
+
+
+# ------------------------------------------------------------ 21 spaced repetition
+
+
+def due(client, now: datetime, monkeypatch) -> dict:
+    monkeypatch.setattr("app.main.utc_now", lambda: now)
+    response = client.get("/due", auth=AUTH)
+    assert response.status_code == 200
+    return response.json()
+
+
+@pytest.mark.parametrize(("scores", "days"), [
+    ([0], 0), ([1], 1), ([2], 3), ([2, 2], 7), ([2, 2, 2], 14), ([2, 2, 2, 2], 30),
+    ([2, 2, 2, 2, 2], 30), ([2, 0], 0), ([0, 2], 3), ([2, 1], 1),
+])
+def test_next_review_time_follows_the_latest_answers(client, monkeypatch, scores, days) -> None:
+    document = upload_text(client, "Some text.")
+    for score in scores:
+        grade(client, document["chunks"][0]["chunk_id"], score, monkeypatch, missing=["m"])
+    now = datetime.now(timezone.utc)
+
+    before = due(client, now + timedelta(days=days) - timedelta(minutes=1), monkeypatch)
+    after = due(client, now + timedelta(days=days, minutes=1), monkeypatch)
+
+    if days:
+        assert before["items"] == [] and before["due_count"] == 0
+        assert before["next_due_at"] is not None
+    [item] = after["items"]
+    assert after["due_count"] == 1 and after["next_due_at"] is None
+    assert item["attempt_count"] == len(scores)
+    assert item["missing_points"] == ["m"]
+
+
+def test_due_list_is_most_overdue_first_and_limited(client, monkeypatch) -> None:
+    document = upload_text(client, "Some text.")
+    chunk_id = document["chunks"][0]["chunk_id"]
+    grade(client, chunk_id, 1, monkeypatch, question="Older partly right")
+    grade(client, chunk_id, 0, monkeypatch, question="Newer wrong")
+    body = due(client, datetime.now(timezone.utc) + timedelta(days=2), monkeypatch)
+    # Wrong is due at once; partly right one day later, so it is less overdue.
+    assert [item["question"] for item in body["items"]] == ["Newer wrong", "Older partly right"]
+    monkeypatch.setattr("app.main.utc_now", lambda: datetime.now(timezone.utc) + timedelta(days=2))
+    assert len(client.get("/due", params={"limit": 1}, auth=AUTH).json()["items"]) == 1
+    assert client.get("/due", params={"limit": 0}, auth=AUTH).status_code == 422
+
+
+# ------------------------------------------------------------ 22.1 hybrid search
+
+
+def test_rrf_adds_one_over_60_plus_rank() -> None:
+    fused = reciprocal_rank_fusion([["a", "b"], ["b", "c"]])
+    assert list(fused) == ["b", "a", "c"]
+    assert fused["b"] == pytest.approx(1 / 62 + 1 / 61)
+    assert fused["a"] == pytest.approx(1 / 61)
+
+
+def test_keyword_search_finds_a_rare_term_that_meaning_search_ranks_low(client, monkeypatch) -> None:
+    # Meaning search: the query looks like "caching" texts, not like the Memcached one.
+    def embeddings(texts):
+        return [unit_vector(1) if "get and set" in text else unit_vector(0) for text in texts]
+
+    monkeypatch.setattr("app.main.create_embeddings", embeddings)
+    for i in range(5):
+        upload_text(client, f"Caching note {i} about general cache ideas.", name=f"n{i}.txt")
+    rare = upload_text(client, "Memcached offers a simple get and set API.", name="rare.txt")
+    seen = []
+
+    def answer(question, sources):
+        seen.extend(source.chunk_id for source in sources)
+        return GeneratedAnswer(answer="ok", has_sufficient_context=True,
+                               cited_chunk_ids=[sources[0].chunk_id])
+
+    monkeypatch.setattr("app.main.generate_answer", answer)
+
+    question = "What does Memcached offer?"
+    meaning_only = client.get("/semantic-search", params={"query": question, "limit": 2}, auth=AUTH).json()
+    # limit 2: each search fetches 8 candidates, so the rare chunk is in both
+    # lists (meaning rank 6, keyword rank 1) and beats the top meaning-only
+    # chunk: 1/66 + 1/61 > 1/61 + 0.
+    response = client.post("/answers", json={"question": question, "limit": 2}, auth=AUTH)
+
+    assert rare["document_id"] not in {result["document_id"] for result in meaning_only}
+    assert seen[0] == rare["chunks"][0]["chunk_id"]
+    assert response.json()["citations"][0]["score"] == pytest.approx(1 / 61 + 1 / 66)
+
+
+def test_delete_removes_keyword_vectors(client, qdrant) -> None:
+    document = upload_text(client, "Unique keyword text.")
+    assert qdrant.count(KEYWORD_COLLECTION).count == 1
+    client.delete(f"/documents/{document['document_id']}", auth=AUTH)
+    assert qdrant.count(KEYWORD_COLLECTION).count == 0
+
+
+# ------------------------------------------------------------ 22.3 follow-up questions
+
+
+@pytest.fixture
+def answer_model(monkeypatch) -> list[str]:
+    questions: list[str] = []
+
+    def answer(question, sources):
+        questions.append(question)
+        return GeneratedAnswer(answer=f"About {question}", has_sufficient_context=True,
+                               cited_chunk_ids=[sources[0].chunk_id])
+
+    monkeypatch.setattr("app.main.generate_answer", answer)
+    return questions
+
+
+def test_follow_up_is_rewritten_with_the_chat(client, answer_model, monkeypatch) -> None:
+    upload_text(client, "Read-through cache text.")
+    calls = []
+
+    def rewrite(question, history):
+        calls.append((question, history))
+        return "Explain read-through caching simply"
+
+    monkeypatch.setattr("app.main.rewrite_question", rewrite)
+    first = {"question": "What is a read-through cache?", "use_chat_history": True}
+    client.post("/answers", json=first, auth=AUTH)  # no chat yet: not rewritten
+    client.post("/answers", json={"question": "Explain that simply", "use_chat_history": True}, auth=AUTH)
+
+    assert answer_model == ["What is a read-through cache?", "Explain read-through caching simply"]
+    [(question, history)] = calls
+    assert question == "Explain that simply"
+    assert history[0]["question"] == "What is a read-through cache?"
+    saved = [m["question"] for m in client.get("/chat", auth=AUTH).json()]
+    assert saved == ["What is a read-through cache?", "Explain that simply"]
+
+
+def test_no_rewrite_without_the_flag(client, answer_model, monkeypatch) -> None:
+    upload_text(client, "Some text.")
+    monkeypatch.setattr("app.main.rewrite_question", lambda q, h: pytest.fail("rewritten"))
+    client.post("/answers", json={"question": "first"}, auth=AUTH)
+    client.post("/answers", json={"question": "second"}, auth=AUTH)
+    assert answer_model == ["first", "second"]
+
+
+def test_saved_attempt_rows_keep_missing_points_as_json(client, monkeypatch, tmp_path) -> None:
+    document = upload_text(client, "Some text.")
+    grade(client, document["chunks"][0]["chunk_id"], 0, monkeypatch, missing=["A", "B"])
+    with sqlite3.connect(tmp_path / "study.db") as db:
+        [(stored,)] = db.execute("SELECT missing_points FROM attempts").fetchall()
+    assert json.loads(stored) == ["A", "B"]
+
+
+# ------------------------------------------------------------ 22.4 benchmark options
+
+
+def test_benchmark_hybrid_option_uses_keywords(tmp_path: Path) -> None:
+    from benchmarks.hotpotqa_dataset import BenchmarkDocument, HotpotQACase
+    from benchmarks.hotpotqa_retrieval import create_report, evaluate_retrieval_case
+
+    case = HotpotQACase(
+        dataset_id="c1",
+        question="Who founded Zorblax?",
+        answer="x",
+        documents=(
+            BenchmarkDocument(title="Other", sentences=("A company history.",)),
+            BenchmarkDocument(title="Zorblax", sentences=("Zorblax was founded in 1990.",)),
+        ),
+        supporting_document_titles=("Zorblax",),
+    )
+
+    def embeddings(texts):  # meaning search prefers "Other"
+        return [unit_vector(1) if "1990" in text else unit_vector(0) for text in texts]
+
+    dense = evaluate_retrieval_case(case, limit=1, embedding_function=embeddings)
+    hybrid = evaluate_retrieval_case(case, limit=1, embedding_function=embeddings, hybrid=True)
+
+    assert dense.retrieved_chunks[0].document_title == "Other"
+    assert hybrid.retrieved_chunks[0].document_title == "Zorblax"
+    assert hybrid.retrieved_chunks[0].score == pytest.approx(1 / 61 + 1 / 62)
+    config = create_report([hybrid], chunk_size=300, overlap=60, hybrid=True)["config"]
+    assert (config["chunk_size"], config["chunk_overlap"]) == (300, 60)
+    assert config["retrieval"].startswith("hybrid")
+
+
+# ------------------------------------------------------------ review fixes
+
+
+def test_old_chunks_get_keyword_vectors_at_start_up(qdrant, monkeypatch) -> None:
+    from qdrant_client import models
+
+    from app.vector_store import COLLECTION_NAME, ensure_collection, generate_point_id
+
+    # A chunk stored by the previous version: no page, no topic, no keyword vector.
+    ensure_collection(qdrant)
+    qdrant.upsert(COLLECTION_NAME, points=[models.PointStruct(
+        id=generate_point_id("old:0"), vector=unit_vector(1),
+        payload={"document_id": "old", "chunk_id": "old:0", "chunk_index": 0, "text": "Memcached old notes."},
+    )])
+    with TestClient(app) as started:
+        assert qdrant.count(KEYWORD_COLLECTION).count == 1
+        hits = started.get("/search", params={"query": "memcached"}, auth=AUTH).json()
+    assert hits[0]["chunk_id"] == "old:0"
+
+
+def test_lexical_search_results_carry_the_page(client) -> None:
+    upload_pdf(client)
+    [hit] = client.get("/search", params={"query": "mitochondria"}, auth=AUTH).json()
+    assert hit["page"] == 2
+
+
+def test_page_is_checked_for_a_new_version_each_time(client) -> None:
+    response = client.get("/", auth=AUTH)
+    assert response.headers["cache-control"] == "no-cache"
+    assert "etag" in response.headers

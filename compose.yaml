@@ -2,9 +2,44 @@ services:
   qdrant:
     image: qdrant/qdrant:v1.18.2
     ports:
-      - "6333:6333"
+      # Only this machine can reach Qdrant (local development uses it from the host).
+      - "127.0.0.1:6333:6333"
+    environment:
+      # Empty means no key (local development). On the server, set it in .env.
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
     volumes:
       - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      STUDY_DB_PATH: /data/study.db
+    volumes:
+      - study_data:/data
+    depends_on:
+      - qdrant
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10.2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
 
 volumes:
   qdrant_data:
+  study_data:
+  caddy_data:
+  caddy_config:

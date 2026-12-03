@@ -1,0 +1,13 @@
+{$SITE_ADDRESS} {
+	# Uploads are at most 10 MiB; this leaves room for the form wrapper.
+	request_body {
+		max_size 11MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+	}
+	reverse_proxy app:8000
+}
