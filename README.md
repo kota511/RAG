@@ -138,15 +138,17 @@ API returns 502 and saves nothing.
 JavaScript, no build step). It is behind the same password, so the browser
 shows its sign-in box first. It has three panels:
 
-- Sources: add a text file, PDF, website link or YouTube link; delete a source.
+- Sources: add a text file, PDF, website link or YouTube link; click a PDF to
+  open it; delete a source.
 - Chat: ask questions; each answer shows numbered source passages. The chat
   is saved on the server, so it is still there after a reload or on another
   device. "Clear chat" deletes it.
 - Study: quizzes (whole source, new material, weak spots, one topic, or a
   deep pass in reading order; 1 to 30 questions), graded "Wrong", "Partly
   right" or "Correct" with the missing points and the quote and page it came
-  from; Review (spaced repetition); Progress (coverage and mastery per source
-  and per topic).
+  from; after a quiz, every answer with its grade and source, and any
+  question (or the whole quiz) can be tried again; Review (spaced
+  repetition); Progress (coverage and mastery per source and per topic).
 - PDF viewer: a quote or a citation of a PDF opens the PDF inside the page at
   that page, with the quote highlighted (Mozilla PDF.js 3.11.174 from cdnjs,
   pinned with an integrity hash, loaded only when a PDF is opened).

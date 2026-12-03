@@ -119,6 +119,8 @@
   .doc-list { list-style: none; margin: 16px 0 0; padding: 0; }
   .doc-list li { display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 8px; border-radius: 8px; }
   .doc-list li:hover { background: var(--hairline-soft); }
+  .doc-open { border: 0; background: none; padding: 0; text-align: left; color: var(--ink); }
+  .doc-open:hover { color: var(--primary); text-decoration: underline; }
   .doc-list li.empty, .empty {
     display: block; padding: 24px 16px; text-align: center; font-size: 14px; color: var(--slate);
     border: 1px dashed var(--hairline-strong); border-radius: 12px; background: transparent;
@@ -507,8 +509,13 @@ async function loadDocuments() {
           await loadDocuments();
         });
       });
+      let title = el("span", { className: "doc-name", title: name }, name);
+      if (doc.has_file) {
+        title = el("button", { type: "button", className: "doc-name doc-open", title: `Open ${name}` }, name);
+        title.addEventListener("click", () => openPdf(doc.document_id, 1, ""));
+      }
       list.append(el("li", {},
-        el("span", { className: "doc-name", title: name }, name),
+        title,
         el("span", { className: "type" }, typeLabel(doc)),
         remove));
       select.append(el("option", { value: doc.document_id }, name));
@@ -911,7 +918,7 @@ function gradingCard(item, documentId, heading, onNext, onGraded) {
     event.preventDefault();
     busy(submit, status, "Grading your answer…", async () => {
       const grade = await api("POST", "/quiz/grade", { question: item.question, chunk_id: item.chunk_id, answer: answer.value });
-      if (onGraded) onGraded(grade.score);
+      if (onGraded) onGraded(grade.score, answer.value);
       answer.readOnly = true;
       submit.hidden = true;
       result.replaceChildren(...[
@@ -965,16 +972,18 @@ $("#quiz-form").addEventListener("submit", (event) => {
     form.hidden = true;
     $("#quiz-running").hidden = false;
     const scores = [];
+    const answers = [];
     const show = async (index) => {
       if (index === quiz.questions.length) {
-        area.replaceChildren(await quizSummary(documentId, scores));
+        area.replaceChildren(await quizSummary(documentId, scores),
+          quizReview(quiz.questions, scores, answers, documentId, () => show(0)));
         return;
       }
       const item = quiz.questions[index];
       const where = [item.page && `page ${item.page}`, item.topic].filter(Boolean).join(" · ");
       const card = gradingCard(item, documentId,
         `Question ${index + 1} of ${quiz.questions.length}${where ? ` · ${where}` : ""}`,
-        () => show(index + 1), (score) => { scores[index] = score; });
+        () => show(index + 1), (score, text) => { scores[index] = score; answers[index] = text; });
       area.replaceChildren(card);
       card.querySelector("textarea").focus();
     };
@@ -988,6 +997,37 @@ $("#quiz-new").addEventListener("click", () => {
   $("#quiz-form").hidden = false;
   $("#quiz-form .primary").focus();
 });
+
+// After a quiz: each question with your answer and grade. Each can show its source or be tried again.
+function quizReview(questions, scores, answers, documentId, retryAll) {
+  const retry = el("button", { type: "button", className: "secondary" }, "Retry the whole quiz");
+  retry.addEventListener("click", retryAll);
+  const items = questions.map((item, index) => {
+    const score = scores[index] ?? 0;
+    const source = el("button", { type: "button", className: "link-button" }, "Show source");
+    const again = el("button", { type: "button", className: "link-button" }, "Try again");
+    const box = el("div", { className: "card" },
+      el("p", { className: "meta" }, `Question ${index + 1}`),
+      el("p", { className: "strong" }, item.question),
+      el("p", { className: "meta" }, `Your answer: ${answers[index] || "(empty)"}`),
+      el("p", {}, el("span", { className: `badge score-${score}` }, GRADE_LABELS[score])),
+      el("div", { className: "row", style: "gap: 16px; margin-top: 8px" }, source, again));
+    source.addEventListener("click", async () => {
+      source.disabled = true;
+      const found = await evidence(item.chunk_id, documentId, item.quote);
+      if (found) box.append(Object.assign(found, { style: "margin-top: 12px" }));
+      source.replaceWith(found ? "" : el("span", { className: "meta" }, "The source could not be loaded."));
+    });
+    again.addEventListener("click", () => {
+      const card = gradingCard(item, documentId, `Question ${index + 1} · try again`, null, null);
+      box.replaceWith(card);
+      card.querySelector("textarea").focus();
+    });
+    return box;
+  });
+  return el("div", {}, el("p", { className: "strong", style: "margin-top: 16px" }, "Your answers"), ...items,
+    el("div", { className: "actions" }, retry));
+}
 
 async function quizSummary(documentId, scores) {
   const count = (score) => scores.filter((value) => value === score).length;
