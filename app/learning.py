@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import uuid
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -40,6 +41,29 @@ def init_db(path: str) -> None:
                 asked_at TEXT NOT NULL
             )"""
         )
+        # Rows saved before accounts existed have no user_id; nobody sees them
+        # until `python -m app.claim_data` gives them to the owner.
+        for table in ("attempts", "chat_messages"):
+            if "user_id" not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN user_id TEXT")
+            db.execute(f"CREATE INDEX IF NOT EXISTS {table}_user ON {table} (user_id)")
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                google_sub TEXT NOT NULL UNIQUE,
+                email TEXT NOT NULL,
+                name TEXT,
+                created_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS ai_usage (
+                user_id TEXT NOT NULL,
+                day TEXT NOT NULL,
+                count INTEGER NOT NULL,
+                PRIMARY KEY (user_id, day)
+            )"""
+        )
 
 
 def query(path: str, sql: str, params: tuple = ()) -> list[dict]:
@@ -48,45 +72,102 @@ def query(path: str, sql: str, params: tuple = ()) -> list[dict]:
         return [dict(row) for row in db.execute(sql, params)]
 
 
+def get_or_create_user(path: str, google_sub: str, email: str, name: str | None) -> str:
+    """The user ID for a Google account; the first sign-in makes the account."""
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email, name = excluded.name",
+            (str(uuid.uuid4()), google_sub, email, name, datetime.now(timezone.utc).isoformat()),
+        )
+        return db.execute("SELECT id FROM users WHERE google_sub = ?", (google_sub,)).fetchone()[0]
+
+
+def get_user(path: str, user_id: str) -> dict | None:
+    rows = query(path, "SELECT id, email, name FROM users WHERE id = ?", (user_id,))
+    return rows[0] if rows else None
+
+
+def find_user_by_email(path: str, email: str) -> dict | None:
+    rows = query(path, "SELECT id, email, name FROM users WHERE email = ?", (email,))
+    return rows[0] if rows else None
+
+
+def use_ai_request(path: str, user_id: str, daily_limit: int) -> bool:
+    """Counts one AI request for today (UTC). False if the user is over the limit."""
+    day = datetime.now(timezone.utc).date().isoformat()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO ai_usage (user_id, day, count) VALUES (?, ?, 1)"
+            " ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1",
+            (user_id, day),
+        )
+        count = db.execute(
+            "SELECT count FROM ai_usage WHERE user_id = ? AND day = ?", (user_id, day)
+        ).fetchone()[0]
+    return count <= daily_limit
+
+
+def delete_user(path: str, user_id: str) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        for table in ("attempts", "chat_messages", "ai_usage"):
+            db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+def claim_unowned(path: str, user_id: str) -> dict[str, int]:
+    """Gives rows saved before accounts existed to one user. Returns rows changed per table."""
+    with closing(sqlite3.connect(path)) as db, db:
+        return {
+            table: db.execute(
+                f"UPDATE {table} SET user_id = ? WHERE user_id IS NULL", (user_id,)
+            ).rowcount
+            for table in ("attempts", "chat_messages")
+        }
+
+
 def save_attempt(
-    path: str, document_id: str, chunk_id: str, question: str,
+    path: str, user_id: str, document_id: str, chunk_id: str, question: str,
     answer: str, score: int, feedback: str, missing_points: list[str] = (),
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
-            "INSERT INTO attempts (document_id, chunk_id, question, answer, score,"
-            " feedback, attempted_at, missing_points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (document_id, chunk_id, question, answer, score, feedback, now,
+            "INSERT INTO attempts (user_id, document_id, chunk_id, question, answer, score,"
+            " feedback, attempted_at, missing_points) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, document_id, chunk_id, question, answer, score, feedback, now,
              json.dumps(list(missing_points))),
         )
 
 
-def delete_document_attempts(path: str, document_id: str) -> None:
+def delete_document_attempts(path: str, user_id: str, document_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("DELETE FROM attempts WHERE document_id = ?", (document_id,))
+        db.execute(
+            "DELETE FROM attempts WHERE user_id = ? AND document_id = ?", (user_id, document_id)
+        )
 
 
 def save_chat_message(
-    path: str, question: str, answer: str, insufficient_context: bool, citations: list[dict],
+    path: str, user_id: str, question: str, answer: str, insufficient_context: bool,
+    citations: list[dict],
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
-            "INSERT INTO chat_messages (question, answer, insufficient_context, citations,"
-            " asked_at) VALUES (?, ?, ?, ?, ?)",
-            (question, answer, insufficient_context, json.dumps(citations), now),
+            "INSERT INTO chat_messages (user_id, question, answer, insufficient_context,"
+            " citations, asked_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, question, answer, insufficient_context, json.dumps(citations), now),
         )
 
 
-def chat_messages(path: str, limit: int) -> list[dict]:
+def chat_messages(path: str, user_id: str, limit: int) -> list[dict]:
     # Newest `limit` rows (inner query), shown oldest first (outer query).
     rows = query(
         path,
         """SELECT question, answer, insufficient_context, citations, asked_at
-           FROM (SELECT * FROM chat_messages ORDER BY id DESC LIMIT ?)
+           FROM (SELECT * FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?)
            ORDER BY id""",
-        (limit,),
+        (user_id, limit),
     )
     for row in rows:
         row["insufficient_context"] = bool(row["insufficient_context"])
@@ -94,12 +175,12 @@ def chat_messages(path: str, limit: int) -> list[dict]:
     return rows
 
 
-def clear_chat(path: str) -> None:
+def clear_chat(path: str, user_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("DELETE FROM chat_messages")
+        db.execute("DELETE FROM chat_messages WHERE user_id = ?", (user_id,))
 
 
-def review_items(path: str, limit: int) -> list[dict]:
+def review_items(path: str, user_id: str, limit: int) -> list[dict]:
     # Latest attempt = highest id of each (chunk_id, question) group.
     rows = query(
         path,
@@ -107,37 +188,37 @@ def review_items(path: str, limit: int) -> list[dict]:
                   a.feedback, a.attempted_at, a.missing_points, g.attempt_count
            FROM attempts a
            JOIN (SELECT MAX(id) AS id, COUNT(*) AS attempt_count
-                 FROM attempts GROUP BY chunk_id, question) g ON a.id = g.id
+                 FROM attempts WHERE user_id = ? GROUP BY chunk_id, question) g ON a.id = g.id
            WHERE a.score < 2
            ORDER BY a.id LIMIT ?""",
-        (limit,),
+        (user_id, limit),
     )
     for row in rows:
         row["missing_points"] = json.loads(row["missing_points"])
     return rows
 
 
-def latest_score_per_chunk(path: str, document_id: str) -> dict[str, int]:
+def latest_score_per_chunk(path: str, user_id: str, document_id: str) -> dict[str, int]:
     """The score of the newest answer for each chunk of a document that was quizzed."""
     rows = query(
         path,
         """SELECT a.chunk_id, a.score FROM attempts a
-           JOIN (SELECT MAX(id) AS id FROM attempts WHERE document_id = ?
+           JOIN (SELECT MAX(id) AS id FROM attempts WHERE user_id = ? AND document_id = ?
                  GROUP BY chunk_id) g ON a.id = g.id""",
-        (document_id,),
+        (user_id, document_id),
     )
     return {row["chunk_id"]: row["score"] for row in rows}
 
 
-def question_counts(path: str, document_id: str) -> dict[str, int]:
+def question_counts(path: str, user_id: str, document_id: str) -> dict[str, int]:
     """Distinct questions of a document whose latest answer is correct, or not yet."""
     rows = query(
         path,
         """SELECT SUM(a.score = 2) AS mastered, SUM(a.score < 2) AS to_review
            FROM attempts a
-           JOIN (SELECT MAX(id) AS id FROM attempts WHERE document_id = ?
+           JOIN (SELECT MAX(id) AS id FROM attempts WHERE user_id = ? AND document_id = ?
                  GROUP BY chunk_id, question) g ON a.id = g.id""",
-        (document_id,),
+        (user_id, document_id),
     )
     return {key: value or 0 for key, value in rows[0].items()}
 
@@ -156,10 +237,10 @@ def due_at(scores: list[int], last_time: str) -> datetime:
     return datetime.fromisoformat(last_time) + timedelta(days=days)
 
 
-def schedule(path: str) -> list[dict]:
+def schedule(path: str, user_id: str) -> list[dict]:
     """Every distinct question with its latest attempt and its next due time."""
     groups: dict[tuple[str, str], list[dict]] = {}
-    for row in query(path, "SELECT * FROM attempts ORDER BY id"):
+    for row in query(path, "SELECT * FROM attempts WHERE user_id = ? ORDER BY id", (user_id,)):
         groups.setdefault((row["chunk_id"], row["question"]), []).append(row)
     items = []
     for attempts in groups.values():
@@ -179,10 +260,11 @@ def schedule(path: str) -> list[dict]:
     return sorted(items, key=lambda item: item["due_at"])
 
 
-def progress_items(path: str) -> list[dict]:
+def progress_items(path: str, user_id: str) -> list[dict]:
     return query(
         path,
         """SELECT document_id, COUNT(*) AS attempt_count,
                   AVG(score) AS average_score, MAX(attempted_at) AS latest_attempt_at
-           FROM attempts GROUP BY document_id""",
+           FROM attempts WHERE user_id = ? GROUP BY document_id""",
+        (user_id,),
     )

@@ -18,4 +18,6 @@ RUN useradd --create-home appuser && mkdir /data && chown appuser /data
 USER appuser
 
 EXPOSE 8000
-CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Caddy (another container) sets X-Forwarded-Proto; trusting it makes the Google
+# sign-in return address https. Port 8000 is not published, so only Caddy reaches it.
+CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

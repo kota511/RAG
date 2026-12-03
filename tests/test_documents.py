@@ -179,6 +179,7 @@ def test_upload_stores_chunk_point(
 
     assert len(points) == 1
     assert points[0].payload == {
+        "user_id": "test-user",
         "document_id": uploaded["document_id"],
         "chunk_id": chunk["chunk_id"],
         "chunk_index": 0,
@@ -505,7 +506,7 @@ def test_answers_returns_model_selected_citations(
             }
         ],
     }
-    retrieve_results.assert_called_once_with("How do citations work?", 2)
+    retrieve_results.assert_called_once_with("How do citations work?", 2, "test-user")
     generate.assert_called_once_with(
         "How do citations work?",
         [
@@ -524,7 +525,7 @@ def test_answers_returns_model_selected_citations(
 def test_answers_skips_generation_without_retrieved_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("app.main.retrieve_semantic_results", lambda _query, _limit: [])
+    monkeypatch.setattr("app.main.retrieve_semantic_results", lambda _query, _limit, _user_id: [])
     generate = Mock()
     monkeypatch.setattr("app.main.generate_answer", generate)
 
@@ -547,7 +548,7 @@ def test_answers_returns_insufficient_context_when_model_cannot_answer(
 ) -> None:
     monkeypatch.setattr(
         "app.main.retrieve_semantic_results",
-        lambda _query, _limit: [
+        lambda _query, _limit, _user_id: [
             SearchResult(
                 document_id="document-1",
                 chunk_id="document-1:0",
@@ -584,7 +585,7 @@ def test_answers_rejects_missing_structured_output(
 ) -> None:
     monkeypatch.setattr(
         "app.main.retrieve_semantic_results",
-        lambda _query, _limit: [
+        lambda _query, _limit, _user_id: [
             SearchResult(
                 document_id="document-1",
                 chunk_id="document-1:0",
@@ -621,7 +622,7 @@ def test_answers_rejects_invalid_citations(
 ) -> None:
     monkeypatch.setattr(
         "app.main.retrieve_semantic_results",
-        lambda _query, _limit: [
+        lambda _query, _limit, _user_id: [
             SearchResult(
                 document_id="document-1",
                 chunk_id="document-1:0",

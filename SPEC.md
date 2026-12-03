@@ -57,15 +57,18 @@ Each line is checked by a test, a command, or a real run.
   are missing. The grade uses only the source chunk.
 - 6.2 Unknown chunk ID returns 404.
 
-### 7. Password
-- 7.1 Every endpoint except `GET /health` needs HTTP Basic auth: any user
-  name, and the password from the `APP_PASSWORD` setting. A wrong or missing
-  password returns 401 with a `WWW-Authenticate: Basic` header, so a browser
-  shows its own sign-in box. The password check is constant-time.
-- 7.2 The app does not start if `APP_PASSWORD` is empty or not set.
+### 7. Accounts (replaced the shared password on 2026-12-03)
+- 7.1 Every endpoint except `/`, `/health`, `/auth/login`, `/auth/callback`,
+  `/privacy` and `/terms` needs a signed-in session; without one it returns 401.
+  Sign-in is Google OpenID Connect; only a verified email is accepted.
+- 7.2 The app does not start if `SESSION_SECRET`, `GOOGLE_CLIENT_ID` or
+  `GOOGLE_CLIENT_SECRET` is empty or not set.
+- 7.3 A user never gets another user's sources, chunks, files, answers or chat.
+- 7.4 Each user has at most 150 AI requests per UTC day (429 after) and 25 sources.
+- 7.5 Deleting the account deletes all of its data; its cookie stops working.
 
 ### 8. Web page
-- 8.1 `GET /` serves one page (behind the browser sign-in box). On it the
+- 8.1 `GET /` serves one page (a sign-in screen until the user signs in). On it the
   owner can add a file or link, ask a question and see sources, and take a quiz with grading.
 - 8.1a Layout follows the common AI chat app pattern: a Sources panel on the
   left (add file, website, or YouTube; list; delete), a Chat thread in the

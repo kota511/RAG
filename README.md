@@ -61,13 +61,14 @@ docker compose up -d qdrant
 uv run --env-file .env uvicorn app.main:app --reload
 ```
 
-Set `OPENAI_API_KEY` and `APP_PASSWORD` in `.env`. The application does not
-start without `APP_PASSWORD`. Set `SUPADATA_API_KEY` only if you want to add
-YouTube links. Leave `QDRANT_API_KEY` empty locally (the server sets it, see
-[DEPLOY.md](DEPLOY.md)). Every endpoint except `/health` (including
-`/docs`) asks for HTTP Basic authentication: use any user name and the
-password. Then open the web page at <http://127.0.0.1:8000/> or the interactive API
-documentation at <http://127.0.0.1:8000/docs>.
+Set `OPENAI_API_KEY`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` in `.env`; the application does not start without the
+last three. The Google OAuth client needs the redirect URI
+`http://localhost:8000/auth/callback` (see [DEPLOY.md](DEPLOY.md)). Set
+`SUPADATA_API_KEY` only if you want to add YouTube links. Leave
+`QDRANT_API_KEY` empty locally. Open <http://localhost:8000/> and sign in with
+Google; after that the interactive API documentation at
+<http://localhost:8000/docs> works in the same browser.
 
 `compose.yaml` reads `.env`, so create it before any `docker compose` command.
 Qdrant is published only on `127.0.0.1:6333`.
@@ -100,6 +101,11 @@ Invoke-RestMethod `
 |---|---|---|
 | `GET` | `/` | Web page (see below) |
 | `GET` | `/health` | Health check |
+| `GET` | `/auth/login`, `/auth/callback` | Sign in with Google (OpenID Connect) |
+| `POST` | `/auth/logout` | Sign out |
+| `GET` | `/account` | The signed-in user's email and name |
+| `DELETE` | `/account` | Delete the account and all its data |
+| `GET` | `/privacy`, `/terms` | Privacy policy and terms of use |
 | `POST` | `/documents` | Upload and index a UTF-8 text file or a PDF |
 | `POST` | `/documents/url` | Fetch a link (`{"url": ...}`): an HTML page, a plain-text file, or a PDF, and index its text |
 | `POST` | `/documents/youtube` | Get a YouTube transcript (`{"url": ...}`) and index it |
@@ -136,11 +142,29 @@ A question (`/answers`, `/quiz/grade`) and a quiz answer are at most 4,000
 characters (about one page); longer input returns 422. This stops huge pastes
 that cost money. The AI's answers have no length cap.
 
+## Accounts and data separation
+
+- Sign in with Google (OpenID Connect, scopes `openid email profile`, Authlib).
+  The first sign-in makes the account; only a verified email is accepted.
+- The session is a signed cookie (HttpOnly, Secure, SameSite=Lax, 14 days)
+  that holds only the user ID. Each request checks that the account still
+  exists, so a deleted account's cookie stops working on every device.
+- Every saved row (quiz answers, chat) and every vector (dense and keyword)
+  has a `user_id`. Every read, search and delete filters by it, and a PDF file
+  is served only to its owner. A test signs in as two users and checks that
+  the second gets none of the first user's sources, chunks, files, answers or
+  chat through any endpoint.
+- Deleting the account removes its sources, PDF files, vectors, quiz answers,
+  chat and usage counts.
+- Data saved before accounts existed has no owner and is hidden;
+  `python -m app.claim_data <email>` gives it to one account once.
+
 ## Web page
 
 `GET /` serves one page (`app/static/index.html`, plain HTML, CSS and
-JavaScript, no build step). It is behind the same password, so the browser
-shows its sign-in box first. It has three panels:
+JavaScript, no build step). A visitor who is not signed in sees a sign-in
+screen ("Sign in with Google"). The account menu (top right) has sign out,
+delete account, and the privacy and terms pages. The page has three panels:
 
 - Sources: add a text file, PDF, website link or YouTube link; click a PDF to
   open it; delete a source.
@@ -230,9 +254,11 @@ tokens. Reasoning tokens are billed as output.
 - A follow-up question (any question after the first in the chat) makes one
   extra small rewrite call before the answer: about $0.001.
 
-**The app does not cap OpenAI cost.** There is no limit on questions, quizzes
-or uploads. Set a monthly spend limit in your OpenAI account. A leaked password
-would let someone run up the bill.
+**Each user has limits:** 150 AI requests per UTC day (uploads, answers,
+quizzes, grades, semantic searches; a YouTube link counts twice because the
+transcript service is paid) and 25 sources. Requests refused before the AI
+call (for example an unknown chunk) do not count. The total for all users is
+not capped: set a monthly spend limit in your OpenAI account.
 
 ## HotpotQA retrieval evaluation
 
@@ -424,9 +450,10 @@ uv run pytest --cov=app --cov-report=term-missing
 - `GET` requests, for example `/semantic-search` (which calls OpenAI), are not
   checked for cross-site use.
 - The 30 s limit for website links is checked between pieces of data, so a link can take up to about 40 s. DNS lookups and a server that sends its headers very slowly are not covered.
-- Authentication is one shared password, with no limit on wrong guesses, so
-  the password must be long and random. The deployment is one server with
-  no automatic backups (see [DEPLOY.md](DEPLOY.md)).
+- Sign-in is Google only. The deployment is one server with no automatic
+  backups (see [DEPLOY.md](DEPLOY.md)).
+- Anyone with a Google account can sign up, so cost and storage are limited
+  per user, not in total.
 - Live application and benchmark runs use paid OpenAI APIs.
 - Documents added before page numbers, topics and keyword vectors existed
   have none of them: upload them again.

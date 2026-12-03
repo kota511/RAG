@@ -637,7 +637,6 @@ def test_new_endpoints_need_password(client: TestClient, path: str, auth) -> Non
     response = client.get(path, auth=auth)
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic")
 
 
 def test_long_answer_up_to_the_limit_is_graded(client: TestClient, grader: FakeGrader) -> None:

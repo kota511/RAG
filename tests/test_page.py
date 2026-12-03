@@ -19,11 +19,10 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClie
         yield client
 
 
-def test_page_needs_password(client: TestClient) -> None:
-    response = client.get("/")
-
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic")
+def test_page_opens_signed_out_but_its_data_does_not(client: TestClient) -> None:
+    # The page shows its own sign-in screen; every API call still needs a session.
+    assert client.get("/").status_code == 200
+    assert client.get("/documents").status_code == 401
 
 
 def test_page_is_served_with_password(client: TestClient) -> None:

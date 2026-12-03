@@ -52,6 +52,27 @@
   .brand { font-size: 15px; font-weight: 600; color: var(--ink); }
   .brand-note { margin-left: auto; font-size: 13px; color: var(--slate); }
 
+  /* Account menu (top bar) and sign-in screen. While the session is checked, neither shows. */
+  .account { position: relative; margin-left: 12px; }
+  .account-button {
+    display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%;
+    background: var(--tint-lavender); color: var(--primary-pressed); font-weight: 600; font-size: 14px;
+  }
+  .account .menu { position: absolute; right: 0; top: 44px; z-index: 20; min-width: 240px; margin: 0; }
+  .account .menu a { display: block; padding: 10px 12px; border-radius: 6px; color: var(--ink); font-size: 14px; text-decoration: none; }
+  .account .menu a:hover { background: var(--surface); }
+  .account .menu .danger { color: var(--error); }
+  .account-email { padding: 8px 12px 10px; border-bottom: 1px solid var(--hairline); margin-bottom: 4px; font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+  .signin { display: none; min-height: calc(100dvh - 52px); place-items: center; padding: 24px 16px; background: var(--surface); }
+  .signin-card { max-width: 440px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: 16px; padding: 32px 28px; }
+  .signin-card h1 { font-size: 26px; line-height: 1.25; margin: 0 0 12px; }
+  .signin-card p { color: var(--charcoal); }
+  .signin-card .primary { display: inline-flex; align-items: center; gap: 10px; margin: 24px 0 16px; text-decoration: none; min-height: 44px; }
+  .signin-card .meta a { color: var(--slate); }
+  body.checking .app, body.checking .mobile-tabs, body.checking .account,
+  body.signed-out .app, body.signed-out .mobile-tabs, body.signed-out .account { display: none !important; }
+  body.signed-out .signin { display: grid; }
+
   /* Layout: three panels, each scrolls on its own. */
   .app { display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; height: calc(100vh - 52px); height: calc(100dvh - 52px); }
   .panel-head, #study-title { min-height: 40px; }
@@ -240,6 +261,8 @@
     .app > .panel:not(.active) { display: none; }
     #sources, #study { border: 0; }
     .brand-note { display: none; }
+    .account { margin-left: auto; }
+    .account-button { width: 44px; height: 44px; }
     .icon-button { width: 44px; height: 44px; }
     .source-chip, .doc-open, .doc-old { min-height: 44px; }
     .tabs button { min-height: 44px; flex: 1; }
@@ -262,7 +285,7 @@
   }
 </style>
 </head>
-<body>
+<body class="checking">
 <template id="trash-icon">
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
 </template>
@@ -273,7 +296,31 @@
   </span>
   <span class="brand">Study assistant</span>
   <span class="brand-note">Answers come only from your sources</span>
+  <div class="account">
+    <button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-menu" aria-label="Account"></button>
+    <div id="account-menu" class="menu" hidden>
+      <p id="account-email" class="account-email"></p>
+      <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+      <a href="/terms" target="_blank" rel="noopener">Terms of use</a>
+      <button id="sign-out" type="button">Sign out</button>
+      <button id="delete-account" class="danger" type="button">Delete account and all data</button>
+    </div>
+  </div>
 </header>
+
+<section id="signin" class="signin" aria-labelledby="signin-title">
+  <div class="signin-card">
+    <h1 id="signin-title">Study from your own notes</h1>
+    <p>Add PDFs, web pages and YouTube videos. Ask questions and get answers with page citations,
+      then practise with quizzes that are graded for you and come back when it is time to review.</p>
+    <p id="signin-error" class="status error" role="alert" hidden>Sign-in did not work. Use a Google account with a verified email address, then try again.</p>
+    <a class="primary" href="/auth/login">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path fill="#5645d4" d="M17.6 12.2c0-.4 0-.8-.1-1.2H12v2.3h3.1a2.7 2.7 0 0 1-1.1 1.7v1.5h1.9c1.1-1 1.7-2.5 1.7-4.3z"/><path fill="#5645d4" d="M12 18c1.6 0 2.9-.5 3.9-1.4L14 15c-.5.4-1.2.6-2 .6a3.5 3.5 0 0 1-3.3-2.4H6.8v1.6A6 6 0 0 0 12 18z"/><path fill="#5645d4" d="M8.7 13.2a3.6 3.6 0 0 1 0-2.4V9.2H6.8a6 6 0 0 0 0 5.6z"/><path fill="#5645d4" d="M12 8.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 6.8 9.2l1.9 1.6A3.5 3.5 0 0 1 12 8.4z"/></svg>
+      Sign in with Google
+    </a>
+    <p class="meta">By signing in, you agree to the <a href="/terms">terms of use</a> and the <a href="/privacy">privacy policy</a>.</p>
+  </div>
+</section>
 
 <div class="app">
   <aside id="sources" class="panel side" aria-labelledby="sources-title">
@@ -447,6 +494,10 @@ async function api(method, path, body) {
   }
   // Absolute URL: browsers refuse relative fetches on a page opened as https://user:pass@host/.
   const response = await fetch(new URL(path, location.origin), options);
+  if (response.status === 401) {
+    showSignIn();  // the session ended (signed out elsewhere, expired, or account deleted)
+    throw new Error("Sign in to continue");
+  }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (response.status === 413) {
@@ -1190,8 +1241,59 @@ function loadProgress() {
 
 $("#progress-refresh").addEventListener("click", loadProgress);
 
-// Documents first, so saved source chips can show their file names.
-loadDocuments().then(loadChat);
+function showSignIn() {
+  document.body.className = "signed-out";
+  $("#signin-error").hidden = new URLSearchParams(location.search).get("signin") !== "failed";
+}
+
+function closeAccountMenu() {
+  $("#account-menu").hidden = true;
+  $("#account-button").setAttribute("aria-expanded", "false");
+}
+
+$("#account-button").addEventListener("click", () => {
+  const menu = $("#account-menu");
+  menu.hidden = !menu.hidden;
+  $("#account-button").setAttribute("aria-expanded", String(!menu.hidden));
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".account")) closeAccountMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("#account-menu").hidden) { closeAccountMenu(); $("#account-button").focus(); }
+});
+$("#sign-out").addEventListener("click", async () => {
+  await api("POST", "/auth/logout").catch(() => null);
+  location.href = "/";
+});
+$("#delete-account").addEventListener("click", async () => {
+  if (!confirm("Delete your account? All your sources, files, quiz answers and chat are deleted. This cannot be undone.")) return;
+  try {
+    await api("DELETE", "/account");
+    location.href = "/";
+  } catch (error) {
+    alert(`Could not delete the account: ${error.message}`);
+  }
+});
+
+async function start() {
+  let account;
+  try {
+    account = await api("GET", "/account");
+  } catch {
+    return;  // 401: api() already showed the sign-in screen
+  }
+  document.body.className = "";
+  if (location.search) history.replaceState(null, "", "/");
+  $("#account-email").textContent = account.email;
+  $("#account-button").textContent = (account.name || account.email).trim().charAt(0).toUpperCase();
+  $("#account-button").title = account.email;
+  // Documents first, so saved source chips can show their file names.
+  await loadDocuments();
+  await loadChat();
+}
+
+start();
 </script>
 </body>
 </html>

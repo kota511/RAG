@@ -14,6 +14,7 @@ from qdrant_client import QdrantClient
 from app.answers import GeneratedAnswer
 from app.documents import chunk_text
 from app.hybrid import reciprocal_rank_fusion
+from app.claim_data import claim
 from app.main import app
 from app.quiz import GeneratedQuiz, GradeResult, QuizQuestion, TopicPlan, TopicStart
 from app.vector_store import EMBEDDING_SIZE, KEYWORD_COLLECTION
@@ -222,6 +223,9 @@ def test_old_database_gets_the_missing_points_column(qdrant, tmp_path: Path) -> 
             " attempted_at) VALUES ('d', 'd:0', 'Q?', 'a', 0, 'fb', '2026-12-01T10:00:00+00:00')"
         )
     with TestClient(app) as started:
+        # Rows from before accounts belong to nobody until they are claimed.
+        assert started.get("/review", auth=AUTH).json() == []
+        claim(str(db), qdrant, AUTH[0])
         [item] = started.get("/review", auth=AUTH).json()
     assert item["missing_points"] == []
 
@@ -586,6 +590,8 @@ def test_old_chunks_get_keyword_vectors_at_start_up(qdrant, monkeypatch) -> None
     )])
     with TestClient(app) as started:
         assert qdrant.count(KEYWORD_COLLECTION).count == 1
+        assert started.get("/search", params={"query": "memcached"}, auth=AUTH).json() == []
+        claim(app.state.db_path, qdrant, AUTH[0])
         hits = started.get("/search", params={"query": "memcached"}, auth=AUTH).json()
     assert hits[0]["chunk_id"] == "old:0"
 
