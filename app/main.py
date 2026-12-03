@@ -61,6 +61,9 @@ CANDIDATES_PER_RESULT = 4
 # Follow-up questions are rewritten with this many earlier chat messages.
 HISTORY_MESSAGES = 3
 MAX_QUOTE_CHARS = 400
+# Typed input per AI request (about one page). Stops huge pastes that cost money;
+# the AI's answers have no length cap.
+MAX_INPUT_CHARS = 4000
 
 
 @asynccontextmanager
@@ -192,7 +195,7 @@ class ChunkDetail(BaseModel):
 
 
 class AnswerRequest(BaseModel):
-    question: str = Field(min_length=1)
+    question: str = Field(min_length=1, max_length=MAX_INPUT_CHARS)
     limit: int = Field(default=5, ge=1, le=20)
     # The page sends true so a follow-up ("explain that simply") is rewritten
     # with the last chat messages before the search.
@@ -232,9 +235,9 @@ class QuizResponse(BaseModel):
 
 
 class GradeRequest(BaseModel):
-    question: str = Field(min_length=1)
+    question: str = Field(min_length=1, max_length=MAX_INPUT_CHARS)
     chunk_id: str
-    answer: str = Field(pattern=r"\S")  # at least one character that is not a space
+    answer: str = Field(pattern=r"\S", max_length=MAX_INPUT_CHARS)  # at least one character that is not a space
 
 
 class ReviewItem(BaseModel):

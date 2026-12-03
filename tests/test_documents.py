@@ -655,6 +655,7 @@ def test_answers_rejects_invalid_citations(
         {"question": ""},
         {"question": "Valid question", "limit": 0},
         {"question": "Valid question", "limit": 21},
+        {"question": "x" * 4001},  # longer than MAX_INPUT_CHARS
     ],
 )
 def test_answers_rejects_invalid_request(request_body: dict[str, object]) -> None:
