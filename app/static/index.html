@@ -50,7 +50,7 @@
   }
   .logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--primary); color: #fff; }
   .brand { font-size: 15px; font-weight: 600; color: var(--ink); }
-  .brand-note { margin-left: auto; font-size: 13px; color: var(--stone); }
+  .brand-note { margin-left: auto; font-size: 13px; color: var(--slate); }
 
   /* Layout: three panels, each scrolls on its own. */
   .app { display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; height: calc(100vh - 52px); height: calc(100dvh - 52px); }
@@ -119,8 +119,11 @@
   .doc-list { list-style: none; margin: 16px 0 0; padding: 0; }
   .doc-list li { display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 8px; border-radius: 8px; }
   .doc-list li:hover { background: var(--hairline-soft); }
-  .doc-open { border: 0; background: none; padding: 0; text-align: left; color: var(--ink); }
-  .doc-open:hover { color: var(--primary); text-decoration: underline; }
+  .doc-open {
+    border: 0; background: none; padding: 0; text-align: left; color: var(--ink);
+    text-decoration: underline; text-decoration-color: var(--hairline-strong); text-underline-offset: 3px;
+  }
+  .doc-open:hover { color: var(--primary); text-decoration-color: var(--primary); }
   .doc-list li.empty, .empty {
     display: block; padding: 24px 16px; text-align: center; font-size: 14px; color: var(--slate);
     border: 1px dashed var(--hairline-strong); border-radius: 12px; background: transparent;
@@ -160,8 +163,9 @@
   .answer-text { white-space: pre-wrap; }
   .source-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .source-chip {
-    min-width: 32px; padding: 2px 10px; border-radius: 9999px; border: 1px solid var(--hairline);
+    min-width: 32px; max-width: 100%; padding: 2px 10px; border-radius: 9999px; border: 1px solid var(--hairline);
     background: var(--canvas); font-size: 13px; font-weight: 500; color: var(--slate);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .source-chip[aria-expanded="true"] { background: var(--ink-deep); color: #fff; border-color: var(--ink-deep); }
   .passage {
@@ -229,6 +233,8 @@
     .app > .panel:not(.active) { display: none; }
     #sources, #study { border: 0; }
     .brand-note { display: none; }
+    .icon-button { width: 44px; height: 44px; }
+    .source-chip, .doc-open { min-height: 44px; }
     .tabs button { min-height: 44px; flex: 1; }
     .mobile-tabs {
       display: flex; gap: 4px; height: 64px; padding: 6px 8px; border-top: 1px solid var(--hairline); background: var(--canvas);
@@ -650,10 +656,9 @@ function answerMessage(data) {
       el("span", { className: "meta" }, label),
       citation.text,
       pdfButton(citation.document_id, citation.page, citation.text));
-    const chip = el("button", { type: "button", className: "source-chip" }, `[${index + 1}]`);
+    const chip = el("button", { type: "button", className: "source-chip", title: label }, `${index + 1} · ${label}`);
     chip.setAttribute("aria-expanded", "false");
     chip.setAttribute("aria-controls", passage.id);
-    chip.setAttribute("aria-label", `Source ${index + 1}`);
     chip.addEventListener("click", () => {
       passage.hidden = !passage.hidden;
       chip.setAttribute("aria-expanded", String(!passage.hidden));
@@ -865,7 +870,15 @@ function closeViewer() {
 }
 
 $("#viewer-close").addEventListener("click", closeViewer);
-$("#viewer").addEventListener("keydown", (event) => { if (event.key === "Escape") closeViewer(); });
+$("#viewer").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeViewer();
+  if (event.key !== "Tab") return;
+  // Keep keyboard focus inside the open viewer.
+  const items = [...$("#viewer").querySelectorAll("button:not(:disabled)")];
+  const first = items[0], last = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
 function turnPage(number) {
   if (!viewer.pdf) return;
   showPdfPage(number).catch((error) => {
