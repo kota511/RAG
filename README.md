@@ -103,7 +103,7 @@ Invoke-RestMethod `
 | `GET` | `/health` | Health check |
 | `GET` | `/auth/login`, `/auth/callback` | Sign in with Google (OpenID Connect) |
 | `POST` | `/auth/logout` | Sign out |
-| `GET` | `/account` | The signed-in user's email and name |
+| `GET` | `/account` | The signed-in user's profile: email, name, picture, join date, AI requests today, source count, and the limits |
 | `DELETE` | `/account` | Delete the account and all its data |
 | `GET` | `/privacy`, `/terms` | Privacy policy and terms of use |
 | `POST` | `/documents` | Upload and index a UTF-8 text file or a PDF |
@@ -118,7 +118,7 @@ Invoke-RestMethod `
 | `GET` | `/semantic-search` | Embedding-based chunk search |
 | `POST` | `/answers` | Grounded answer with citations (hybrid search; `use_chat_history` rewrites follow-ups) |
 | `POST` | `/documents/{id}/quiz` | Write 1 to 30 questions (`count`, `mode`: `spread`, `new`, `weak`, `deep`, `topic` + `topic`), each with a checked quote, page and topic |
-| `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`) against the stored chunk: score 0, 1 or 2, feedback, missing points |
+| `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`, optional `key_points` from the quiz) against the stored chunk: score 0, 1 or 2, feedback, missing points |
 | `GET` | `/review` | Questions to study again (`limit` 1 to 100, default 20) |
 | `GET` | `/due` | Spaced repetition: questions due now, and when the next one is due |
 | `GET` | `/progress` | Per document: coverage, mastery, and the same per topic |
@@ -163,8 +163,10 @@ that cost money. The AI's answers have no length cap.
 
 `GET /` serves one page (`app/static/index.html`, plain HTML, CSS and
 JavaScript, no build step). A visitor who is not signed in sees a sign-in
-screen ("Sign in with Google"). The account menu (top right) has sign out,
-delete account, and the privacy and terms pages. The page has three panels:
+screen ("Sign in with Google"). The profile (picture, top right) shows the
+name, email, join date, today's AI requests and the source count, with sign
+out, delete account, and the privacy and terms pages. A button switches light
+and dark mode. The page has three panels:
 
 - Sources: add a text file, PDF, website link or YouTube link; click a PDF to
   open it; delete a source.
@@ -178,8 +180,12 @@ delete account, and the privacy and terms pages. The page has three panels:
   question (or the whole quiz) can be tried again; Review (spaced
   repetition); Progress (coverage and mastery per source and per topic).
 - PDF viewer: a quote or a citation of a PDF opens the PDF inside the page at
-  that page, with the quote highlighted (Mozilla PDF.js 3.11.174 from cdnjs,
+  that page, with the quote highlighted (Mozilla PDF.js 3.11.174, Apache 2.0,
   pinned with an integrity hash, loaded only when a PDF is opened).
+
+The page loads nothing from other sites: PDF.js and the fonts (Bricolage
+Grotesque and Geist, SIL Open Font License) are served from
+`app/static/assets/`, so no font or script host gets the visitor's IP address.
 
 Below 1024 px wide (phones and tablets) it shows one panel at a time with a bottom tab
 bar.
@@ -431,7 +437,12 @@ uv run pytest --cov=app --cov-report=term-missing
   IPv4-compatible), and also after each redirect (at most 5). The page must
   answer within 10 seconds per network step and be at most 10 MiB. The
   response content type decides how it is read: HTML (or no type) as a page,
-  with scripts, styles, and `<nav>` menus dropped; `text/plain` as text;
+  with page clutter dropped (scripts, styles, menus, footers, sidebars,
+  cookie banners, language lists, reference lists; see
+  `VisibleTextParser.should_hide`; if that would leave under 10% of the text,
+  only scripts, styles and `<nav>` are dropped). Preview what a link keeps
+  with `uv run --env-file .env python -m app.preview_cleanup <link>`;
+  `text/plain` as text;
   `application/pdf` as a PDF (same rules as a PDF upload). Other types return
   415. Plain text is read as UTF-8. A web page uses the charset in its
   `Content-Type` header, or UTF-8 if there is none. The app asks for an uncompressed response and

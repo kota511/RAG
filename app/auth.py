@@ -42,7 +42,8 @@ async def auth_callback(request: Request) -> RedirectResponse:
     if not info.get("sub") or not info.get("email") or not info.get("email_verified"):
         return RedirectResponse("/?signin=failed", status_code=303)
     user_id = learning.get_or_create_user(
-        request.app.state.db_path, info["sub"], info["email"], info.get("name")
+        request.app.state.db_path, info["sub"], info["email"], info.get("name"),
+        info.get("picture"),
     )
     request.session.clear()  # a new session on every sign-in
     request.session["user_id"] = user_id

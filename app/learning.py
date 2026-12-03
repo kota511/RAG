@@ -56,6 +56,9 @@ def init_db(path: str) -> None:
                 created_at TEXT NOT NULL
             )"""
         )
+        # Accounts made before the profile view have no picture column.
+        if "picture" not in {row[1] for row in db.execute("PRAGMA table_info(users)")}:
+            db.execute("ALTER TABLE users ADD COLUMN picture TEXT")
         db.execute(
             """CREATE TABLE IF NOT EXISTS ai_usage (
                 user_id TEXT NOT NULL,
@@ -72,19 +75,22 @@ def query(path: str, sql: str, params: tuple = ()) -> list[dict]:
         return [dict(row) for row in db.execute(sql, params)]
 
 
-def get_or_create_user(path: str, google_sub: str, email: str, name: str | None) -> str:
+def get_or_create_user(
+    path: str, google_sub: str, email: str, name: str | None, picture: str | None = None
+) -> str:
     """The user ID for a Google account; the first sign-in makes the account."""
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
-            "INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?)"
-            " ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email, name = excluded.name",
-            (str(uuid.uuid4()), google_sub, email, name, datetime.now(timezone.utc).isoformat()),
+            "INSERT INTO users (id, google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (google_sub) DO UPDATE SET"
+            " email = excluded.email, name = excluded.name, picture = excluded.picture",
+            (str(uuid.uuid4()), google_sub, email, name, picture, datetime.now(timezone.utc).isoformat()),
         )
         return db.execute("SELECT id FROM users WHERE google_sub = ?", (google_sub,)).fetchone()[0]
 
 
 def get_user(path: str, user_id: str) -> dict | None:
-    rows = query(path, "SELECT id, email, name FROM users WHERE id = ?", (user_id,))
+    rows = query(path, "SELECT id, email, name, picture, created_at FROM users WHERE id = ?", (user_id,))
     return rows[0] if rows else None
 
 
@@ -106,6 +112,12 @@ def use_ai_request(path: str, user_id: str, daily_limit: int) -> bool:
             "SELECT count FROM ai_usage WHERE user_id = ? AND day = ?", (user_id, day)
         ).fetchone()[0]
     return count <= daily_limit
+
+
+def ai_requests_today(path: str, user_id: str) -> int:
+    day = datetime.now(timezone.utc).date().isoformat()
+    rows = query(path, "SELECT count FROM ai_usage WHERE user_id = ? AND day = ?", (user_id, day))
+    return rows[0]["count"] if rows else 0
 
 
 def delete_user(path: str, user_id: str) -> None:

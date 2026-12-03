@@ -31,3 +31,24 @@ def test_page_is_served_with_password(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "<title>Study assistant</title>" in response.text
+
+
+@pytest.mark.parametrize(
+    "path", ["/assets/fonts/geist-latin.woff2", "/assets/fonts/OFL-Geist.txt", "/assets/pdfjs/pdf.min.js"]
+)
+def test_fonts_and_pdf_viewer_are_served_without_signing_in(client: TestClient, path: str) -> None:
+    assert client.get(path).status_code == 200
+
+
+def test_assets_cannot_reach_other_files(client: TestClient) -> None:
+    for path in ("/assets/../main.py", "/assets/%2e%2e/main.py", "/assets/..%2fmain.py"):
+        response = client.get(path)
+        assert response.status_code != 200 and "FastAPI" not in response.text, path
+
+
+def test_pages_load_nothing_from_other_sites(client: TestClient) -> None:
+    # No third-party font or script host gets the visitor's IP address.
+    for path in ("/", "/privacy", "/terms"):
+        page = client.get(path).text
+        for host in ("googleapis.com", "gstatic.com", "cdnjs", "jsdelivr", "unpkg"):
+            assert host not in page, (path, host)

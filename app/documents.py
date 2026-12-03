@@ -49,24 +49,74 @@ def extract_pdf_outline(contents: bytes) -> list[tuple[str, int]]:
 
 
 class VisibleTextParser(HTMLParser):
-    HIDDEN_TAGS = {"script", "style", "noscript", "template", "svg", "nav"}
+    HIDDEN_TAGS = {"script", "style", "noscript", "template", "svg", "nav", "footer", "aside", "button", "select", "iframe"}
+    HIDDEN_ROLES = {"navigation", "banner", "contentinfo", "complementary", "search", "menu", "menubar", "dialog", "alertdialog"}
+    # Pages often put words like "menu" or "toc" in classes on the whole page, so these are never hidden.
+    NEVER_HIDDEN = {"html", "body", "main", "article"}
+    # An element whose id or class contains one of these words is clutter.
+    CLUTTER_WORDS = {
+        "cookie", "cookies", "consent", "gdpr", "sidebar", "breadcrumb", "breadcrumbs", "menu", "dropdown",
+        "navbar", "navbox", "navigation", "toc", "footer", "share", "social", "newsletter", "advert",
+        "advertisement", "ads", "skip", "jump", "reference", "references", "reflist", "catlinks",
+        "editsection", "hatnote", "noprint", "printfooter",
+    }
+    # Only these start a new line. Text in links, bold and other inline elements stays in its sentence.
+    BLOCK_TAGS = {
+        "address", "article", "blockquote", "br", "caption", "dd", "div", "dl", "dt", "figcaption", "figure",
+        "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "ol", "p", "pre", "section",
+        "table", "td", "th", "title", "tr", "ul",
+    }
+    # Elements with no end tag can never start a hidden part.
+    VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
-        self.hidden_depth = 0
+        self.hidden_tag: str | None = None  # the element that started the hidden part
+        self.hidden_depth = 0  # open elements with that tag name inside it
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
-        if tag in self.HIDDEN_TAGS:
-            self.hidden_depth += 1
+        if tag in self.BLOCK_TAGS and not self.hidden_tag:
+            self.parts.append("\n")
+        if self.hidden_tag:
+            if tag == self.hidden_tag:
+                self.hidden_depth += 1
+        elif tag not in self.VOID_TAGS and self.should_hide(tag, dict(attrs)):
+            self.hidden_tag, self.hidden_depth = tag, 1
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in self.HIDDEN_TAGS and self.hidden_depth:
+        if tag in self.BLOCK_TAGS and not self.hidden_tag:
+            self.parts.append("\n")
+        if tag == self.hidden_tag:
             self.hidden_depth -= 1
+            if not self.hidden_depth:
+                self.hidden_tag = None
 
     def handle_data(self, data: str) -> None:
-        if not self.hidden_depth and data.strip():
-            self.parts.append(" ".join(data.split()))
+        # Spaces are kept: "is a <a>system</a> of" must read "is a system of".
+        if not self.hidden_tag:
+            self.parts.append(data)
+
+    def text(self) -> str:
+        """One line per block, with runs of spaces made single and empty lines dropped."""
+        lines = (" ".join(line.split()) for line in "".join(self.parts).splitlines())
+        return "\n".join(line for line in lines if line)
+
+    def should_hide(self, tag: str, attrs: dict[str, str | None]) -> bool:
+        """True if this element and everything inside it is page clutter, not content.
+
+        `attrs` holds the element's attributes, for example {"id": "p-lang", "class": "vector-menu"}
+        (a value can be None). Preview the effect with `python -m app.preview_cleanup <link>`.
+        """
+        if tag in self.NEVER_HIDDEN:
+            return False
+        if tag in self.HIDDEN_TAGS or attrs.get("role") in self.HIDDEN_ROLES:
+            return True
+        if "hidden" in attrs or attrs.get("aria-hidden") == "true":
+            return True
+        # "mw-jump-link vector-menu" -> {"mw", "jump", "link", "vector", "menu"}
+        words = set(re.split(r"[^a-z0-9]+", f"{attrs.get('id') or ''} {attrs.get('class') or ''}".lower()))
+        return not words.isdisjoint(self.CLUTTER_WORDS)
 
 
 def extract_text_from_html(contents: bytes, charset: str | None = None) -> str:
@@ -75,10 +125,22 @@ def extract_text_from_html(contents: bytes, charset: str | None = None) -> str:
         text = contents.decode(charset or "utf-8", errors="replace")
     except (LookupError, ValueError):
         text = contents.decode("utf-8", errors="replace")
-    parser = VisibleTextParser()
+    cleaned = visible_text(text, VisibleTextParser())
+    # A clutter word on a box around the whole page ("page has-sidebar") would hide
+    # the content too. Then keep the basic cleaning, which only drops code and <nav>.
+    basic = visible_text(text, BasicTextParser())
+    return cleaned if len(cleaned) * 10 >= len(basic) else basic
+
+
+class BasicTextParser(VisibleTextParser):
+    def should_hide(self, tag: str, attrs: dict[str, str | None]) -> bool:
+        return tag in {"script", "style", "noscript", "template", "svg", "nav"}
+
+
+def visible_text(text: str, parser: VisibleTextParser) -> str:
     parser.feed(text)
     parser.close()
-    return "\n".join(parser.parts)
+    return parser.text()
 
 
 def chunk_text(
@@ -97,10 +159,16 @@ def chunk_text(
         raise ValueError("overlap must be at least 0 and smaller than chunk_size")
 
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
+    # Text with no full stops (YouTube captions) is one huge "sentence". Cutting it into
+    # overlap-sized parts lets the next chunk repeat the end of the last one, as it does for prose.
     parts = [
         part
         for sentence in sentences
-        for part in textwrap.wrap(sentence, width=chunk_size, break_on_hyphens=False)
+        for part in textwrap.wrap(
+            sentence,
+            width=overlap if overlap and len(sentence) > chunk_size else chunk_size,
+            break_on_hyphens=False,
+        )
     ]
     chunks: list[str] = []
     current: list[str] = []

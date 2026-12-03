@@ -79,8 +79,24 @@ def test_sign_in_makes_an_account_and_a_session(client: TestClient, real_sign_in
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
 
-    assert client.get("/account").json() == {"email": "student@example.com", "name": "Sam"}
+    account = client.get("/account").json()
+    assert (account["email"], account["name"]) == ("student@example.com", "Sam")
     assert client.get("/documents").status_code == 200
+
+
+def test_profile_shows_picture_join_date_usage_and_sources(client: TestClient, real_sign_in: dict) -> None:
+    real_sign_in["picture"] = "https://lh3.googleusercontent.com/a/photo"
+    client.get("/auth/callback", follow_redirects=False)
+    response = client.post("/documents", files={"file": ("book.pdf", TWO_PAGES, "application/pdf")})
+    assert response.status_code == 200, response.text
+
+    account = client.get("/account").json()
+
+    assert account["picture"] == "https://lh3.googleusercontent.com/a/photo"
+    assert account["member_since"][:4].isdigit()
+    assert account["ai_requests_today"] == 1  # the upload
+    assert account["sources"] == 1
+    assert account["daily_ai_limit"] > 0 and account["max_sources"] == 25
 
 
 def test_signing_in_again_keeps_the_same_account(client: TestClient, real_sign_in: dict, tmp_path: Path) -> None:
@@ -260,3 +276,20 @@ def test_deleted_account_cookie_no_longer_works(client: TestClient, real_sign_in
     # A copy of the old cookie (another device) is refused too: the account is gone.
     client.cookies.set("session", saved_cookie)
     assert client.get("/documents").status_code == 401
+
+
+def test_accounts_made_before_pictures_still_load(tmp_path: Path) -> None:
+    from app import learning
+
+    path = str(tmp_path / "old.db")
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE users (id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE,"
+            " email TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL)"
+        )
+        db.execute("INSERT INTO users VALUES ('u1', 'g1', 'old@example.com', 'Old', '2026-12-01')")
+    db.close()
+
+    learning.init_db(path)
+
+    assert learning.get_user(path, "u1")["picture"] is None

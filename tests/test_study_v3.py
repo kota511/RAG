@@ -122,7 +122,7 @@ def grade(client: TestClient, chunk_id: str, score: int, monkeypatch, question: 
           missing: list[str] | None = None):
     monkeypatch.setattr(
         "app.main.grade_answer",
-        lambda q, s, a: GradeResult(score=score, feedback="fb", missing_points=missing or []),
+        lambda q, s, a, k: GradeResult(score=score, feedback="fb", missing_points=missing or []),
     )
     response = client.post(
         "/quiz/grade", json={"question": question, "chunk_id": chunk_id, "answer": "a"}, auth=AUTH

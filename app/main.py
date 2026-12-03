@@ -5,11 +5,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from email.message import Message
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 import openai
 from pydantic import BaseModel, Field
 from qdrant_client import models
@@ -131,7 +132,7 @@ async def openai_error(request: Request, error: openai.OpenAIError) -> JSONRespo
 @app.middleware("http")
 async def require_user(request: Request, call_next):
     # A middleware also covers /docs, /redoc and /openapi.json, and runs before validation.
-    if request.url.path not in OPEN_PATHS:
+    if request.url.path not in OPEN_PATHS and not request.url.path.startswith("/assets/"):
         user_id = session_user_id(request)
         if user_id is None:
             return JSONResponse({"detail": "Not signed in"}, status_code=401)
@@ -171,6 +172,12 @@ def use_ai(request: Request) -> None:
 class AccountResponse(BaseModel):
     email: str
     name: str | None = None
+    picture: str | None = None
+    member_since: str
+    ai_requests_today: int
+    daily_ai_limit: int
+    sources: int
+    max_sources: int
 
 
 class DocumentChunk(BaseModel):
@@ -255,6 +262,7 @@ class QuizItem(BaseModel):
     question: str
     chunk_id: str
     quote: str | None = None
+    key_points: list[str] = []
     page: int | None = None
     topic: str | None = None
 
@@ -267,6 +275,8 @@ class GradeRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_INPUT_CHARS)
     chunk_id: str
     answer: str = Field(pattern=r"\S", max_length=MAX_INPUT_CHARS)  # at least one character that is not a space
+    # The page sends back the key points the quiz gave, so the grader knows what a full answer has.
+    key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
 
 
 class ReviewItem(BaseModel):
@@ -322,6 +332,10 @@ def index_page() -> FileResponse:
     return FileResponse(INDEX_PAGE, headers={"Cache-Control": "no-cache"})
 
 
+# Fonts and the PDF viewer, served from here so visitors' browsers do not contact other sites.
+app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+
+
 @app.get("/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
@@ -342,7 +356,17 @@ def get_account(request: Request) -> AccountResponse:
     user = learning.get_user(request.app.state.db_path, user_id_of(request))
     if user is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    return AccountResponse(email=user["email"], name=user["name"])
+    user_id = user["id"]
+    return AccountResponse(
+        email=user["email"],
+        name=user["name"],
+        picture=user["picture"],
+        member_since=user["created_at"],
+        ai_requests_today=learning.ai_requests_today(request.app.state.db_path, user_id),
+        daily_ai_limit=DAILY_AI_LIMIT,
+        sources=len(scroll_payloads(document_filter(user_id, first_chunk=True))),
+        max_sources=MAX_SOURCES_PER_USER,
+    )
 
 
 @app.delete("/account", status_code=204)
@@ -926,6 +950,7 @@ def create_quiz(document_id: str, body: QuizRequest, request: Request) -> QuizRe
                 question=question.question,
                 chunk_id=question.chunk_id,
                 quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
+                key_points=question.key_points,
                 page=by_id[question.chunk_id].get("page"),
                 topic=by_id[question.chunk_id].get("topic"),
             )
@@ -942,7 +967,7 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
         raise HTTPException(status_code=404, detail="Chunk not found")
 
     use_ai(request)
-    result = grade_answer(body.question, payloads[0]["text"], body.answer)
+    result = grade_answer(body.question, payloads[0]["text"], body.answer, body.key_points)
     if result is None:
         raise HTTPException(status_code=502, detail="Grading failed")
     # The document may have been deleted while the model was grading.

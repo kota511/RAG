@@ -33,7 +33,7 @@ class FakeGrader:
     def push(self, score: int, feedback: str = "fb") -> None:
         self.queue.append(GradeResult(score=score, feedback=feedback, missing_points=[]))
 
-    def __call__(self, question: str, source_text: str, answer: str):
+    def __call__(self, question: str, source_text: str, answer: str, key_points: list[str]):
         self.calls += 1
         return self.queue.pop(0)
 

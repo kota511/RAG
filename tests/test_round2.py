@@ -570,7 +570,7 @@ def test_foreign_origin_url_and_grade_requests_do_nothing(monkeypatch: pytest.Mo
     graded: list[str] = []
     monkeypatch.setattr(
         "app.main.grade_answer",
-        lambda q, s, a: graded.append(a) or GradeResult(score=1, feedback="f", missing_points=[]),
+        lambda q, s, a, k: graded.append(a) or GradeResult(score=1, feedback="f", missing_points=[]),
     )
     chunk_id = upload_note()["chunks"][0]["chunk_id"]
     headers = {"Origin": "https://evil.example.com"}
@@ -678,7 +678,7 @@ def test_blank_answer_returns_422_and_saves_nothing(
     graded: list[str] = []
     monkeypatch.setattr(
         "app.main.grade_answer",
-        lambda q, s, a: graded.append(a) or GradeResult(score=2, feedback="ok", missing_points=[]),
+        lambda q, s, a, k: graded.append(a) or GradeResult(score=2, feedback="ok", missing_points=[]),
     )
     chunk_id = upload_note()["chunks"][0]["chunk_id"]
 
@@ -694,7 +694,7 @@ def test_blank_answer_returns_422_and_saves_nothing(
 def test_answer_with_text_around_spaces_is_still_graded(monkeypatch: pytest.MonkeyPatch) -> None:
     # Guards behaviour that must not change.
     monkeypatch.setattr(
-        "app.main.grade_answer", lambda q, s, a: GradeResult(score=1, feedback="ok", missing_points=[])
+        "app.main.grade_answer", lambda q, s, a, k: GradeResult(score=1, feedback="ok", missing_points=[])
     )
     chunk_id = upload_note()["chunks"][0]["chunk_id"]
 

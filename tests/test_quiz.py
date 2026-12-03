@@ -67,11 +67,13 @@ class GradeRecorder:
     def __init__(self, result: GradeResult | None) -> None:
         self.result = result
         self.calls: list[tuple[str, str, str]] = []
+        self.key_points: list[list[str]] = []
 
     def __call__(
-        self, question: str, source_text: str, answer: str
+        self, question: str, source_text: str, answer: str, key_points: list[str]
     ) -> GradeResult | None:
         self.calls.append((question, source_text, answer))
+        self.key_points.append(key_points)
         return self.result
 
 
@@ -108,7 +110,7 @@ def post_quiz(document_id: str, body: dict[str, Any]) -> Any:
 
 
 # Quiz items also carry a checked quote, the page and the topic (SPEC 18).
-NO_QUOTE = {"quote": None, "page": None, "topic": "Whole source"}
+NO_QUOTE = {"quote": None, "key_points": [], "page": None, "topic": "Whole source"}
 
 
 def test_quiz_returns_generated_questions_in_order(
@@ -455,3 +457,52 @@ def test_grade_requires_auth(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert response.status_code == 401
     assert recorder.calls == []
+
+
+def test_quiz_returns_key_points_and_grader_gets_them_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    document = upload(long_text("alpha"))
+    chunk_id = document["chunks"][0]["chunk_id"]
+    quiz = GeneratedQuiz(questions=[QuizQuestion(question="Q?", chunk_id=chunk_id, key_points=["first", "second"])])
+    install_generator(monkeypatch, quiz)
+    item = post_quiz(document["document_id"], {"count": 1}).json()["questions"][0]
+    assert item["key_points"] == ["first", "second"]
+
+    recorder = install_grader(monkeypatch, GRADE)
+    response = post_grade({"question": "Q?", "chunk_id": chunk_id, "answer": "a", "key_points": item["key_points"]})
+
+    assert response.status_code == 200
+    assert recorder.key_points == [["first", "second"]]
+
+
+def test_grade_without_key_points_still_works_and_long_points_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    document = upload(long_text("alpha"))
+    chunk_id = document["chunks"][0]["chunk_id"]
+    recorder = install_grader(monkeypatch, GRADE)
+
+    assert post_grade({"question": "Q?", "chunk_id": chunk_id, "answer": "a"}).status_code == 200
+    assert recorder.key_points == [[]]
+    too_long = post_grade({"question": "Q?", "chunk_id": chunk_id, "answer": "a", "key_points": ["x" * 301]})
+    too_many = post_grade({"question": "Q?", "chunk_id": chunk_id, "answer": "a", "key_points": ["x"] * 6})
+    assert too_long.status_code == too_many.status_code == 422
+
+
+def test_grader_reasons_first_and_hides_the_reasoning(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import quiz as quiz_module
+
+    seen = {}
+
+    def fake_parse(instructions, data, text_format):
+        seen["fields"] = list(text_format.model_fields)
+        seen["data"] = data
+        return text_format(reasoning="Key point 1 is there.", score=2, feedback="Right.", missing_points=[])
+
+    monkeypatch.setattr(quiz_module, "parse_structured", fake_parse)
+    result = quiz_module.grade_answer("Q?", "source", "answer", ["point"])
+
+    assert seen["fields"][0] == "reasoning"
+    assert seen["data"]["key_points"] == ["point"]
+    assert result == GradeResult(score=2, feedback="Right.", missing_points=[])

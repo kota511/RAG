@@ -4,42 +4,88 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Study assistant</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+  // Before the page draws, so it never flashes in the wrong theme.
+  document.documentElement.dataset.theme = localStorage.getItem("theme")
+    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
 <style>
+  /* Fonts served by this app (SIL Open Font License, see /assets/fonts/OFL-*.txt). */
+  @font-face { font-family: "Bricolage Grotesque"; font-weight: 600 700; font-display: swap; src: url(/assets/fonts/bricolage-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Bricolage Grotesque"; font-weight: 600 700; font-display: swap; src: url(/assets/fonts/bricolage-latin-ext.woff2) format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: Geist; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/geist-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: Geist; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/geist-latin-ext.woff2) format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  /* A study notebook: cool paper, blue-black ink, one cobalt for actions,
+     and highlighter yellow for anything quoted from a source. */
   :root {
-    --primary: #5645d4;
-    --primary-pressed: #4534b3;
+    color-scheme: light;
+    --primary: #3346ff;
+    --primary-pressed: #2232d9;
+    --on-primary: #ffffff;
     --canvas: #ffffff;
-    --surface: #f6f5f4;
-    --hairline: #e5e3df;
-    --hairline-soft: #ede9e4;
-    --hairline-strong: #c8c4be;
-    --ink-deep: #000000;
-    --ink: #1a1a1a;
-    --charcoal: #37352f;
-    --slate: #5d5b54;
-    --stone: #a4a097;
-    --tint-mint: #d9f3e1;
-    --tint-yellow: #fef7d6;
-    --tint-rose: #fde0ec;
-    --tint-lavender: #e6e0f5;
-    --error: #e03131;
+    --surface: #f3f5f9;
+    --hairline: #e0e4ed;
+    --hairline-soft: #e9ecf3;
+    --hairline-strong: #c3c9d6;
+    --ink-deep: #0b1020;
+    --ink: #141a2b;
+    --charcoal: #2c3346;
+    --slate: #5a6378;
+    --stone: #9aa1b2;
+    --tint-mint: #d7f5e6;
+    --tint-yellow: #fff4c2;
+    --tint-rose: #ffe0e4;
+    --tint-lavender: #e5e8ff;
+    --tint-lavender-ink: #1f2a9e;
+    --highlight: #ffe45c;
+    --on-highlight: #141a2b;
+    --error: #d92d3b;
+    --dot: rgba(20, 26, 43, 0.08);
+    --shadow: 0 16px 40px -16px rgba(11, 16, 32, 0.3);
+    --display: "Bricolage Grotesque", Geist, system-ui, sans-serif;
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --primary: #7d8bff;
+    --primary-pressed: #9aa5ff;
+    --on-primary: #0b1020;
+    --canvas: #11151f;
+    --surface: #0b0e16;
+    --hairline: #232a3b;
+    --hairline-soft: #1a2030;
+    --hairline-strong: #363f56;
+    --ink-deep: #eef1fa;
+    --ink: #e6eaf5;
+    --charcoal: #c9cfdd;
+    --slate: #959db1;
+    --stone: #5f677c;
+    --tint-mint: #12382a;
+    --tint-yellow: #362f0c;
+    --tint-rose: #431520;
+    --tint-lavender: #1e2452;
+    --tint-lavender-ink: #c5cbff;
+    --error: #ff6b76;
+    --dot: rgba(230, 234, 245, 0.06);
+    --shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.8);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0; overflow: hidden; background: var(--canvas); color: var(--ink);
-    font: 400 16px/1.55 Inter, -apple-system, system-ui, "Segoe UI", Helvetica, sans-serif;
+    font: 400 16px/1.55 Geist, -apple-system, system-ui, "Segoe UI", Helvetica, sans-serif;
   }
   button, input, select, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   button:disabled { cursor: wait; opacity: 0.6; }
   select:disabled { cursor: not-allowed; opacity: 0.6; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  h2 { font-size: 18px; font-weight: 600; line-height: 1.4; margin: 0; }
+  h1, h2 { font-family: var(--display); letter-spacing: -0.01em; }
+  h2 { font-size: 19px; font-weight: 700; line-height: 1.35; margin: 0; }
   p { margin: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -48,30 +94,77 @@
     display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px;
     border-bottom: 1px solid var(--hairline); background: var(--canvas);
   }
-  .logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--primary); color: #fff; }
-  .brand { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .logo { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--ink-deep); color: var(--canvas); overflow: hidden; }
+  .logo::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 6px; height: 5px; border-radius: 2px; background: var(--highlight); opacity: 0.9; }
+  .logo svg { position: relative; z-index: 1; }
+  .brand { font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
   .brand-note { margin-left: auto; font-size: 13px; color: var(--slate); }
 
   /* Account menu (top bar) and sign-in screen. While the session is checked, neither shows. */
-  .account { position: relative; margin-left: 12px; }
+  .account { display: flex; align-items: center; gap: 6px; margin-left: 12px; }
   .account-button {
-    display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%;
-    background: var(--tint-lavender); color: var(--primary-pressed); font-weight: 600; font-size: 14px;
+    display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid var(--canvas); border-radius: 50%;
+    background: var(--tint-lavender); color: var(--tint-lavender-ink); font-weight: 600; font-size: 14px; overflow: hidden;
+    box-shadow: 0 0 0 1px var(--hairline-strong);
   }
-  .account .menu { position: absolute; right: 0; top: 44px; z-index: 20; min-width: 240px; margin: 0; }
-  .account .menu a { display: block; padding: 10px 12px; border-radius: 6px; color: var(--ink); font-size: 14px; text-decoration: none; }
-  .account .menu a:hover { background: var(--surface); }
-  .account .menu .danger { color: var(--error); }
-  .account-email { padding: 8px 12px 10px; border-bottom: 1px solid var(--hairline); margin-bottom: 4px; font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
-  .signin { display: none; min-height: calc(100dvh - 52px); place-items: center; padding: 24px 16px; background: var(--surface); }
-  .signin-card { max-width: 440px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: 16px; padding: 32px 28px; }
-  .signin-card h1 { font-size: 26px; line-height: 1.25; margin: 0 0 12px; }
-  .signin-card p { color: var(--charcoal); }
-  .signin-card .primary { display: inline-flex; align-items: center; gap: 10px; margin: 24px 0 16px; text-decoration: none; min-height: 44px; }
+  .account-button img, .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .theme-button svg { display: none; }
+  [data-theme="light"] .theme-button .moon, [data-theme="dark"] .theme-button .sun { display: block; }
+
+  /* Profile: a sheet that slides in from the right. */
+  .profile {
+    position: fixed; inset: 0 0 0 auto; width: min(400px, 100vw); height: 100dvh; max-height: none; margin: 0 0 0 auto;
+    padding: 0; border: 0; border-left: 1px solid var(--hairline); background: var(--canvas); color: var(--ink); box-shadow: var(--shadow);
+  }
+  .profile[open] { display: flex; flex-direction: column; animation: slide-in 220ms ease-out; }
+  .profile::backdrop { background: rgba(11, 16, 32, 0.45); }
+  @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
+  .profile-head { position: relative; padding: 28px 24px 24px; background: var(--surface) radial-gradient(var(--dot) 1px, transparent 1.4px) 0 0 / 18px 18px; border-bottom: 1px solid var(--hairline); }
+  .profile-head .icon-button { position: absolute; top: 12px; right: 12px; }
+  .avatar {
+    display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; overflow: hidden;
+    background: var(--tint-lavender); color: var(--tint-lavender-ink); font: 700 30px/1 var(--display);
+    box-shadow: 0 0 0 4px var(--canvas), 0 0 0 5px var(--hairline-strong);
+  }
+  .profile-name { margin: 16px 0 2px; font: 700 24px/1.2 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .profile-email { color: var(--slate); font-size: 14px; overflow-wrap: anywhere; }
+  .profile-since { margin-top: 10px; font-size: 13px; color: var(--slate); }
+  .profile-body { flex: 1; overflow-y: auto; padding: 8px 24px 24px; }
+  .profile h3 { margin: 20px 0 10px; font-size: 14px; font-weight: 600; color: var(--charcoal); }
+  .meter + .meter { margin-top: 16px; }
+  .meter-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; }
+  .meter-row strong { font: 700 20px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .meter-row strong span { font-family: Geist, system-ui, sans-serif; font-size: 13px; font-weight: 400; color: var(--slate); }
+  .meter .bar { height: 8px; margin-top: 8px; }
+  .meter .bar.full span { background: var(--error); }
+  .profile-links { display: grid; gap: 2px; margin: 0 -8px; }
+  .profile-links a { padding: 10px 8px; border-radius: 8px; color: var(--ink); font-size: 14px; text-decoration: none; }
+  .profile-links a:hover { background: var(--surface); }
+  .profile-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--hairline); }
+  .profile-foot .secondary { flex: 1; }
+  .danger-button { border: 0; background: none; color: var(--error); font-size: 14px; font-weight: 500; padding: 10px 4px; }
+  .danger-button:hover { text-decoration: underline; }
+
+  /* Sign-in: the pitch on the left, a sample of the product on the right. */
+  .signin {
+    display: none; min-height: calc(100dvh - 52px); align-items: center; justify-content: center; gap: 56px; padding: 40px 24px;
+    background: var(--surface) radial-gradient(var(--dot) 1px, transparent 1.4px) 0 0 / 22px 22px;
+  }
+  .signin-card { max-width: 460px; }
+  .signin-card h1 { font-size: clamp(36px, 5vw, 56px); font-weight: 700; line-height: 1.02; letter-spacing: -0.03em; margin: 0 0 18px; }
+  .signin-card p { color: var(--charcoal); font-size: 17px; max-width: 42ch; }
+  .signin-card .primary { display: inline-flex; align-items: center; gap: 10px; margin: 28px 0 16px; text-decoration: none; min-height: 48px; padding: 12px 22px; font-size: 15px; border-radius: 12px; }
   .signin-card .meta a { color: var(--slate); }
-  body.checking .app, body.checking .mobile-tabs, body.checking .account,
-  body.signed-out .app, body.signed-out .mobile-tabs, body.signed-out .account { display: none !important; }
-  body.signed-out .signin { display: grid; }
+  .sample { width: min(380px, 100%); display: grid; gap: 12px; }
+  .sample .user p { background: var(--canvas); border: 1px solid var(--hairline); }
+  .sample-answer { background: var(--canvas); border: 1px solid var(--hairline); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow); font-size: 15px; }
+  .sample-answer mark { background: linear-gradient(transparent 12%, var(--highlight) 12%, var(--highlight) 88%, transparent 88%); color: var(--on-highlight); padding: 0 2px; }
+  .sample-quiz { display: flex; align-items: center; gap: 12px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: 16px; padding: 12px 16px; font-size: 14px; color: var(--charcoal); }
+  .sample-quiz .badge { flex: none; }
+  .sample .source-chip { min-height: 0; }
+  body.checking .app, body.checking .mobile-tabs, body.checking #account-button,
+  body.signed-out .app, body.signed-out .mobile-tabs, body.signed-out #account-button { display: none !important; }
+  body.signed-out .signin { display: flex; }
 
   /* Layout: three panels, each scrolls on its own. */
   .app { display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; height: calc(100vh - 52px); height: calc(100dvh - 52px); }
@@ -81,7 +174,7 @@
   .side { background: var(--surface); padding: 20px 16px; overflow-wrap: anywhere; }
   #sources { border-right: 1px solid var(--hairline); }
   #study { border-left: 1px solid var(--hairline); }
-  .chat { display: flex; flex-direction: column; overflow: hidden; background: var(--canvas); }
+  .chat { display: flex; flex-direction: column; overflow: hidden; background: var(--canvas) radial-gradient(var(--dot) 1px, transparent 1.4px) 0 0 / 22px 22px; }
   .mobile-tabs { display: none; }
 
   /* Shared controls */
@@ -89,7 +182,8 @@
     min-height: 40px; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; line-height: 1.3;
     transition: background-color 150ms ease; white-space: nowrap; flex: none;
   }
-  .primary { background: var(--primary); color: #fff; border: 0; }
+  .primary { background: var(--primary); color: var(--on-primary); border: 0; }
+  .primary:hover { background: var(--primary-pressed); }
   .primary:active { background: var(--primary-pressed); }
   .secondary { background: var(--canvas); color: var(--ink); border: 1px solid var(--hairline-strong); }
   .icon-button {
@@ -163,7 +257,7 @@
   .doc-name { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .type {
     flex: none; font-size: 12px; font-weight: 600; line-height: 1.4; padding: 2px 8px; border-radius: 6px;
-    background: var(--tint-lavender); color: #391c57;
+    background: var(--tint-lavender); color: var(--tint-lavender-ink);
   }
 
   /* Chat */
@@ -172,7 +266,7 @@
   .thread { flex: 1; overflow-y: auto; }
   .thread-inner { max-width: 720px; margin: 0 auto; padding: 32px 16px 16px; }
   .welcome { text-align: center; padding-top: 12vh; }
-  .welcome h2 { font-size: 22px; line-height: 1.3; margin-bottom: 8px; }
+  .welcome h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 10px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
   .chip {
     padding: 8px 14px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--canvas);
@@ -181,7 +275,7 @@
   .chip:hover { background: var(--surface); }
   .message { margin-bottom: 24px; overflow-wrap: anywhere; }
   .user { display: flex; justify-content: flex-end; }
-  .user p { max-width: 85%; background: var(--surface); border-radius: 18px 18px 4px 18px; padding: 10px 16px; white-space: pre-wrap; }
+  .user p { max-width: 85%; background: var(--tint-lavender); color: var(--ink); border-radius: 18px 18px 4px 18px; padding: 10px 16px; white-space: pre-wrap; }
   .answer-text p { margin: 0 0 8px; }
   .answer-text ul, .answer-text ol { margin: 4px 0 10px; padding-left: 22px; }
   .answer-text li + li { margin-top: 4px; }
@@ -193,9 +287,10 @@
     background: var(--canvas); font-size: 13px; font-weight: 500; color: var(--slate);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .source-chip[aria-expanded="true"] { background: var(--ink-deep); color: #fff; border-color: var(--ink-deep); }
+  .source-chip:hover { border-color: var(--stone); color: var(--ink); }
+  .source-chip[aria-expanded="true"] { background: var(--highlight); color: var(--on-highlight); border-color: var(--highlight); }
   .passage {
-    margin-top: 8px; background: var(--surface); border-radius: 8px; padding: 12px 14px;
+    margin-top: 8px; background: var(--surface); border-left: 3px solid var(--highlight); border-radius: 0 10px 10px 0; padding: 12px 14px;
     font-size: 14px; color: var(--charcoal); white-space: pre-wrap; overflow-wrap: anywhere;
   }
   .passage .meta { display: block; margin-bottom: 4px; font-weight: 500; }
@@ -208,13 +303,14 @@
   .composer-box {
     max-width: 720px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px;
     border: 1px solid var(--hairline-strong); border-radius: 20px; padding: 6px 6px 6px 16px; background: var(--canvas);
+    box-shadow: var(--shadow);
   }
-  .composer-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+  .composer-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--shadow); }
   .composer textarea {
     flex: 1; border: 0; padding: 8px 0; resize: none; line-height: 24px; max-height: 164px; outline: none;
   }
   .composer textarea:focus { box-shadow: none; }
-  .send { width: 40px; height: 40px; border-radius: 8px; background: var(--primary); color: #fff; }
+  .send { width: 40px; height: 40px; border-radius: 12px; background: var(--primary); color: var(--on-primary); }
   .send:hover { background: var(--primary-pressed); }
 
   /* Study */
@@ -223,7 +319,7 @@
     min-height: 32px; padding: 4px 14px; border-radius: 9999px; border: 1px solid var(--hairline);
     background: transparent; color: var(--slate); font-size: 14px; font-weight: 500;
   }
-  .tabs button[aria-selected="true"] { background: var(--ink-deep); color: #fff; border-color: var(--ink-deep); }
+  .tabs button[aria-selected="true"] { background: var(--ink-deep); color: var(--canvas); border-color: var(--ink-deep); }
   .badge { display: inline-block; border-radius: 9999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--charcoal); }
   .score-0 { background: var(--tint-rose); }
   .score-1 { background: var(--tint-yellow); }
@@ -238,7 +334,7 @@
   .topic-list { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--hairline); }
   .topic-list li { padding: 6px 0; border: 0; font-size: 14px; }
   .quote {
-    margin: 0; padding: 10px 14px; border-left: 3px solid var(--primary); background: var(--tint-lavender);
+    margin: 0; padding: 10px 14px; border-left: 3px solid var(--highlight); background: var(--tint-yellow);
     border-radius: 0 8px 8px 0; font-size: 14px; color: var(--charcoal); white-space: pre-wrap;
   }
   .link-button { border: 0; background: none; padding: 0; color: var(--primary); font-size: 14px; font-weight: 500; text-decoration: underline; }
@@ -262,6 +358,7 @@
     #sources, #study { border: 0; }
     .brand-note { display: none; }
     .account { margin-left: auto; }
+    .signin { flex-direction: column; justify-content: flex-start; gap: 32px; padding: 32px 20px; }
     .account-button { width: 44px; height: 44px; }
     .icon-button { width: 44px; height: 44px; }
     .source-chip, .doc-open, .doc-old { min-height: 44px; }
@@ -297,28 +394,66 @@
   <span class="brand">Study assistant</span>
   <span class="brand-note">Answers come only from your sources</span>
   <div class="account">
-    <button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-menu" aria-label="Account"></button>
-    <div id="account-menu" class="menu" hidden>
-      <p id="account-email" class="account-email"></p>
-      <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
-      <a href="/terms" target="_blank" rel="noopener">Terms of use</a>
-      <button id="sign-out" type="button">Sign out</button>
-      <button id="delete-account" class="danger" type="button">Delete account and all data</button>
-    </div>
+    <button id="theme-button" class="icon-button theme-button" type="button" aria-label="Switch light or dark theme" title="Light or dark">
+      <svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <button id="account-button" class="account-button" type="button" aria-haspopup="dialog" aria-controls="profile" aria-label="Your profile"></button>
   </div>
 </header>
 
+<dialog id="profile" class="profile" aria-labelledby="profile-name">
+  <div class="profile-head">
+    <button id="profile-close" class="icon-button" type="button" aria-label="Close profile">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div id="profile-avatar" class="avatar" aria-hidden="true"></div>
+    <h2 id="profile-name" class="profile-name"></h2>
+    <p id="profile-email" class="profile-email"></p>
+    <p id="profile-since" class="profile-since"></p>
+  </div>
+  <div class="profile-body">
+    <h3>Today</h3>
+    <div class="meter">
+      <div class="meter-row"><span>AI requests</span><strong id="usage-ai"></strong></div>
+      <div id="usage-ai-bar" class="bar"><span></span></div>
+    </div>
+    <div class="meter">
+      <div class="meter-row"><span>Sources in your library</span><strong id="usage-sources"></strong></div>
+      <div id="usage-sources-bar" class="bar"><span></span></div>
+    </div>
+    <p class="meta" style="margin-top: 12px">The AI request count starts again at midnight UTC.</p>
+    <h3>Your data</h3>
+    <div class="profile-links">
+      <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+      <a href="/terms" target="_blank" rel="noopener">Terms of use</a>
+    </div>
+  </div>
+  <div class="profile-foot">
+    <button id="sign-out" class="secondary" type="button">Sign out</button>
+    <button id="delete-account" class="danger-button" type="button">Delete account and all data</button>
+  </div>
+</dialog>
+
 <section id="signin" class="signin" aria-labelledby="signin-title">
   <div class="signin-card">
-    <h1 id="signin-title">Study from your own notes</h1>
+    <h1 id="signin-title">Study from your own notes.</h1>
     <p>Add PDFs, web pages and YouTube videos. Ask questions and get answers with page citations,
       then practise with quizzes that are graded for you and come back when it is time to review.</p>
     <p id="signin-error" class="status error" role="alert" hidden>Sign-in did not work. Use a Google account with a verified email address, then try again.</p>
     <a class="primary" href="/auth/login">
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path fill="#5645d4" d="M17.6 12.2c0-.4 0-.8-.1-1.2H12v2.3h3.1a2.7 2.7 0 0 1-1.1 1.7v1.5h1.9c1.1-1 1.7-2.5 1.7-4.3z"/><path fill="#5645d4" d="M12 18c1.6 0 2.9-.5 3.9-1.4L14 15c-.5.4-1.2.6-2 .6a3.5 3.5 0 0 1-3.3-2.4H6.8v1.6A6 6 0 0 0 12 18z"/><path fill="#5645d4" d="M8.7 13.2a3.6 3.6 0 0 1 0-2.4V9.2H6.8a6 6 0 0 0 0 5.6z"/><path fill="#5645d4" d="M12 8.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 6.8 9.2l1.9 1.6A3.5 3.5 0 0 1 12 8.4z"/></svg>
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path fill="#3346ff" d="M17.6 12.2c0-.4 0-.8-.1-1.2H12v2.3h3.1a2.7 2.7 0 0 1-1.1 1.7v1.5h1.9c1.1-1 1.7-2.5 1.7-4.3z"/><path fill="#3346ff" d="M12 18c1.6 0 2.9-.5 3.9-1.4L14 15c-.5.4-1.2.6-2 .6a3.5 3.5 0 0 1-3.3-2.4H6.8v1.6A6 6 0 0 0 12 18z"/><path fill="#3346ff" d="M8.7 13.2a3.6 3.6 0 0 1 0-2.4V9.2H6.8a6 6 0 0 0 0 5.6z"/><path fill="#3346ff" d="M12 8.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 6.8 9.2l1.9 1.6A3.5 3.5 0 0 1 12 8.4z"/></svg>
       Sign in with Google
     </a>
     <p class="meta">By signing in, you agree to the <a href="/terms">terms of use</a> and the <a href="/privacy">privacy policy</a>.</p>
+  </div>
+  <div class="sample" aria-label="Example of an answer and a graded quiz question">
+    <div class="user"><p>Why do plants need light?</p></div>
+    <div class="sample-answer">
+      <p>Light powers the first stage of photosynthesis. It <mark>splits water and makes ATP and NADPH</mark>, which the Calvin cycle then uses to build sugar.</p>
+      <div class="source-chips"><span class="source-chip">Biology notes, p. 12</span></div>
+    </div>
+    <div class="sample-quiz"><span class="badge score-2">2 of 2</span><span>Quiz: you named both products of the light reactions.</span></div>
   </div>
 </section>
 
@@ -851,7 +986,7 @@ function pdfButton(documentId, page, quote) {
   return button;
 }
 
-const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+const PDFJS = "/assets/pdfjs/";  // PDF.js 3.11.174 (Apache 2.0), served by this app
 let pdfjsReady = null;
 const viewer = { pdf: null, documentId: null, page: 1, quote: "", opener: null, renders: 0, opens: 0, zoom: 1 };
 
@@ -861,7 +996,6 @@ function loadPdfjs() {
     const script = el("script", {
       src: `${PDFJS}pdf.min.js`,
       integrity: "sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e",
-      crossOrigin: "anonymous",
     });
     script.onload = () => {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS}pdf.worker.min.js`;
@@ -1043,7 +1177,7 @@ function gradingCard(item, documentId, heading, onNext, onGraded) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     busy(submit, status, "Grading your answer…", async () => {
-      const grade = await api("POST", "/quiz/grade", { question: item.question, chunk_id: item.chunk_id, answer: answer.value });
+      const grade = await api("POST", "/quiz/grade", { question: item.question, chunk_id: item.chunk_id, answer: answer.value, key_points: item.key_points || [] });
       if (onGraded) onGraded(grade.score, answer.value);
       answer.readOnly = true;
       submit.hidden = true;
@@ -1246,21 +1380,48 @@ function showSignIn() {
   $("#signin-error").hidden = new URLSearchParams(location.search).get("signin") !== "failed";
 }
 
-function closeAccountMenu() {
-  $("#account-menu").hidden = true;
-  $("#account-button").setAttribute("aria-expanded", "false");
+function fillAvatar(element, account) {
+  element.replaceChildren();
+  element.textContent = (account.name || account.email).trim().charAt(0).toUpperCase();
+  if (!account.picture?.startsWith("https://")) return;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.referrerPolicy = "no-referrer";  // Google refuses some picture requests that carry a referrer
+  image.onload = () => { element.textContent = ""; element.append(image); };
+  image.src = account.picture;
 }
 
-$("#account-button").addEventListener("click", () => {
-  const menu = $("#account-menu");
-  menu.hidden = !menu.hidden;
-  $("#account-button").setAttribute("aria-expanded", String(!menu.hidden));
+function fillMeter(id, used, limit) {
+  $(`#${id}`).innerHTML = `${used} <span>of ${limit}</span>`;
+  const bar = $(`#${id}-bar`);
+  bar.classList.toggle("full", used >= limit);
+  bar.firstElementChild.style.width = `${Math.min(100, (100 * used) / limit)}%`;
+}
+
+function fillProfile(account) {
+  fillAvatar($("#account-button"), account);
+  fillAvatar($("#profile-avatar"), account);
+  $("#account-button").title = account.email;
+  $("#profile-name").textContent = account.name || account.email.split("@")[0];
+  $("#profile-email").textContent = account.email;
+  const since = new Date(account.member_since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  $("#profile-since").textContent = `Member since ${since}`;
+  fillMeter("usage-ai", account.ai_requests_today, account.daily_ai_limit);
+  fillMeter("usage-sources", account.sources, account.max_sources);
+}
+
+$("#account-button").addEventListener("click", async () => {
+  $("#profile").showModal();
+  try { fillProfile(await api("GET", "/account")); } catch { /* 401: api() shows sign-in */ }
 });
-document.addEventListener("click", (event) => {
-  if (!event.target.closest(".account")) closeAccountMenu();
+$("#profile-close").addEventListener("click", () => $("#profile").close());
+$("#profile").addEventListener("click", (event) => {
+  if (event.target === $("#profile")) $("#profile").close();  // a click on the dimmed backdrop
 });
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("#account-menu").hidden) { closeAccountMenu(); $("#account-button").focus(); }
+$("#theme-button").addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
 });
 $("#sign-out").addEventListener("click", async () => {
   await api("POST", "/auth/logout").catch(() => null);
@@ -1285,9 +1446,7 @@ async function start() {
   }
   document.body.className = "";
   if (location.search) history.replaceState(null, "", "/");
-  $("#account-email").textContent = account.email;
-  $("#account-button").textContent = (account.name || account.email).trim().charAt(0).toUpperCase();
-  $("#account-button").title = account.email;
+  fillProfile(account);
   // Documents first, so saved source chips can show their file names.
   await loadDocuments();
   await loadChat();
