@@ -290,6 +290,7 @@ class GradeRequest(BaseModel):
     answer: str = Field(pattern=r"\S", max_length=MAX_INPUT_CHARS)  # at least one character that is not a space
     # The page sends back the key points the quiz gave, so the grader knows what a full answer has.
     key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
+    quote: str | None = Field(default=None, max_length=1000)
 
 
 class ReviewItem(BaseModel):
@@ -302,6 +303,8 @@ class ReviewItem(BaseModel):
     attempted_at: str
     attempt_count: int
     missing_points: list[str] = []
+    quote: str | None = None
+    key_points: list[str] = []
 
 
 class DueItem(ReviewItem):
@@ -336,6 +339,7 @@ class ProgressItem(BaseModel):
     mastery: float = 0.0
     questions_mastered: int = 0
     questions_to_review: int = 0
+    weak_parts: int = 0
     topics: list[TopicProgress] = []
 
 
@@ -1061,6 +1065,7 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     learning.save_attempt(
         request.app.state.db_path, user_id, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback, result.missing_points,
+        body.quote, body.key_points,
     )
     return result
 
@@ -1068,6 +1073,15 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
 @app.get("/review")
 def review(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> list[ReviewItem]:
     return learning.review_items(request.app.state.db_path, user_id_of(request), limit)
+
+
+@app.get("/history")
+def history(
+    request: Request,
+    score: int | None = Query(default=None, ge=0, le=2),
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[ReviewItem]:
+    return learning.history_items(request.app.state.db_path, user_id_of(request), score, limit)
 
 
 @app.get("/chat")
@@ -1127,6 +1141,7 @@ def progress(request: Request) -> list[ProgressItem]:
             mastery=mastery(chunk_ids, latest) if chunk_ids else 0.0,
             questions_mastered=counts["mastered"],
             questions_to_review=counts["to_review"],
+            weak_parts=sum(latest.get(chunk_id, 2) < 2 for chunk_id in chunk_ids),
             topics=[
                 TopicProgress(
                     title=title,

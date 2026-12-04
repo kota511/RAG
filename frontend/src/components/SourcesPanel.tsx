@@ -15,15 +15,18 @@ const TYPE_LOOK = {
   Web: { Icon: GlobeIcon, tint: "bg-emerald-500/10 text-emerald-300" },
 };
 
-function SourceRow({ doc, progress, onDelete, onOldPdf }: {
-  doc: DocumentSummary; progress?: ProgressItem; onDelete: () => void; onOldPdf: () => void;
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function SourceRow({ doc, progress, busy, onDelete, onOldPdf }: {
+  doc: DocumentSummary; progress?: ProgressItem; busy: boolean; onDelete: () => void; onOldPdf: () => void;
 }) {
   const { openPdf } = useLibrary();
   const name = doc.filename || doc.document_id;
   const type = typeLabel(doc);
   const { Icon, tint } = TYPE_LOOK[type];
   const title = <span className="block truncate text-sm font-semibold text-slate-100">{name}</span>;
-  const meta = <span className="mt-1 block text-xs text-slate-400">{type} · {doc.chunk_count} {doc.chunk_count === 1 ? "part" : "parts"}</span>;
+  const topics = doc.topics.length ? ` · ${count(doc.topics.length, "topic")}` : "";
+  const meta = <span className="mt-1 block text-xs text-slate-400">{type} · {count(doc.chunk_count, "part")}{topics}</span>;
   return (
     <li className="group rounded-lg border border-transparent p-3 transition-colors hover:border-ink-600 hover:bg-ink-800">
       <div className="flex items-start gap-3">
@@ -37,7 +40,7 @@ function SourceRow({ doc, progress, onDelete, onOldPdf }: {
         ) : (
           <span className="min-w-0 flex-1" title={name}>{title}{meta}</span>
         )}
-        <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete"
+        <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete" disabled={busy}
           className="icon-btn -mr-1 h-8 w-8 hover:text-wrong focus:opacity-100 lg:opacity-0 lg:group-hover:opacity-100">
           <TrashIcon />
         </button>
@@ -72,6 +75,17 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
     else setLinkKind(kind);
   }
 
+  // The upload reply has no topics, so read the new source from the reloaded list.
+  async function addSource(message: string, send: () => Promise<{ document_id: string }>) {
+    let found = "";
+    await task.run(message, async () => {
+      const added = await send();
+      const doc = (await reload())?.find((item) => item.document_id === added.document_id);
+      if (doc?.topics.length) found = `Found ${count(doc.topics.length, "topic")} in "${doc.filename || doc.document_id}".`;
+    });
+    if (found) task.show(found);
+  }
+
   function upload(file: File) {
     if (file.size > 10 * 1024 * 1024) {
       task.show(TOO_LARGE, "error");
@@ -79,19 +93,16 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
     }
     const body = new FormData();
     body.append("file", file);
-    task.run(`Reading ${file.name}…`, async () => {
-      await api("POST", "/documents", body);
-      await reload();
-    });
+    addSource(`Reading ${file.name}…`, () => api<{ document_id: string }>("POST", "/documents", body));
   }
 
   function addLink(event: React.FormEvent) {
     event.preventDefault();
-    task.run("Fetching the link…", async () => {
-      await api("POST", `/documents/${linkKind}`, { url: link });
+    addSource("Fetching the link…", async () => {
+      const added = await api<{ document_id: string }>("POST", `/documents/${linkKind}`, { url: link });
       setLink("");
       setLinkKind(null);
-      await reload();
+      return added;
     });
   }
 
@@ -161,7 +172,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
       </div>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {shown.map((doc) => (
-          <SourceRow key={doc.document_id} doc={doc} onDelete={() => remove(doc)}
+          <SourceRow key={doc.document_id} doc={doc} busy={task.busy} onDelete={() => remove(doc)}
             progress={progress.find((row) => row.document_id === doc.document_id)}
             onOldPdf={() => task.show(`"${doc.filename}" was added before PDFs could be opened. Delete it and upload it again to view it.`)} />
         ))}

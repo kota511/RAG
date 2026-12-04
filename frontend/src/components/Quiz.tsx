@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
 import { percent } from "../format";
 import { documentName, useLibrary } from "../library";
@@ -9,11 +9,15 @@ import { CloseIcon, PlayIcon, RetryIcon } from "./Icons";
 
 const MODES: { value: QuizMode; label: string; hint: string }[] = [
   { value: "spread", label: "Whole source", hint: "Questions spread over the whole source, from start to end." },
-  { value: "new", label: "New material", hint: "Only the parts you were not quizzed on yet." },
+  { value: "deep", label: "Not done yet", hint: "The next parts you have never answered, in reading order." },
   { value: "weak", label: "Weak spots", hint: "The parts you got wrong or partly right." },
-  { value: "deep", label: "Deep pass", hint: "The next parts you have not done, in reading order." },
-  { value: "topic", label: "One topic", hint: "One topic or chapter of one source." },
+  { value: "topic", label: "One topic", hint: "All questions from one topic or chapter of one source." },
 ];
+
+const WHY_OFF = {
+  deep: "Every part is covered already.",
+  weak: "No wrong or partly right answers yet.",
+} as const;
 
 const DEPTHS: { value: QuizDepth; label: string }[] = [
   { value: "mixed", label: "Mixed" },
@@ -30,9 +34,9 @@ const MAX_QUIZ_SOURCES = 20;
 const ANSWER_ID = "quiz-answer";
 
 const SIZES = [
-  { value: "5", label: "Quick · 5" },
-  { value: "10", label: "Standard · 10" },
-  { value: "full", label: "Full · 1 per part" },
+  { value: "5", label: "Quick", count: "5 questions" },
+  { value: "10", label: "Standard", count: "10 questions" },
+  { value: "full", label: "Full", count: "1 per part" },
 ];
 
 export interface Quiz {
@@ -45,22 +49,59 @@ export interface Quiz {
 let nextQuizId = 0;
 
 /** One choice in a grid of radio buttons, drawn as a tile. */
-function Choice({ name, checked, disabled = false, onChange, children }: {
-  name: string; checked: boolean; disabled?: boolean; onChange: () => void; children: React.ReactNode;
+function Choice({ name, checked, disabled = false, bare = false, onChange, children }: {
+  name: string; checked: boolean; disabled?: boolean; bare?: boolean; onChange: () => void; children: React.ReactNode;
 }) {
   return (
-    <label className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold ${disabled
+    <label className={`flex items-center gap-2 rounded-lg border py-2.5 text-sm font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-500 ${bare ? "px-2 sm:px-3" : "px-3"} ${disabled
       ? "cursor-not-allowed border-ink-700 text-slate-500"
       : checked ? "border-accent-500 bg-accent-500/10 text-white" : "border-ink-600 text-slate-300 hover:bg-ink-700"}`}>
-      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} className="accent-accent-500" />
+      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} className={bare ? "sr-only" : "accent-accent-500"} />
       {children}
     </label>
   );
 }
 
+/** A styled topic list (not a native select). Keys work on the button and on the list. */
+function TopicPicker({ topics, value, onPick }: { topics: string[]; value: string; onPick: (topic: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  function pick(topic: string) {
+    onPick(topic);
+    setOpen(false);
+  }
+  function onKeyDown(event: KeyboardEvent) {
+    if (!open) return;  // closed: the button opens with a normal click
+    const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (move) setActive((active + move + topics.length) % topics.length);
+    else if (event.key === "Enter" || event.key === " ") pick(topics[active]);
+    else if (event.key === "Escape") setOpen(false);  // the cancelled key keeps the modal dialog open
+    else return;
+    event.preventDefault();
+  }
+  return (
+    <div className="relative mt-2" onKeyDown={onKeyDown}>
+      <button type="button" className="field flex items-center justify-between text-left" aria-haspopup="listbox" aria-expanded={open}
+        onClick={() => { setActive(Math.max(0, topics.indexOf(value))); setOpen(!open); }}>
+        <span className="truncate">{value}</span><span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <ul role="listbox" aria-label="Topic" className="panel-card absolute z-10 mt-1 max-h-48 w-full overflow-y-auto p-1">
+          {topics.map((title, i) => (
+            <li key={title} role="option" aria-selected={title === value} onClick={() => pick(title)}
+              className={`flex min-h-11 cursor-pointer items-center rounded-md px-3 py-2.5 text-sm text-slate-200 ${i === active ? "bg-ink-700" : ""} ${title === value ? "font-semibold text-white" : ""}`}>
+              {title}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** The "New practice quiz" dialog. */
 export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: () => void; onStart: (quiz: Quiz) => void }) {
-  const { documents, reload } = useLibrary();
+  const { documents, progress, reload } = useLibrary();
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState<string[] | null>(null);  // null: not touched yet, so the first source
   const [mode, setMode] = useState<QuizMode>("spread");
@@ -88,8 +129,14 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   const single = chosen.length === 1 ? documents.find((item) => item.document_id === chosen[0]) : undefined;
   const topics = single?.topics ?? [];
   const tooMany = chosen.length > MAX_QUIZ_SOURCES;
-  const topicMode = mode === "topic" && topics.length >= 2;  // one topic is the same as the whole source
-  const effectiveMode: QuizMode = mode === "topic" && !topicMode ? "spread" : mode;
+  const topicOff = topics.length < 2;
+  const topicMode = mode === "topic" && !topicOff;  // one topic is the same as the whole source
+  const rows = chosen.map((id) => progress.find((row) => row.document_id === id));
+  const off: Partial<Record<QuizMode, string>> = {};
+  if (!rows.some((row) => row && row.weak_parts > 0)) off.weak = WHY_OFF.weak;
+  if (!rows.some((row) => !row || row.covered_chunks < row.chunk_count)) off.deep = WHY_OFF.deep;
+  const effectiveMode: QuizMode = (mode === "topic" && !topicMode) || off[mode] ? "spread" : mode;
+  const shownTopic = topics.includes(topic) ? topic : topics[0];
 
   function toggle(id: string) {
     setPicked(chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]);
@@ -98,18 +145,17 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   function start(event: FormEvent) {
     event.preventDefault();
     if (!chosen.length || tooMany || task.busy) return;
-    const chosenTopic = topics.includes(topic) ? topic : topics[0];
     const startedAt = closes.current;
     task.run("Writing quiz questions…", async () => {
       const result = await api<{ questions: QuizItem[] }>("POST", "/quiz", {
         document_ids: chosen,
         count: size === "full" ? null : Number(size),
         mode: effectiveMode,
-        topic: topicMode ? chosenTopic : null,
+        topic: topicMode ? shownTopic : null,
         depth,
       });  // closed meanwhile: task.clear() already made this run stale, so its error is not shown
       if (startedAt !== closes.current) return;  // closed meanwhile: no quiz, no view change
-      const about = topicMode ? chosenTopic : MODES.find((item) => item.value === effectiveMode)!.label.toLowerCase();
+      const about = topicMode ? shownTopic : MODES.find((item) => item.value === effectiveMode)!.label.toLowerCase();
       focusAnswer.current = true;
       onStart({ id: nextQuizId++, documentIds: chosen, about, questions: result.questions });
       reload();  // today's AI usage
@@ -144,7 +190,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
             <div className="mt-2 grid grid-cols-2 gap-2">
               {MODES.map((item) => (
                 <Choice key={item.value} name="quiz-mode" checked={effectiveMode === item.value}
-                  disabled={item.value === "topic" && topics.length < 2} onChange={() => setMode(item.value)}>
+                  disabled={item.value === "topic" ? topicOff : !!off[item.value]} onChange={() => setMode(item.value)}>
                   {item.label}
                 </Choice>
               ))}
@@ -153,14 +199,16 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
               {MODES.find((item) => item.value === effectiveMode)!.hint}
               {chosen.length > 1 && " One topic needs a single source."}
             </p>
+            {(["weak", "deep"] as const).filter((key) => off[key]).map((key) => (
+              <p key={key} className="mt-1 text-xs text-slate-400">{MODES.find((item) => item.value === key)!.label}: {off[key]}</p>
+            ))}
+            {chosen.length === 1 && topicOff && <p className="mt-1 text-xs text-slate-400">One topic needs a source with 2 or more topics.</p>}
           </fieldset>
           {topicMode && (
-            <label className="block">
+            <div>
               <span className="caps">Topic</span>
-              <select value={topics.includes(topic) ? topic : topics[0]} onChange={(event) => setTopic(event.target.value)} className="field mt-2">
-                {topics.map((title) => <option key={title} value={title}>{title}</option>)}
-              </select>
-            </label>
+              <TopicPicker topics={topics} value={shownTopic} onPick={setTopic} />
+            </div>
           )}
           <fieldset>
             <legend className="caps">Kind of questions</legend>
@@ -172,9 +220,11 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
           </fieldset>
           <fieldset>
             <legend className="caps">Length</legend>
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {SIZES.map((item) => (
-                <Choice key={item.value} name="quiz-size" checked={size === item.value} onChange={() => setSize(item.value)}>{item.label}</Choice>
+                <Choice key={item.value} name="quiz-size" bare checked={size === item.value} onChange={() => setSize(item.value)}>
+                  <span className="min-w-0"><span className="block">{item.label}</span><span className="block text-xs font-normal text-slate-400">{item.count}</span></span>
+                </Choice>
               ))}
             </div>
             {size === "full" && <p className="mt-2 text-xs text-slate-400">One question for each part the quiz uses, up to 20.</p>}

@@ -10,7 +10,7 @@ import { ReviewView } from "./components/ReviewView";
 import { SignIn } from "./components/SignIn";
 import { SourcesPanel } from "./components/SourcesPanel";
 import { TopBar, type View } from "./components/TopBar";
-import { LibraryContext, type Library, type PdfTarget } from "./library";
+import { forgetChunks, LibraryContext, type Library, type PdfTarget } from "./library";
 import type { Account, DocumentSummary, DueResponse, ProgressItem } from "./types";
 
 // Phones show one view at a time; "sources" is the source list on its own.
@@ -26,7 +26,7 @@ export function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [progress, setProgress] = useState<ProgressItem[]>([]);
-  const [dueCount, setDueCount] = useState(0);
+  const [dueCount, setDueCount] = useState<number | null>(null);
   const [documentsError, setDocumentsError] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [pdf, setPdf] = useState<PdfTarget | null>(null);
@@ -44,14 +44,17 @@ export function App() {
     loadProgress().catch(() => null);
     loadAccount().catch(() => null);
     try {
-      setDocuments(await api<DocumentSummary[]>("GET", "/documents"));
+      const documents = await api<DocumentSummary[]>("GET", "/documents");
+      setDocuments(documents);
       setDocumentsError("");
+      return documents;
     } catch (error) {
       setDocumentsError((error as Error).message);
     }
   }, [loadAccount, loadProgress]);
 
   useEffect(() => {
+    forgetChunks();
     whenSignedOut(() => setAccount(null));
     loadAccount()
       .then(() => {

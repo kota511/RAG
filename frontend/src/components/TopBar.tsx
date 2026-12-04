@@ -54,7 +54,7 @@ export function TopBar({ account, view, onView, onProfile }: {
                 ? "border-ink-600 bg-ink-700 text-white shadow-glow"
                 : "border-transparent text-slate-400 hover:bg-ink-800 hover:text-white"}`}>
               {label}
-              {id === "review" && dueCount > 0 && (
+              {id === "review" && !!dueCount && (
                 <span className="ml-1.5 rounded-full bg-accent-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent-400"
                   aria-label={`${dueCount} due`}>{dueCount}</span>
               )}

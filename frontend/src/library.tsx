@@ -12,9 +12,9 @@ export interface PdfTarget {
 export interface Library {
   documents: DocumentSummary[];
   progress: ProgressItem[];  // only sources with quiz answers
-  dueCount: number;
-  /** Loads the sources, progress, due count and today's AI usage again (after any change). */
-  reload: () => Promise<void>;
+  dueCount: number | null;  // null until the count is known
+  /** Loads the sources, progress, due count and today's AI usage again (after any change). Gives the sources, or nothing if they failed to load. */
+  reload: () => Promise<DocumentSummary[] | undefined>;
   /** Loads the progress and the due count again; fails if /progress fails (reload hides that). */
   loadProgress: () => Promise<void>;
   openPdf: (target: PdfTarget) => void;
@@ -44,3 +44,6 @@ export function chunkInfo(chunkId: string): Promise<ChunkDetail> {
   }
   return request;
 }
+
+/** Forgets the fetched chunks, so a new app start (or a new user) fetches them again. */
+export const forgetChunks = () => chunkRequests.clear();

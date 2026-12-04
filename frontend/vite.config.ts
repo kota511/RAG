@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 
 // The API paths the FastAPI server answers. In development (npm run dev) Vite sends
 // them on to the server, so the page and the API share one address, as in production.
-const API_PATHS = ["/auth", "/account", "/documents", "/answers", "/chat", "/chunks", "/quiz", "/review", "/due", "/progress", "/privacy", "/terms", "/health"];
+const API_PATHS = ["/auth", "/account", "/documents", "/answers", "/chat", "/chunks", "/quiz", "/review", "/due", "/history", "/progress", "/privacy", "/terms", "/health"];
 const apiTarget = process.env.API_URL ?? "http://localhost:8765";
 
 export default defineConfig({
