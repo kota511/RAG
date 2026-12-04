@@ -44,3 +44,6 @@ export function chunkInfo(chunkId: string): Promise<ChunkDetail> {
   }
   return request;
 }
+
+/** Forgets the fetched chunks, so a new app start (or a new user) fetches them again. */
+export const forgetChunks = () => chunkRequests.clear();

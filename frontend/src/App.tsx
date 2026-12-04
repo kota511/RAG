@@ -10,7 +10,7 @@ import { ReviewView } from "./components/ReviewView";
 import { SignIn } from "./components/SignIn";
 import { SourcesPanel } from "./components/SourcesPanel";
 import { TopBar, type View } from "./components/TopBar";
-import { LibraryContext, type Library, type PdfTarget } from "./library";
+import { forgetChunks, LibraryContext, type Library, type PdfTarget } from "./library";
 import type { Account, DocumentSummary, DueResponse, ProgressItem } from "./types";
 
 // Phones show one view at a time; "sources" is the source list on its own.
@@ -52,6 +52,7 @@ export function App() {
   }, [loadAccount, loadProgress]);
 
   useEffect(() => {
+    forgetChunks();
     whenSignedOut(() => setAccount(null));
     loadAccount()
       .then(() => {

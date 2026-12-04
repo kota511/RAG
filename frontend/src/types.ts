@@ -72,7 +72,7 @@ export interface Grade {
   missing_points: string[];
 }
 
-export interface DueItem {
+export interface ReviewItem {
   question: string;
   chunk_id: string;
   document_id: string;
@@ -82,10 +82,12 @@ export interface DueItem {
   attempted_at: string;
   attempt_count: number;
   missing_points: string[];
+  quote: string | null;
+  key_points: string[];
 }
 
 export interface DueResponse {
-  items: DueItem[];
+  items: ReviewItem[];
   due_count: number;
   next_due_at: string | null;
 }

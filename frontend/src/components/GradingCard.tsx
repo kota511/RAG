@@ -34,13 +34,19 @@ export function PointList({ points, score }: { points: string[]; score: Score })
   );
 }
 
-/** The evidence for a question: the short quote (or the passage), its page and topic, and the PDF. */
+/** Splits `text` around the first match of `quote`, ignoring case and runs of white space. */
+function findQuote(text: string, quote: string): [string, string, string] | null {
+  const words = quote.split(/\s+/).filter(Boolean).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const match = words.length ? new RegExp(words.join("\\s+"), "i").exec(text) : null;
+  if (!match) return null;
+  return [text.slice(0, match.index), match[0], text.slice(match.index + match[0].length)];
+}
+
+/** The evidence for a question: the passage with the quote marked, its page and topic, and the PDF. */
 export function Evidence({ chunkId, documentId, quote }: { chunkId: string; documentId: string; quote?: string | null }) {
   const { documents } = useLibrary();
   const [chunk, setChunk] = useState<ChunkDetail | null>(null);
   const [failed, setFailed] = useState(false);
-  // With a quote the full passage is behind a toggle; without one it is shown.
-  const [showFull, setShowFull] = useState(!quote);
   useEffect(() => {
     chunkInfo(chunkId).then(setChunk, () => setFailed(true));
   }, [chunkId]);
@@ -49,19 +55,17 @@ export function Evidence({ chunkId, documentId, quote }: { chunkId: string; docu
   if (!chunk) return <p className="flex items-center gap-2 text-xs text-slate-400"><span className="spinner" />Loading the source…</p>;
   const name = documents.find((doc) => doc.document_id === documentId)?.filename;
   const where = [name, chunk.page && `page ${chunk.page}`, chunk.topic].filter(Boolean).join(" · ");
+  const parts = quote ? findQuote(chunk.text, quote) : null;
   return (
     <div className="rounded-lg border border-ink-600 bg-ink-900 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-slate-400">From the source{where && ` · ${where}`}</span>
         <PdfButton documentId={documentId} page={chunk.page} quote={quote || chunk.text} />
       </div>
-      {quote && <p className="mt-2 text-sm text-slate-300"><mark className="quote">{quote}</mark></p>}
-      {showFull && <p className="mt-2 text-sm whitespace-pre-line text-slate-300">{chunk.text}</p>}
-      {quote && (
-        <button type="button" className="link-btn mt-2" onClick={() => setShowFull(!showFull)}>
-          {showFull ? "Hide full passage" : "Show full passage"}
-        </button>
-      )}
+      {quote && !parts && <p className="mt-2 text-sm text-slate-300"><mark className="quote">{quote}</mark></p>}
+      <p className="mt-2 text-sm whitespace-pre-line text-slate-300">
+        {parts ? <>{parts[0]}<mark className="quote">{parts[1]}</mark>{parts[2]}</> : chunk.text}
+      </p>
     </div>
   );
 }
@@ -72,6 +76,7 @@ interface Props {
   heading?: string;
   big?: boolean;  // the question as a large title (the running quiz)
   intro?: ReactNode;  // shown between the question and the answer box
+  afterGrade?: ReactNode;  // shown under the grade
   answerId?: string;  // a fixed id for the answer box, so other code can focus it
   onGraded?: (score: Score, answer: string) => void;
   onRetry?: () => void;
@@ -79,7 +84,7 @@ interface Props {
   nextLabel?: string;
 }
 
-export function GradingCard({ item, documentId, heading, big = false, intro, answerId, onGraded, onRetry, onNext, nextLabel = "Next question" }: Props) {
+export function GradingCard({ item, documentId, heading, big = false, intro, afterGrade, answerId, onGraded, onRetry, onNext, nextLabel = "Next question" }: Props) {
   const generatedId = useId();
   const id = answerId ?? generatedId;
   const { reload } = useLibrary();
@@ -97,6 +102,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, ans
         chunk_id: item.chunk_id,
         answer,
         key_points: item.key_points ?? [],
+        quote: item.quote ?? null,
       });
       onGraded?.(result.score, answer);
       setGrade(result);
@@ -134,6 +140,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, ans
             )}
             <div className="mt-5"><Evidence chunkId={item.chunk_id} documentId={documentId} quote={item.quote} /></div>
           </section>
+          {afterGrade}
           {(onRetry || onNext) && (
             <div className="mt-6 flex justify-end gap-3">
               {onRetry && <button type="button" className="btn-secondary h-11" onClick={onRetry}>Try again</button>}

@@ -31,6 +31,11 @@ def init_db(path: str) -> None:
         columns = {row[1] for row in db.execute("PRAGMA table_info(attempts)")}
         if "missing_points" not in columns:
             db.execute("ALTER TABLE attempts ADD COLUMN missing_points TEXT NOT NULL DEFAULT '[]'")
+        # Databases made before the quote and key points were saved get the columns here.
+        if "quote" not in columns:
+            db.execute("ALTER TABLE attempts ADD COLUMN quote TEXT")
+        if "key_points" not in columns:
+            db.execute("ALTER TABLE attempts ADD COLUMN key_points TEXT NOT NULL DEFAULT '[]'")
         db.execute(
             """CREATE TABLE IF NOT EXISTS chat_messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,14 +146,16 @@ def claim_unowned(path: str, user_id: str) -> dict[str, int]:
 def save_attempt(
     path: str, user_id: str, document_id: str, chunk_id: str, question: str,
     answer: str, score: int, feedback: str, missing_points: list[str] = (),
+    quote: str | None = None, key_points: list[str] = (),
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
             "INSERT INTO attempts (user_id, document_id, chunk_id, question, answer, score,"
-            " feedback, attempted_at, missing_points) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " feedback, attempted_at, missing_points, quote, key_points)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (user_id, document_id, chunk_id, question, answer, score, feedback, now,
-             json.dumps(list(missing_points))),
+             json.dumps(list(missing_points)), quote, json.dumps(list(key_points))),
         )
 
 
@@ -210,6 +217,25 @@ def review_items(path: str, user_id: str, limit: int) -> list[dict]:
     return rows
 
 
+def history_items(path: str, user_id: str, score: int | None, limit: int) -> list[dict]:
+    """The latest attempt of each (chunk, question), newest first; `score` filters the latest score."""
+    rows = query(
+        path,
+        """SELECT a.question, a.chunk_id, a.document_id, a.score, a.answer, a.feedback,
+                  a.attempted_at, a.missing_points, a.quote, a.key_points, g.attempt_count
+           FROM attempts a
+           JOIN (SELECT MAX(id) AS id, COUNT(*) AS attempt_count
+                 FROM attempts WHERE user_id = ? GROUP BY chunk_id, question) g ON a.id = g.id
+           WHERE ? IS NULL OR a.score = ?
+           ORDER BY a.id DESC LIMIT ?""",
+        (user_id, score, score, limit),
+    )
+    for row in rows:
+        row["missing_points"] = json.loads(row["missing_points"])
+        row["key_points"] = json.loads(row["key_points"])
+    return rows
+
+
 def latest_score_per_chunk(path: str, user_id: str, document_id: str) -> dict[str, int]:
     """The score of the newest answer for each chunk of a document that was quizzed."""
     rows = query(
@@ -265,6 +291,8 @@ def schedule(path: str, user_id: str) -> list[dict]:
             "answer": latest["answer"],
             "feedback": latest["feedback"],
             "missing_points": json.loads(latest["missing_points"]),
+            "quote": latest["quote"],
+            "key_points": json.loads(latest["key_points"]),
             "attempted_at": latest["attempted_at"],
             "attempt_count": len(attempts),
             "due_at": due_at([a["score"] for a in attempts], latest["attempted_at"]),
