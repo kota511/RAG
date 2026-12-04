@@ -12,7 +12,7 @@ export interface PdfTarget {
 export interface Library {
   documents: DocumentSummary[];
   progress: ProgressItem[];  // only sources with quiz answers
-  dueCount: number;
+  dueCount: number | null;  // null until the count is known
   /** Loads the sources, progress, due count and today's AI usage again (after any change). Gives the sources, or nothing if they failed to load. */
   reload: () => Promise<DocumentSummary[] | undefined>;
   /** Loads the progress and the due count again; fails if /progress fails (reload hides that). */

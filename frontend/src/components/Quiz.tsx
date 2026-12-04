@@ -49,14 +49,14 @@ export interface Quiz {
 let nextQuizId = 0;
 
 /** One choice in a grid of radio buttons, drawn as a tile. */
-function Choice({ name, checked, disabled = false, onChange, children }: {
-  name: string; checked: boolean; disabled?: boolean; onChange: () => void; children: React.ReactNode;
+function Choice({ name, checked, disabled = false, bare = false, onChange, children }: {
+  name: string; checked: boolean; disabled?: boolean; bare?: boolean; onChange: () => void; children: React.ReactNode;
 }) {
   return (
-    <label className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold ${disabled
+    <label className={`flex items-center gap-2 rounded-lg border py-2.5 text-sm font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-500 ${bare ? "px-2 sm:px-3" : "px-3"} ${disabled
       ? "cursor-not-allowed border-ink-700 text-slate-500"
       : checked ? "border-accent-500 bg-accent-500/10 text-white" : "border-ink-600 text-slate-300 hover:bg-ink-700"}`}>
-      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} className="accent-accent-500" />
+      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} className={bare ? "sr-only" : "accent-accent-500"} />
       {children}
     </label>
   );
@@ -129,7 +129,8 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   const single = chosen.length === 1 ? documents.find((item) => item.document_id === chosen[0]) : undefined;
   const topics = single?.topics ?? [];
   const tooMany = chosen.length > MAX_QUIZ_SOURCES;
-  const topicMode = mode === "topic" && topics.length >= 2;  // one topic is the same as the whole source
+  const topicOff = topics.length < 2;
+  const topicMode = mode === "topic" && !topicOff;  // one topic is the same as the whole source
   const rows = chosen.map((id) => progress.find((row) => row.document_id === id));
   const off: Partial<Record<QuizMode, string>> = {};
   if (!rows.some((row) => row && row.weak_parts > 0)) off.weak = WHY_OFF.weak;
@@ -189,7 +190,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
             <div className="mt-2 grid grid-cols-2 gap-2">
               {MODES.map((item) => (
                 <Choice key={item.value} name="quiz-mode" checked={effectiveMode === item.value}
-                  disabled={item.value === "topic" ? topics.length < 2 : !!off[item.value]} onChange={() => setMode(item.value)}>
+                  disabled={item.value === "topic" ? topicOff : !!off[item.value]} onChange={() => setMode(item.value)}>
                   {item.label}
                 </Choice>
               ))}
@@ -201,7 +202,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
             {(["weak", "deep"] as const).filter((key) => off[key]).map((key) => (
               <p key={key} className="mt-1 text-xs text-slate-400">{MODES.find((item) => item.value === key)!.label}: {off[key]}</p>
             ))}
-            {chosen.length === 1 && topics.length < 2 && <p className="mt-1 text-xs text-slate-400">One topic needs a source with 2 or more topics.</p>}
+            {chosen.length === 1 && topicOff && <p className="mt-1 text-xs text-slate-400">One topic needs a source with 2 or more topics.</p>}
           </fieldset>
           {topicMode && (
             <div>
@@ -221,7 +222,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
             <legend className="caps">Length</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {SIZES.map((item) => (
-                <Choice key={item.value} name="quiz-size" checked={size === item.value} onChange={() => setSize(item.value)}>
+                <Choice key={item.value} name="quiz-size" bare checked={size === item.value} onChange={() => setSize(item.value)}>
                   <span className="min-w-0"><span className="block">{item.label}</span><span className="block text-xs font-normal text-slate-400">{item.count}</span></span>
                 </Choice>
               ))}

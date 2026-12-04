@@ -77,6 +77,7 @@ export function ReviewView() {
       <PageHeader title="Review"
         actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
         {tab === "all" ? "Every question you answered, newest first."
+          : dueCount === null ? "Questions due for another try."
           : dueCount ? `${plural(dueCount, "question")} due now. Correct answers come back later, wrong ones sooner.`
           : "Nothing due now."}
       </PageHeader>

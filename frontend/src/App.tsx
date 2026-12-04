@@ -26,7 +26,7 @@ export function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [progress, setProgress] = useState<ProgressItem[]>([]);
-  const [dueCount, setDueCount] = useState(0);
+  const [dueCount, setDueCount] = useState<number | null>(null);
   const [documentsError, setDocumentsError] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [pdf, setPdf] = useState<PdfTarget | null>(null);

@@ -84,10 +84,10 @@ export function ProgressView() {
   useEffect(() => { load(); }, [load]);  // fresh numbers each time the view opens
   const answered = progress.reduce((sum, row) => sum + row.questions_mastered + row.questions_to_review, 0);
   const correct = progress.reduce((sum, row) => sum + row.questions_mastered, 0);
-  const tiles: [string, number, string][] = [
+  const tiles: [string, number | string, string][] = [
     ["Questions answered", answered, "text-white"],
     ["Correct now", correct, "text-white"],
-    ["Due for review", dueCount, "text-accent-400"],
+    ["Due for review", dueCount ?? "–", "text-accent-400"],
   ];
   return (
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="progress-title">
