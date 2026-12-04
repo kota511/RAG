@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+/* Shu: dark ink surfaces, one cyan accent, and three grade colours.
+   The fonts are served from this site (public/assets/fonts, OFL licences beside them). */
+@font-face { font-family: Manrope; font-weight: 200 800; font-display: swap; src: url(/assets/fonts/manrope-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Manrope; font-weight: 200 800; font-display: swap; src: url(/assets/fonts/manrope-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap; src: url(/assets/fonts/schibsted-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap; src: url(/assets/fonts/schibsted-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+@theme {
+  --font-sans: Manrope, ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Schibsted Grotesk", Manrope, ui-sans-serif, system-ui, sans-serif;
+  --color-ink-950: #0a0c10;
+  --color-ink-900: #0f1115;
+  --color-ink-800: #171923;
+  --color-ink-700: #1f222e;
+  --color-ink-600: #2a2e3d;
+  --color-accent-500: #00d1ff;
+  --color-accent-400: #33daff;
+  --color-correct: #00f0a8;
+  --color-partial: #ffb800;
+  --color-wrong: #ff5c77;
+  --shadow-glow: 0 0 20px rgba(0, 209, 255, 0.15);
+  --shadow-glow-strong: 0 0 30px rgba(0, 209, 255, 0.3);
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-ink-950 font-sans text-slate-200 antialiased; color-scheme: dark; }
+  button:not(:disabled), [role="tab"], label:has(input) { cursor: pointer; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent-500; }
+  ::selection { @apply bg-accent-500/30 text-white; }
+}
+
+@layer components {
+  .btn-primary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-accent-500 px-5 text-sm font-bold text-ink-900 shadow-glow transition-colors hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-secondary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-ink-600 px-4 text-sm font-semibold text-slate-200 transition-colors hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-50; }
+  .icon-btn { @apply inline-flex h-9 w-9 flex-none items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-ink-700 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent; }
+  .link-btn { @apply inline-flex items-center gap-1 text-xs font-semibold text-accent-400 hover:text-accent-500; }
+  .caps { @apply text-xs font-semibold tracking-wider text-slate-400 uppercase; }
+  .field { @apply w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-400 focus:border-accent-500 focus:ring-1 focus:ring-accent-500; }
+  .panel-card { @apply rounded-xl border border-ink-600 bg-ink-800; }
+  .spinner { @apply inline-block h-3.5 w-3.5 flex-none animate-spin rounded-full border-2 border-ink-600 border-t-accent-500; }
+  .quote { @apply rounded bg-accent-500/15 px-0.5 text-slate-100; }
+}
+
+/* PDF viewer: the cyan mark over the matched passage. */
+.hl { position: absolute; background: rgba(0, 209, 255, 0.28); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
+
+/* Answer text written by the model. */
+.answer-text { @apply space-y-3 text-[15px] leading-relaxed text-slate-200; }
+.answer-text ul { @apply list-disc space-y-1.5 pl-5 text-slate-300; }
+.answer-text ol { @apply list-decimal space-y-1.5 pl-5 text-slate-300; }
+.answer-text strong { @apply font-semibold text-white; }
+
+/* Three dots while an answer is written. */
+.typing span { @apply inline-block h-2 w-2 rounded-full bg-accent-400; animation: blink 1.2s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: 0.2s; }
+.typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+/* The profile sheet slides in from the right; its backdrop dims the page. */
+dialog.sheet { @apply m-0 ml-auto h-full max-h-none w-full max-w-[400px] border-0 border-l border-ink-600 bg-ink-800 p-0 text-slate-200 shadow-2xl; animation: slide-in 180ms ease-out; }
+dialog.sheet::backdrop { @apply bg-ink-950/60 backdrop-blur-sm; }
+dialog.modal { @apply m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-ink-600 bg-ink-800 p-0 text-slate-200 shadow-2xl; }
+dialog.modal::backdrop { @apply bg-ink-950/70 backdrop-blur-sm; }
+/* Phones and tablets: every control is at least 44 x 44 px to tap (desktop, 1024 px and wider, is unchanged).
+   The element rules sit in the base layer, so a larger min-h-* / min-w-* utility still wins; min-height wins over h-*.
+   An inline <a> ignores min-height, so links inside text keep their size. */
+@media (max-width: 1023px) {
+  @layer base {
+    button:not(.link-btn), a[href], select,
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    label:has(> input[type="radio"], > input[type="checkbox"]) { min-height: 44px; }
+    button:not(.link-btn) { min-width: 44px; }
+  }
+  .icon-btn, .tap { min-width: 44px; min-height: 44px; }
+  .tap { display: inline-flex; align-items: center; justify-content: center; }
+  /* A text link keeps its box (and its margins); a clear layer 14 px above and below makes the tap area 44 px high. */
+  .link-btn { position: relative; }
+  .link-btn::after { content: ""; position: absolute; inset: -14px 0; }
+}
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

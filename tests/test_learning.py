@@ -33,7 +33,7 @@ class FakeGrader:
     def push(self, score: int, feedback: str = "fb") -> None:
         self.queue.append(GradeResult(score=score, feedback=feedback, missing_points=[]))
 
-    def __call__(self, question: str, source_text: str, answer: str):
+    def __call__(self, question: str, source_text: str, answer: str, key_points: list[str]):
         self.calls += 1
         return self.queue.pop(0)
 
@@ -637,7 +637,6 @@ def test_new_endpoints_need_password(client: TestClient, path: str, auth) -> Non
     response = client.get(path, auth=auth)
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic")
 
 
 def test_long_answer_up_to_the_limit_is_graded(client: TestClient, grader: FakeGrader) -> None:

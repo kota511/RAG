@@ -73,7 +73,6 @@ def test_missing_password_returns_401(
     response = plain_client.request(method, path, **kwargs)
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic")
 
 
 @pytest.mark.parametrize(("method", "path", "kwargs"), PROTECTED_REQUESTS)
@@ -99,7 +98,6 @@ def test_wrong_password_returns_401(
     )
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic")
 
 
 @pytest.mark.parametrize("user_name", ["any-user", "admin", "x", ""])
@@ -196,14 +194,15 @@ def test_password_is_the_one_from_the_environment(
 # ----------------------------------------------------- 7.2 start-up refusal
 
 
-@pytest.mark.parametrize("password", [None, ""])
-def test_app_does_not_start_without_password(
-    monkeypatch: pytest.MonkeyPatch, password: str | None
+@pytest.mark.parametrize("setting", ["SESSION_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"])
+@pytest.mark.parametrize("value", [None, ""])
+def test_app_does_not_start_without_sign_in_settings(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str | None
 ) -> None:
-    if password is None:
-        monkeypatch.delenv("APP_PASSWORD", raising=False)
+    if value is None:
+        monkeypatch.delenv(setting, raising=False)
     else:
-        monkeypatch.setenv("APP_PASSWORD", password)
+        monkeypatch.setenv(setting, value)
     monkeypatch.setattr("app.main.qdrant_client", QdrantClient(":memory:"))
 
     with pytest.raises(Exception):

@@ -155,7 +155,7 @@ class QuizRecorder:
     def __init__(self) -> None:
         self.calls: list[tuple[list[AnswerSource], int]] = []
 
-    def __call__(self, sources: list[AnswerSource], count: int) -> GeneratedQuiz:
+    def __call__(self, sources: list[AnswerSource], count: int, depth: str = "mixed") -> GeneratedQuiz:
         self.calls.append((sources, count))
         return GeneratedQuiz(
             questions=[
@@ -537,7 +537,7 @@ def test_grade_of_document_deleted_during_grading_returns_404(
 ) -> None:
     body = upload_chunks(2)
 
-    def grade_and_delete(question: str, source_text: str, answer: str) -> GradeResult:
+    def grade_and_delete(question: str, source_text: str, answer: str, key_points: list[str]) -> GradeResult:
         assert client.delete(f"/documents/{body['document_id']}", auth=AUTH).status_code == 204
         return GradeResult(score=2, feedback="ok", missing_points=[])
 
@@ -560,7 +560,7 @@ def test_grade_of_existing_document_still_saves_attempt(
     body = upload_chunks(2)
     monkeypatch.setattr(
         "app.main.grade_answer",
-        lambda q, s, a: GradeResult(score=1, feedback="fb", missing_points=[]),
+        lambda q, s, a, k: GradeResult(score=1, feedback="fb", missing_points=[]),
     )
 
     response = client.post(

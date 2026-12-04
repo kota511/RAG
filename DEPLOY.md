@@ -218,7 +218,7 @@ First make two long random secrets on the server. Copy each output into `.env`
 below:
 
 ```bash
-openssl rand -base64 32   # for APP_PASSWORD
+openssl rand -base64 48   # for SESSION_SECRET
 openssl rand -base64 32   # for QDRANT_API_KEY
 ```
 
@@ -232,7 +232,9 @@ Put these lines in it:
 | Variable | What it is |
 |---|---|
 | `OPENAI_API_KEY` | Your OpenAI API key. |
-| `APP_PASSWORD` | The password for the browser sign-in box. Use the first random value. |
+| `SESSION_SECRET` | Signs the sign-in cookie. Use the first random value. If it changes, everyone is signed out. |
+| `GOOGLE_CLIENT_ID` | From the Google OAuth client (below). |
+| `GOOGLE_CLIENT_SECRET` | From the Google OAuth client (below). |
 | `QDRANT_API_KEY` | The key that Qdrant asks for. Use the second random value. |
 | `SUPADATA_API_KEY` | Supadata key for YouTube links. Leave empty if you do not use YouTube. |
 | `SITE_ADDRESS` | The name from step 3, for example `13-48-1-2.sslip.io`. |
@@ -240,9 +242,25 @@ Put these lines in it:
 `compose.yaml` sets `QDRANT_URL` and `STUDY_DB_PATH` for the containers, so you
 do not need them here.
 
-The app does not limit how many wrong passwords someone can try. Anyone on the
-internet can reach the sign-in box, so the password must be long and random,
-not one you made up.
+### Google sign-in (do this yourself, once)
+
+1. Open <https://console.cloud.google.com/>, make a project, then go to
+   APIs & Services > OAuth consent screen. Choose **External**, fill in the
+   app name and your support email, and add the scopes `openid`, `email`,
+   `profile` only.
+2. Add your site's domain under **Authorized domains**, and the links to
+   `https://<site>/privacy` and `https://<site>/terms`.
+3. APIs & Services > Credentials > Create credentials > OAuth client ID >
+   **Web application**. Authorized redirect URI:
+   `https://<site>/auth/callback` (add `http://localhost:8000/auth/callback`
+   for local work).
+4. Put the client ID and secret in `~/rag/.env` yourself. Never paste them
+   into a chat or a commit.
+5. Set the publishing status to **In production**. With only these three
+   scopes, Google does not need to review the app.
+
+Google may refuse a free `sslip.io` name as an authorized domain. A domain
+that you own avoids this.
 
 Caddy refuses request bodies over 11 MB, so a very large upload stops before
 it reaches the app.
@@ -255,9 +273,15 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Open `https://<your site name>/` in a browser. The browser asks for a user
-name and password: use any user name and `APP_PASSWORD`. Caddy can take a
-minute to get the certificate the first time.
+Open `https://<your site name>/` in a browser and sign in with Google.
+Caddy can take a minute to get the certificate the first time.
+
+If the server has data from before accounts existed, sign in once, then give
+that data to your account:
+
+```bash
+docker compose exec app python -m app.claim_data you@example.com
+```
 
 The containers start again by themselves after a server restart
 (`restart: unless-stopped`).
@@ -476,7 +500,8 @@ Cost Management console.
 - sslip.io is a free third-party name service. If it is down, the name does not work.
 - Let's Encrypt limits how many certificates a domain gets each week. sslip.io
   names are shared by many users, so the first certificate can fail. Not tested.
-- No limit on password guesses. Use a long random `APP_PASSWORD` (step 6).
+- Anyone with a Google account can sign up. Each user has a daily AI limit
+  and a source limit; the total is not capped, so set an OpenAI spend limit.
 - DNS rebinding: a website link is checked, then fetched with a second DNS
   lookup, so a host that changes its answer can still reach a private address.
   IMDSv2 (step 3), the Qdrant API key (step 6), and the 11 MB body limit in

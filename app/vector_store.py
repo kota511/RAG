@@ -34,6 +34,12 @@ def ensure_collection(client: QdrantClient) -> None:
             # IDF: Qdrant weighs each word by how rare it is across all chunks.
             sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
         )
+    # Every search filters by user; the index keeps that fast with many users.
+    for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
+        client.create_payload_index(
+            collection_name=collection, field_name="user_id",
+            field_schema=models.PayloadSchemaType.KEYWORD,
+        )
 
 
 def generate_point_id(chunk_id: str) -> str:

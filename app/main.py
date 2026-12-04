@@ -1,22 +1,22 @@
-import base64
-import binascii
 import os
-import secrets
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from email.message import Message
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 import openai
 from pydantic import BaseModel, Field
 from qdrant_client import models
+from starlette.middleware.sessions import SessionMiddleware
 
+from app.auth import router as auth_router, session_user_id
 from app.answers import AnswerSource, generate_answer, rewrite_question
 from app.documents import (
     CHUNK_OVERLAP,
@@ -32,7 +32,7 @@ from app.documents import (
 from app import learning
 from app.embeddings import create_embeddings
 from app.hybrid import document_vector, query_vector, reciprocal_rank_fusion
-from app.quiz import GradeResult, generate_quiz, generate_topics, grade_answer
+from app.quiz import GradeResult, QuizDepth, generate_quiz, generate_topics, grade_answer
 from app.sources import fetch_page, fetch_youtube_transcript
 from app.vector_store import (
     COLLECTION_NAME,
@@ -50,7 +50,9 @@ INSUFFICIENT_CONTEXT_ANSWER = (
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 EMBEDDING_BATCH_SIZE = 100
 QUIZ_MAX_CHUNKS = 20
-INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
+# The React page, built by `npm run build` in frontend/ (the Docker build does it too).
+BUILT_PAGE_DIR = Path(__file__).parent / "static" / "dist"
+INDEX_PAGE = BUILT_PAGE_DIR / "index.html"
 # Fewer chunks than this get one topic without asking the model.
 TOPIC_MIN_CHUNKS = 4
 TOPIC_SAMPLE_CHUNKS = 150
@@ -64,12 +66,21 @@ MAX_QUOTE_CHARS = 400
 # Typed input per AI request (about one page). Stops huge pastes that cost money;
 # the AI's answers have no length cap.
 MAX_INPUT_CHARS = 4000
+# Per user: AI requests (uploads, answers, quizzes, grades) per UTC day, and sources kept.
+DAILY_AI_LIMIT = 150
+MAX_SOURCES_PER_USER = 25
+SESSION_DAYS = 14
+STATIC_DIR = Path(__file__).parent / "static"
+# Open without signing in: the page shows its own sign-in screen.
+OPEN_PATHS = {"/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms"}
+REQUIRED_SETTINGS = ("SESSION_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    if not os.getenv("APP_PASSWORD"):
-        raise RuntimeError("APP_PASSWORD must be set")
+    missing = [name for name in REQUIRED_SETTINGS if not os.getenv(name)]
+    if missing:
+        raise RuntimeError(f"{', '.join(missing)} must be set")
     app.state.db_path = os.getenv("STUDY_DB_PATH", "data/study.db")
     learning.init_db(app.state.db_path)
     try:
@@ -90,13 +101,17 @@ def add_missing_keyword_vectors() -> None:
     while True:
         points, offset = qdrant_client.scroll(
             collection_name=COLLECTION_NAME, limit=256, offset=offset,
-            with_payload=["document_id", "chunk_id", "text"], with_vectors=False,
+            with_payload=["document_id", "chunk_id", "text", "user_id"], with_vectors=False,
         )
         keyword_points = [
             models.PointStruct(
                 id=point.id,
                 vector={"bm25": vector},
-                payload={"document_id": point.payload["document_id"], "chunk_id": point.payload["chunk_id"]},
+                payload={
+                    "document_id": point.payload["document_id"],
+                    "chunk_id": point.payload["chunk_id"],
+                    **({"user_id": point.payload["user_id"]} if "user_id" in point.payload else {}),
+                },
             )
             for point in points
             if {"document_id", "chunk_id", "text"} <= point.payload.keys()
@@ -117,23 +132,13 @@ async def openai_error(request: Request, error: openai.OpenAIError) -> JSONRespo
 
 
 @app.middleware("http")
-async def require_password(request: Request, call_next):
+async def require_user(request: Request, call_next):
     # A middleware also covers /docs, /redoc and /openapi.json, and runs before validation.
-    if request.url.path != "/health":
-        try:
-            scheme, _, encoded = request.headers.get("authorization", "").partition(" ")
-            if scheme.lower() != "basic":
-                raise ValueError
-            _, _, password = base64.b64decode(encoded, validate=True).partition(b":")
-        except (ValueError, binascii.Error):
-            password = None
-        expected = os.environ["APP_PASSWORD"].encode()
-        if password is None or not secrets.compare_digest(password, expected):
-            return JSONResponse(
-                {"detail": "Not authenticated"},
-                status_code=401,
-                headers={"WWW-Authenticate": "Basic"},
-            )
+    if request.url.path not in OPEN_PATHS and not request.url.path.startswith("/assets/"):
+        user_id = session_user_id(request)
+        if user_id is None:
+            return JSONResponse({"detail": "Not signed in"}, status_code=401)
+        request.state.user_id = user_id
     # Cross-site check: a browser sends Origin on these methods; it must name this host and port.
     # "Origin: null" has no host, so it is refused too.
     origin = request.headers.get("origin")
@@ -142,6 +147,39 @@ async def require_password(request: Request, call_next):
         if not origin_host or origin_host != request.headers.get("host", "").lower():
             return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
     return await call_next(request)
+
+
+# Added after require_user, so it runs first and the session is ready for it.
+# Signed cookie (itsdangerous), HttpOnly, HTTPS only, not sent on cross-site POSTs.
+app.add_middleware(
+    SessionMiddleware, secret_key=os.getenv("SESSION_SECRET", ""),
+    max_age=SESSION_DAYS * 24 * 3600, same_site="lax", https_only=True,
+)
+app.include_router(auth_router)
+
+
+def user_id_of(request: Request) -> str:
+    return request.state.user_id
+
+
+def use_ai(request: Request) -> None:
+    """Counts one AI request; refuses it when the user's daily limit is used up."""
+    if not learning.use_ai_request(request.app.state.db_path, user_id_of(request), DAILY_AI_LIMIT):
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily limit reached ({DAILY_AI_LIMIT} AI requests). Try again tomorrow (UTC).",
+        )
+
+
+class AccountResponse(BaseModel):
+    email: str
+    name: str | None = None
+    picture: str | None = None
+    member_since: str
+    ai_requests_today: int
+    daily_ai_limit: int
+    sources: int
+    max_sources: int
 
 
 class DocumentChunk(BaseModel):
@@ -214,18 +252,26 @@ class ChatMessage(AnswerResponse):
 
 
 class QuizRequest(BaseModel):
-    count: int = Field(ge=1, le=30)
+    # null: one question per part the quiz uses (at most QUIZ_MAX_CHUNKS).
+    count: int | None = Field(ge=1, le=30)
     # spread: the whole source, spread evenly. new: parts never quizzed.
     # weak: parts whose latest answer was not correct. deep: the next parts
     # never quizzed, in reading order. topic: one topic (needs `topic`).
     mode: Literal["spread", "new", "weak", "deep", "topic"] = "spread"
     topic: str | None = None
+    depth: QuizDepth = "mixed"
+
+
+class SourcesQuizRequest(QuizRequest):
+    document_ids: list[str] = Field(min_length=1, max_length=QUIZ_MAX_CHUNKS)
 
 
 class QuizItem(BaseModel):
     question: str
     chunk_id: str
+    document_id: str
     quote: str | None = None
+    key_points: list[str] = []
     page: int | None = None
     topic: str | None = None
 
@@ -238,6 +284,8 @@ class GradeRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_INPUT_CHARS)
     chunk_id: str
     answer: str = Field(pattern=r"\S", max_length=MAX_INPUT_CHARS)  # at least one character that is not a space
+    # The page sends back the key points the quiz gave, so the grader knows what a full answer has.
+    key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
 
 
 class ReviewItem(BaseModel):
@@ -293,9 +341,57 @@ def index_page() -> FileResponse:
     return FileResponse(INDEX_PAGE, headers={"Cache-Control": "no-cache"})
 
 
+# The page's code and styles, fonts and the PDF viewer, served from here so visitors'
+# browsers do not contact other sites. check_dir=False: the server starts before a build.
+app.mount("/assets", StaticFiles(directory=BUILT_PAGE_DIR / "assets", check_dir=False), name="assets")
+
+
 @app.get("/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "privacy.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/terms", include_in_schema=False)
+def terms_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "terms.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/account")
+def get_account(request: Request) -> AccountResponse:
+    user = learning.get_user(request.app.state.db_path, user_id_of(request))
+    if user is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    user_id = user["id"]
+    return AccountResponse(
+        email=user["email"],
+        name=user["name"],
+        picture=user["picture"],
+        member_since=user["created_at"],
+        ai_requests_today=learning.ai_requests_today(request.app.state.db_path, user_id),
+        daily_ai_limit=DAILY_AI_LIMIT,
+        sources=len(scroll_payloads(document_filter(user_id, first_chunk=True))),
+        max_sources=MAX_SOURCES_PER_USER,
+    )
+
+
+@app.delete("/account", status_code=204)
+def delete_account(request: Request) -> Response:
+    """Deletes the user and everything they saved: sources, files, answers, chat."""
+    user_id = user_id_of(request)
+    for payload in scroll_payloads(document_filter(user_id, first_chunk=True)):
+        pdf_path(payload["document_id"]).unlink(missing_ok=True)
+    for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
+        qdrant_client.delete(
+            collection_name=collection, points_selector=document_filter(user_id), wait=True
+        )
+    learning.delete_user(request.app.state.db_path, user_id)
+    request.session.clear()
+    return Response(status_code=204)
 
 
 def read_pdf(contents: bytes) -> list[str]:
@@ -330,7 +426,7 @@ def read_text(contents: bytes) -> str:
 
 
 @app.post("/documents")
-def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
+def upload_document(request: Request, file: UploadFile = File(...)) -> DocumentUploadResponse:
     if file.content_type not in ("text/plain", "application/pdf"):
         raise HTTPException(status_code=415, detail="Unsupported file type")
 
@@ -339,27 +435,27 @@ def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
 
     contents = file.file.read()
     if file.content_type == "application/pdf":
-        return index_pdf(contents, file.filename)
+        return index_pdf(request, contents, file.filename)
     text = read_text(contents)
-    return index_document(text, file.filename, file.content_type, len(contents))
+    return index_document(request, text, file.filename, file.content_type, len(contents))
 
 
-def index_pdf(contents: bytes, filename: str | None) -> DocumentUploadResponse:
+def index_pdf(request: Request, contents: bytes, filename: str | None) -> DocumentUploadResponse:
     pages = read_pdf(contents)
     return index_document(
-        "\n".join(pages).strip(), filename, "application/pdf", len(contents),
+        request, "\n".join(pages).strip(), filename, "application/pdf", len(contents),
         pages=pages, pdf=contents,
     )
 
 
 @app.post("/documents/url")
-def add_web_page(request: LinkRequest) -> DocumentUploadResponse:
-    contents, content_type = fetch_page(request.url)
+def add_web_page(body: LinkRequest, request: Request) -> DocumentUploadResponse:
+    contents, content_type = fetch_page(body.url)
     header = Message()
     header["content-type"] = content_type
     media_type = content_type.split(";")[0].strip().lower()
     if media_type == "application/pdf":
-        return index_pdf(contents, request.url)
+        return index_pdf(request, contents, body.url)
     elif media_type == "text/plain":
         text = read_text(contents)
     elif media_type in ("", "text/html"):
@@ -369,13 +465,14 @@ def add_web_page(request: LinkRequest) -> DocumentUploadResponse:
             raise HTTPException(status_code=400, detail="Page has no readable text")
     else:
         raise HTTPException(status_code=415, detail="Unsupported page type")
-    return index_document(text, request.url, media_type, len(contents))
+    return index_document(request, text, body.url, media_type, len(contents))
 
 
 @app.post("/documents/youtube")
-def add_youtube_video(request: LinkRequest) -> DocumentUploadResponse:
-    text = fetch_youtube_transcript(request.url)
-    return index_document(text, request.url, "text/plain", len(text.encode()))
+def add_youtube_video(body: LinkRequest, request: Request) -> DocumentUploadResponse:
+    use_ai(request)  # the transcript service is paid too
+    text = fetch_youtube_transcript(body.url)
+    return index_document(request, text, body.url, "text/plain", len(text.encode()))
 
 
 def spread_evenly(items: list, count: int) -> list:
@@ -421,9 +518,16 @@ def pdf_path(document_id: str) -> Path:
 
 
 def index_document(
-    text: str, filename: str | None, content_type: str | None, size_bytes: int,
+    request: Request, text: str, filename: str | None, content_type: str | None, size_bytes: int,
     pages: list[str] | None = None, pdf: bytes | None = None,
 ) -> DocumentUploadResponse:
+    user_id = user_id_of(request)
+    if len(scroll_payloads(document_filter(user_id, first_chunk=True))) >= MAX_SOURCES_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"You have {MAX_SOURCES_PER_USER} sources. Delete one to add another.",
+        )
+    use_ai(request)
     document_id = generate_document_id()
     # A PDF is chunked page by page, so every chunk knows its page.
     pieces = (
@@ -470,6 +574,7 @@ def index_document(
                 id=generate_point_id(chunk.chunk_id),
                 vector=embedding,
                 payload={
+                    "user_id": user_id,
                     "document_id": document_id,
                     "chunk_id": chunk.chunk_id,
                     "chunk_index": chunk.chunk_index,
@@ -501,7 +606,7 @@ def index_document(
         models.PointStruct(
             id=generate_point_id(chunk.chunk_id),
             vector={"bm25": vector},
-            payload={"document_id": document_id, "chunk_id": chunk.chunk_id},
+            payload={"user_id": user_id, "document_id": document_id, "chunk_id": chunk.chunk_id},
         )
         for chunk in chunks
         if (vector := document_vector(chunk.text)).indices
@@ -515,8 +620,11 @@ def index_document(
     return response
 
 
-def document_filter(document_id: str | None = None, first_chunk: bool = False) -> models.Filter:
-    conditions = []
+def document_filter(
+    user_id: str, document_id: str | None = None, first_chunk: bool = False
+) -> models.Filter:
+    # Every read of the vector store goes through this filter: one user never sees another's.
+    conditions = [models.FieldCondition(key="user_id", match=models.MatchValue(value=user_id))]
     if document_id is not None:
         conditions.append(
             models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))
@@ -545,43 +653,48 @@ def scroll_payloads(scroll_filter: models.Filter) -> list[dict]:
             return payloads
 
 
-def document_payloads(document_id: str) -> list[dict]:
-    payloads = scroll_payloads(document_filter(document_id))
+def document_payloads(user_id: str, document_id: str) -> list[dict]:
+    payloads = scroll_payloads(document_filter(user_id, document_id))
     if not payloads:
         raise HTTPException(status_code=404, detail="Document not found")
     return sorted(payloads, key=lambda payload: payload["chunk_index"])
 
 
 @app.get("/documents")
-def list_documents() -> list[DocumentSummary]:
+def list_documents(request: Request) -> list[DocumentSummary]:
     # Documents added before topics existed have no "topics" or "has_file".
     return [
         DocumentSummary(**{key: payload[key] for key in DocumentSummary.model_fields if key in payload})
-        for payload in scroll_payloads(document_filter(first_chunk=True))
+        for payload in scroll_payloads(document_filter(user_id_of(request), first_chunk=True))
     ]
 
 
 @app.delete("/documents/{document_id}", status_code=204)
 def delete_document(document_id: str, request: Request) -> Response:
-    if not scroll_payloads(document_filter(document_id, first_chunk=True)):
+    user_id = user_id_of(request)
+    if not scroll_payloads(document_filter(user_id, document_id, first_chunk=True)):
         raise HTTPException(status_code=404, detail="Document not found")
 
     for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
         qdrant_client.delete(
             collection_name=collection,
-            points_selector=document_filter(document_id),
+            points_selector=document_filter(user_id, document_id),
             wait=True,
         )
-    learning.delete_document_attempts(request.app.state.db_path, document_id)
+    learning.delete_document_attempts(request.app.state.db_path, user_id, document_id)
     pdf_path(document_id).unlink(missing_ok=True)
     return Response(status_code=204)
 
 
 @app.get("/documents/{document_id}/file")
-def get_document_file(document_id: str) -> FileResponse:
+def get_document_file(document_id: str, request: Request) -> FileResponse:
     path = pdf_path(document_id)
     # The ID is used in a file path, so only IDs this app makes are allowed.
-    if not is_document_id(document_id) or not path.is_file():
+    if (
+        not is_document_id(document_id)
+        or not scroll_payloads(document_filter(user_id_of(request), document_id, first_chunk=True))
+        or not path.is_file()
+    ):
         raise HTTPException(status_code=404, detail="No PDF file for this document")
     return FileResponse(path, media_type="application/pdf")
 
@@ -594,22 +707,25 @@ def is_document_id(value: str) -> bool:
 
 
 @app.get("/chunks/{chunk_id}")
-def get_chunk(chunk_id: str) -> ChunkDetail:
-    payloads = scroll_payloads(chunk_filter(chunk_id))
+def get_chunk(chunk_id: str, request: Request) -> ChunkDetail:
+    payloads = scroll_payloads(chunk_filter(user_id_of(request), chunk_id))
     if not payloads:
         raise HTTPException(status_code=404, detail="Chunk not found")
     return ChunkDetail(**{key: payloads[0].get(key) for key in ChunkDetail.model_fields})
 
 
-def chunk_filter(chunk_id: str) -> models.Filter:
+def chunk_filter(user_id: str, chunk_id: str) -> models.Filter:
     return models.Filter(
-        must=[models.FieldCondition(key="chunk_id", match=models.MatchValue(value=chunk_id))]
+        must=[
+            models.FieldCondition(key="user_id", match=models.MatchValue(value=user_id)),
+            models.FieldCondition(key="chunk_id", match=models.MatchValue(value=chunk_id)),
+        ]
     )
 
 
 @app.get("/documents/{document_id}")
-def get_document(document_id: str) -> DocumentUploadResponse:
-    payloads = document_payloads(document_id)
+def get_document(document_id: str, request: Request) -> DocumentUploadResponse:
+    payloads = document_payloads(user_id_of(request), document_id)
     first = payloads[0]
     return DocumentUploadResponse(
         document_id=document_id,
@@ -632,12 +748,13 @@ def get_document(document_id: str) -> DocumentUploadResponse:
 
 @app.get("/search")
 def search_documents(
+    request: Request,
     query: str = Query(min_length=1),
     limit: int = Query(default=5, ge=1, le=20),
 ) -> list[SearchResult]:
     results: list[SearchResult] = []
 
-    for payload in scroll_payloads(models.Filter()):
+    for payload in scroll_payloads(document_filter(user_id_of(request))):
         score = calculate_lexical_score(query, payload["text"])
         if score == 0:
             continue
@@ -650,17 +767,20 @@ def search_documents(
 
 @app.get("/semantic-search")
 def semantic_search(
+    request: Request,
     query: str = Query(min_length=1),
     limit: int = Query(default=5, ge=1, le=20),
 ) -> list[SearchResult]:
-    return retrieve_semantic_results(query, limit)
+    use_ai(request)
+    return retrieve_semantic_results(query, limit, user_id_of(request))
 
 
-def retrieve_semantic_results(query: str, limit: int) -> list[SearchResult]:
+def retrieve_semantic_results(query: str, limit: int, user_id: str) -> list[SearchResult]:
     query_embedding = create_embeddings([query])[0]
     query_response = qdrant_client.query_points(
         collection_name=COLLECTION_NAME,
         query=query_embedding,
+        query_filter=document_filter(user_id),
         limit=limit,
         with_payload=True,
     )
@@ -679,16 +799,16 @@ def search_result(payload: dict, score: float) -> SearchResult:
     )
 
 
-def retrieve_hybrid_results(query: str, limit: int) -> list[SearchResult]:
+def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[SearchResult]:
     """Meaning search and keyword search, merged with reciprocal rank fusion."""
     candidates = limit * CANDIDATES_PER_RESULT
-    dense = retrieve_semantic_results(query, candidates)
+    dense = retrieve_semantic_results(query, candidates, user_id)
     keyword_ranking: list[str] = []
     keywords = query_vector(query)
     if keywords.indices:
         hits = qdrant_client.query_points(
             collection_name=KEYWORD_COLLECTION, query=keywords, using="bm25",
-            limit=candidates, with_payload=True,
+            query_filter=document_filter(user_id), limit=candidates, with_payload=True,
         ).points
         keyword_ranking = [hit.payload["chunk_id"] for hit in hits]
     fused = reciprocal_rank_fusion([[result.chunk_id for result in dense], keyword_ranking])
@@ -702,7 +822,8 @@ def retrieve_hybrid_results(query: str, limit: int) -> list[SearchResult]:
             ids=[generate_point_id(chunk_id) for chunk_id in missing],
             with_payload=True,
         ):
-            found[point.payload["chunk_id"]] = search_result(point.payload, 0.0)
+            if point.payload.get("user_id") == user_id:
+                found[point.payload["chunk_id"]] = search_result(point.payload, 0.0)
     return [
         found[chunk_id].model_copy(update={"score": fused[chunk_id]})
         for chunk_id in best
@@ -713,24 +834,26 @@ def retrieve_hybrid_results(query: str, limit: int) -> list[SearchResult]:
 @app.post("/answers")
 def answer_question(body: AnswerRequest, request: Request) -> AnswerResponse:
     db_path = request.app.state.db_path
+    user_id = user_id_of(request)
+    use_ai(request)
     search_question = body.question
     if body.use_chat_history:
-        history = learning.chat_messages(db_path, HISTORY_MESSAGES)
+        history = learning.chat_messages(db_path, user_id, HISTORY_MESSAGES)
         if history:
             search_question = rewrite_question(
                 body.question,
                 [{"question": m["question"], "answer": m["answer"][:500]} for m in history],
             )
-    response = build_answer(search_question, body.limit)
+    response = build_answer(search_question, body.limit, user_id)
     learning.save_chat_message(
-        db_path, body.question, response.answer,
+        db_path, user_id, body.question, response.answer,
         response.insufficient_context, [c.model_dump() for c in response.citations],
     )
     return response
 
 
-def build_answer(question: str, limit: int) -> AnswerResponse:
-    semantic_results = retrieve_hybrid_results(question, limit)
+def build_answer(question: str, limit: int, user_id: str) -> AnswerResponse:
+    semantic_results = retrieve_hybrid_results(question, limit, user_id)
     if not semantic_results:
         return insufficient_context_response()
 
@@ -776,26 +899,57 @@ def insufficient_context_response() -> AnswerResponse:
     )
 
 
-def quiz_payloads(payloads: list[dict], request: QuizRequest, latest: dict[str, int]) -> list[dict]:
-    """The chunks a quiz may ask about, by mode (at most QUIZ_MAX_CHUNKS)."""
+def mode_payloads(payloads: list[dict], request: QuizRequest, latest: dict[str, int]) -> list[dict]:
+    """The chunks of one source that the mode allows, in reading order."""
     if request.mode == "topic":
-        payloads = [p for p in payloads if p.get("topic") == request.topic]
-        if not payloads:
+        return [p for p in payloads if p.get("topic") == request.topic]
+    if request.mode in ("new", "deep"):
+        return [p for p in payloads if p["chunk_id"] not in latest]
+    if request.mode == "weak":
+        return [p for p in payloads if latest.get(p["chunk_id"], 2) < 2]
+    return payloads
+
+
+def share_parts(sizes: list[int], limit: int) -> list[int]:
+    """How many chunks each source gives to one quiz.
+
+    `sizes`: the chunks each source has for this quiz (all 1 or more).
+    Returns one number per source: each at most its size, together at most `limit`.
+    """
+    # Equal shares; what a small source cannot use goes back to the bigger ones.
+    shares = [0] * len(sizes)
+    left = limit
+    open_sources = list(range(len(sizes)))
+    while left and open_sources:
+        each = max(1, left // len(open_sources))
+        for i in list(open_sources):
+            give = min(each, sizes[i] - shares[i], left)
+            shares[i] += give
+            left -= give
+            if shares[i] == sizes[i]:
+                open_sources.remove(i)
+            if not left:
+                break
+    return shares
+
+
+def quiz_payloads(per_source: list[list[dict]], request: QuizRequest) -> list[dict]:
+    """The chunks a quiz may ask about (at most QUIZ_MAX_CHUNKS), from one or more sources."""
+    per_source = [payloads for payloads in per_source if payloads]
+    if not per_source:
+        if request.mode == "topic":
             raise HTTPException(status_code=400, detail="This source has no such topic")
-    elif request.mode in ("new", "deep"):
-        payloads = [p for p in payloads if p["chunk_id"] not in latest]
-        if not payloads:
-            raise HTTPException(
-                status_code=400,
-                detail="Every part of this source has been quizzed. Try weak spots or the whole source.",
-            )
-        if request.mode == "deep":
-            return payloads[:QUIZ_MAX_CHUNKS]  # the next unread parts, in reading order
-    elif request.mode == "weak":
-        payloads = [p for p in payloads if latest.get(p["chunk_id"], 2) < 2]
-        if not payloads:
+        if request.mode == "weak":
             raise HTTPException(status_code=400, detail="No weak spots yet: no wrong or partly right answers.")
-    return spread_evenly(payloads, QUIZ_MAX_CHUNKS)
+        raise HTTPException(
+            status_code=400,
+            detail="Every part has been quizzed. Try weak spots or the whole source.",
+        )
+    chosen = []
+    for payloads, share in zip(per_source, share_parts([len(p) for p in per_source], QUIZ_MAX_CHUNKS)):
+        # deep: the next unread parts, in reading order. Other modes: spread over the source.
+        chosen += payloads[:share] if request.mode == "deep" else spread_evenly(payloads, share)
+    return chosen
 
 
 def verified_quote(quote: str | None, text: str) -> str | None:
@@ -810,22 +964,44 @@ def verified_quote(quote: str | None, text: str) -> str | None:
 
 @app.post("/documents/{document_id}/quiz")
 def create_quiz(document_id: str, body: QuizRequest, request: Request) -> QuizResponse:
+    return make_quiz([document_id], body, request)
+
+
+@app.post("/quiz")
+def create_sources_quiz(body: SourcesQuizRequest, request: Request) -> QuizResponse:
+    """One quiz over one or more sources."""
+    return make_quiz(list(dict.fromkeys(body.document_ids)), body, request)
+
+
+def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> QuizResponse:
     if body.mode == "topic" and not body.topic:
         raise HTTPException(status_code=422, detail="Choose a topic")
-    latest = learning.latest_score_per_chunk(request.app.state.db_path, document_id)
-    payloads = quiz_payloads(document_payloads(document_id), body, latest)
+    if body.mode == "topic" and len(document_ids) > 1:
+        raise HTTPException(status_code=422, detail="A topic quiz uses one source")
+    user_id = user_id_of(request)
+    db_path = request.app.state.db_path
+    payloads = quiz_payloads([
+        mode_payloads(
+            document_payloads(user_id, document_id), body,
+            learning.latest_score_per_chunk(db_path, user_id, document_id),
+        )
+        for document_id in document_ids
+    ], body)
+    count = body.count or len(payloads)
+    use_ai(request)
     quiz = generate_quiz(
         [AnswerSource(chunk_id=p["chunk_id"], text=p["text"]) for p in payloads],
-        body.count,
+        count,
+        body.depth,
     )
     if quiz is None:
         raise HTTPException(status_code=502, detail="Quiz generation failed")
 
     by_id = {payload["chunk_id"]: payload for payload in payloads}
-    if len(quiz.questions) != body.count or any(
+    if len(quiz.questions) != count or any(
         question.chunk_id not in by_id
         # An internal ID in the question text means the model ignored the rules.
-        or document_id in question.question
+        or any(document_id in question.question for document_id in document_ids)
         for question in quiz.questions
     ):
         raise HTTPException(status_code=502, detail="Quiz was invalid")
@@ -834,7 +1010,9 @@ def create_quiz(document_id: str, body: QuizRequest, request: Request) -> QuizRe
             QuizItem(
                 question=question.question,
                 chunk_id=question.chunk_id,
+                document_id=by_id[question.chunk_id]["document_id"],
                 quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
+                key_points=question.key_points,
                 page=by_id[question.chunk_id].get("page"),
                 topic=by_id[question.chunk_id].get("topic"),
             )
@@ -845,18 +1023,20 @@ def create_quiz(document_id: str, body: QuizRequest, request: Request) -> QuizRe
 
 @app.post("/quiz/grade")
 def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
-    payloads = scroll_payloads(chunk_filter(body.chunk_id))
+    user_id = user_id_of(request)
+    payloads = scroll_payloads(chunk_filter(user_id, body.chunk_id))
     if not payloads:
         raise HTTPException(status_code=404, detail="Chunk not found")
 
-    result = grade_answer(body.question, payloads[0]["text"], body.answer)
+    use_ai(request)
+    result = grade_answer(body.question, payloads[0]["text"], body.answer, body.key_points)
     if result is None:
         raise HTTPException(status_code=502, detail="Grading failed")
     # The document may have been deleted while the model was grading.
-    if not scroll_payloads(chunk_filter(body.chunk_id)):
+    if not scroll_payloads(chunk_filter(user_id, body.chunk_id)):
         raise HTTPException(status_code=404, detail="Chunk not found")
     learning.save_attempt(
-        request.app.state.db_path, payloads[0]["document_id"], body.chunk_id,
+        request.app.state.db_path, user_id, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback, result.missing_points,
     )
     return result
@@ -864,17 +1044,17 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
 
 @app.get("/review")
 def review(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> list[ReviewItem]:
-    return learning.review_items(request.app.state.db_path, limit)
+    return learning.review_items(request.app.state.db_path, user_id_of(request), limit)
 
 
 @app.get("/chat")
 def get_chat(request: Request, limit: int = Query(default=50, ge=1, le=200)) -> list[ChatMessage]:
-    return learning.chat_messages(request.app.state.db_path, limit)
+    return learning.chat_messages(request.app.state.db_path, user_id_of(request), limit)
 
 
 @app.delete("/chat", status_code=204)
 def clear_chat(request: Request) -> Response:
-    learning.clear_chat(request.app.state.db_path)
+    learning.clear_chat(request.app.state.db_path, user_id_of(request))
     return Response(status_code=204)
 
 
@@ -886,7 +1066,7 @@ def utc_now() -> datetime:
 def due_questions(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> DueResponse:
     """Spaced repetition: questions whose next review time has come, most overdue first."""
     now = utc_now()
-    items = learning.schedule(request.app.state.db_path)
+    items = learning.schedule(request.app.state.db_path, user_id_of(request))
     due = [item for item in items if item["due_at"] <= now]
     later = [item["due_at"] for item in items if item["due_at"] > now]
     return DueResponse(items=due[:limit], due_count=len(due), next_due_at=min(later, default=None))
@@ -900,19 +1080,21 @@ def mastery(chunk_ids: list[str], latest: dict[str, int]) -> float:
 @app.get("/progress")
 def progress(request: Request) -> list[ProgressItem]:
     db_path = request.app.state.db_path
+    user_id = user_id_of(request)
     items = []
-    for row in learning.progress_items(db_path):
+    for row in learning.progress_items(db_path, user_id):
         payloads = sorted(
-            scroll_payloads(document_filter(row["document_id"])), key=lambda p: p["chunk_index"]
+            scroll_payloads(document_filter(user_id, row["document_id"])),
+            key=lambda p: p["chunk_index"],
         )
         first = payloads[0] if payloads else {}
-        latest = learning.latest_score_per_chunk(db_path, row["document_id"])
+        latest = learning.latest_score_per_chunk(db_path, user_id, row["document_id"])
         topics: dict[str, list[str]] = {}
         for payload in payloads:
             topics.setdefault(payload.get("topic") or WHOLE_SOURCE, []).append(payload["chunk_id"])
         chunk_ids = [payload["chunk_id"] for payload in payloads]
         covered = sum(chunk_id in latest for chunk_id in chunk_ids)
-        counts = learning.question_counts(db_path, row["document_id"])
+        counts = learning.question_counts(db_path, user_id, row["document_id"])
         items.append(ProgressItem(
             **row,
             filename=first.get("filename"),

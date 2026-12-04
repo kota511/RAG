@@ -19,7 +19,13 @@ REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
 SUPADATA_URL = "https://api.supadata.ai/v1/transcript"
 # Asking for no compression keeps a small compressed page from growing large in memory.
-IDENTITY = {"Accept-Encoding": "identity"}
+# Sites such as Wikipedia refuse clients without a name and a contact web address
+# (https://w.wiki/4wJS). The server's .env sets SITE_ADDRESS (also used by Caddy).
+SITE_ADDRESS = os.getenv("SITE_ADDRESS")
+IDENTITY = {
+    "Accept-Encoding": "identity",
+    "User-Agent": "StudyAssistant/1.0" + (f" (https://{SITE_ADDRESS})" if SITE_ADDRESS else ""),
+}
 EMBEDDED_IPV4_NETWORKS = (
     ipaddress.ip_network("64:ff9b::/96"),  # NAT64
     ipaddress.ip_network("::/96"),  # IPv4-compatible ::a.b.c.d

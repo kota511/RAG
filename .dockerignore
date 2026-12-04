@@ -8,3 +8,5 @@ data
 benchmark_results
 **/__pycache__
 *.tgz
+frontend/node_modules
+app/static/dist
