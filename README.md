@@ -153,13 +153,13 @@ are left out); top 5 parts:
 
 | Retrieval | Evidence in top 5 | MRR@5 | Evidence recall@5 |
 |---|---|---|---|
-| Dense only | 0.806 | 0.555 | 0.752 |
-| Hybrid: dense + BM25, RRF | 0.795 | 0.533 | 0.731 |
+| Dense only | 0.806 | 0.554 | 0.752 |
+| Hybrid: dense + BM25, RRF | 0.796 | 0.533 | 0.733 |
 | Hybrid with the cross-encoder order as a third RRF vote (the app) | 0.812 | 0.559 | 0.751 |
 
 - The re-rank vote beats hybrid search without it: the first evidence part
-  ranks higher in 182 questions and lower in 112 (sign test p < 0.001).
-- Dense vs hybrid (199 better, 209 worse) and dense vs the vote (230 vs 215)
+  ranks higher in 183 questions and lower in 110 (sign test p < 0.001).
+- Dense vs hybrid (199 better, 211 worse) and dense vs the vote (230 vs 214)
   are not real differences. Inside one paper, BM25 adds little: every part
   shares the paper's words, and readers ask with other words than the paper.
 - Limits: the papers are extracted text, not PDFs (no page breaks); 4% of
@@ -181,12 +181,34 @@ More parts, chapter headers and score floors (QASPER, the re-rank vote):
 - Headers: the first evidence part ranks higher in 256 questions and lower in
   202 (sign test p ≈ 0.013). In this run the paper is also cut by section, as
   the app cuts a PDF by page, so the gain is from both changes together. In the
-  app, a PDF part's vector and keyword index get "file name – chapter"; the
-  stored text, quotes and highlights have no header. Sources added before this
+  app, a PDF part's vector, keyword index and re-ranker text get "file name –
+  chapter"; the stored text, quotes and highlights have no header. A part never
+  goes on across a page where a chapter starts. Sources added before this
   change keep their old vectors.
+- Not measured: in the benchmark a short section still goes on into the next
+  one, and a cut part may repeat overlap from the section before. The app now
+  stops a part at a chapter start and repeats no overlap across a page.
+- Score floor rows: `benchmark_results/qasper_min_scores.json` (without
+  headers; a run with headers gave the same picture).
 - Every score floor lost evidence, so the app has none. The cross-encoder was
   trained on web search, not papers, and often scores real evidence low. As a
   vote, a low score only moves a part down.
+
+Embedding model (QASPER with headers, `--embedding-model text-embedding-3-large`,
+shortened to 1536 numbers so Qdrant needs no change;
+`benchmark_results/qasper_headers_large.json`):
+
+| Embedding model | Evidence in top 8 | MRR | Evidence recall | Dense only, MRR@5 |
+|---|---|---|---|---|
+| `text-embedding-3-small` (the app) | 0.898 | 0.595 | 0.857 | 0.568 |
+| `text-embedding-3-large` | 0.905 | 0.620 | 0.861 | 0.636 |
+
+- The large model ranks the first evidence part higher (178 questions better,
+  121 worse, p ≈ 0.001), but the 8 parts hold evidence about as often (the
+  0.7-point gain is too small to tell from noise). It costs 6.5 times more per
+  token, and a switch must make every stored vector again.
+- With the large model, dense search alone ranks best (MRR@5 0.636 vs 0.609
+  for the vote): BM25 and the re-ranker then pull good results down.
 
 **PDF chunks** (`uv run python -m benchmarks.pdf_chunks book.pdf`, free, no
 API calls; a 269-page technical book):

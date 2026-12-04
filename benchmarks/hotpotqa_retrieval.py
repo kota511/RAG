@@ -122,7 +122,8 @@ def search_texts(
 
     Hybrid uses the same candidate counts and fusion as the app (SPEC 22.1).
     With a rerank function, the cross-encoder orders the best fused candidates,
-    and that order is a third vote in the fusion (with min_rerank_score, weak parts are dropped).
+    and that order is a third vote in the fusion. With min_rerank_score, parts it scores
+    lower are dropped, except the best one (QASPER: this lost evidence, so the app has no floor).
     """
     client = QdrantClient(":memory:")
     try:
@@ -146,7 +147,10 @@ def search_texts(
         return list(fused.items())[:limit]
     top = list(fused)[:max(limit, RERANK_CANDIDATES)]
     scores = dict(zip(top, rerank_function(question, [texts[index] for index in top])))
-    return fuse_with_rerank(rankings, scores, limit, min_rerank_score)
+    best = fuse_with_rerank(rankings, scores, limit)
+    if min_rerank_score is None:
+        return best
+    return best[:1] + [(index, score) for index, score in best[1:] if scores[index] >= min_rerank_score]
 
 
 def keyword_ranking(client: QdrantClient, texts: list[str], question: str, limit: int) -> list[int]:

@@ -2,6 +2,7 @@ import io
 import re
 import textwrap
 import uuid
+from collections.abc import Collection
 from html.parser import HTMLParser
 
 from pypdf import PdfReader
@@ -160,12 +161,14 @@ def chunk_pages(
     pages: list[str],
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     overlap: int = 0,
+    breaks: Collection[int] = (),
 ) -> list[tuple[str, int]]:
     """Chunks of a PDF, each with the page (from 1) where the chunk starts.
 
     A chunk ends at a page break once it has at least half of chunk_size.
     A shorter one, often the last lines of a page, goes on into the next page,
-    so a page break does not leave a tiny chunk.
+    so a page break does not leave a tiny chunk. It never goes on into a page
+    in `breaks` (where a chapter starts), so a chunk stays in one chapter.
     """
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero")
@@ -179,7 +182,7 @@ def chunk_pages(
     current: list[tuple[str, int]] = []
 
     for number, page in enumerate(pages, start=1):
-        if current and len(joined(current)) >= chunk_size // 2:
+        if current and (number in breaks or len(joined(current)) >= chunk_size // 2):
             chunks.append(current)
             current = []
         for part in sentence_parts(page, chunk_size, overlap):
@@ -188,7 +191,8 @@ def chunk_pages(
                 chunks.append(current)
                 tail: list[tuple[str, int]] = []
                 for previous in reversed(current):
-                    if len(joined([previous] + tail)) > overlap:
+                    # Overlap from an earlier page would make the chunk cite that page.
+                    if previous[1] != number or len(joined([previous] + tail)) > overlap:
                         break
                     tail.insert(0, previous)
                 # The repeated tail must still leave room for the new part.

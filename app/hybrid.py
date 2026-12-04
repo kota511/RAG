@@ -58,18 +58,12 @@ def fuse_with_rerank(
     rankings: list[list[Hashable]],
     rerank_scores: dict[Hashable, float],
     limit: int,
-    min_rerank_score: float | None = None,
 ) -> list[tuple[Hashable, float]]:
     """The best `limit` keys by RRF, with the re-ranker's order as one more vote.
 
-    `rerank_scores` holds the cross-encoder score of each candidate it read. With
-    min_rerank_score, a part it scores lower is dropped, except the best part, so
-    the answer model never gets parts the cross-encoder finds off-topic.
+    `rerank_scores` holds the cross-encoder score of each candidate it read.
     """
     order = sorted(rerank_scores, key=rerank_scores.__getitem__, reverse=True)
     fused = reciprocal_rank_fusion(rankings + [order]).items()
     # Only parts the re-ranker read: a keyword hit whose main record is gone has no text or score.
-    best = [(key, score) for key, score in fused if key in rerank_scores][:limit]
-    if min_rerank_score is None:
-        return best
-    return best[:1] + [(key, score) for key, score in best[1:] if rerank_scores[key] >= min_rerank_score]
+    return [(key, score) for key, score in fused if key in rerank_scores][:limit]

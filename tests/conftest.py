@@ -50,6 +50,5 @@ def no_real_topic_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_real_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real cross-encoder loads an 80 MB model. This fake keeps the order it is given,
-    with scores high enough that no part is dropped as weak."""
+    """The real cross-encoder loads an 80 MB model. This fake keeps the order it is given."""
     monkeypatch.setattr("app.main.rerank_scores", lambda query, texts: [100.0 - rank for rank in range(len(texts))])
