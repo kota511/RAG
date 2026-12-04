@@ -159,8 +159,8 @@ are left out); top 5 parts:
 
 - The re-rank vote beats hybrid search without it: the first evidence part
   ranks higher in 183 questions and lower in 110 (sign test p < 0.001).
-- Dense vs hybrid (199 better, 211 worse) and dense vs the vote (230 vs 214)
-  are not real differences. Inside one paper, BM25 adds little: every part
+- Hybrid vs dense (hybrid better in 199, worse in 211) and the vote vs dense
+  (230 vs 214) are not real differences. Inside one paper, BM25 adds little: every part
   shares the paper's words, and readers ask with other words than the paper.
 - Limits: the papers are extracted text, not PDFs (no page breaks); 4% of
   evidence paragraphs cannot be matched by the sentence rule (very short
