@@ -9,7 +9,7 @@ const ACCOUNT = {
 };
 const progress = (id: string, covered: number, toReview: number) => ({
   document_id: id, filename: id, chunk_count: 2, covered_chunks: covered, coverage: covered / 2,
-  mastery: 0, questions_mastered: 0, questions_to_review: toReview, topics: [],
+  mastery: 0, questions_mastered: 0, questions_to_review: toReview, weak_parts: toReview, topics: [],
 });
 const doc = (id: string, filename: string, topics: string[]) => ({
   document_id: id, filename, content_type: "text/plain", size_bytes: 10,
@@ -60,7 +60,7 @@ describe("quiz setup: kind of questions", () => {
     ["Whole source", "spread"], ["Weak spots", "weak"], ["Not done yet", "deep"],
   ])("sends the mode for the choice %s", async (label, mode) => {
     const { setup, calls } = await openSetup([NO_TOPICS], [progress("doc1", 1, 1)]);
-    await userEvent.click(within(setup).getByRole("radio", { name: label }));
+    await userEvent.click(within(setup).getByRole("radio", { name: new RegExp(`^${label}`) }));
     await start(setup);
     await screen.findByRole("main", { name: "Quiz" });
     expect(quizBodies(calls)).toEqual([{ document_ids: ["doc1"], count: 5, mode, topic: null, depth: "mixed" }]);
@@ -124,9 +124,9 @@ describe("quiz setup: the topic choice needs 2 topics", () => {
 });
 
 describe("quiz setup: length", () => {
-  it.each([["Quick · 5", 5], ["Standard · 10", 10], ["Full · 1 per part", null]])("sends count for %s", async (label, count) => {
+  it.each([["Quick", 5], ["Standard", 10], ["Full", null]])("sends count for %s", async (label, count) => {
     const { setup, calls } = await openSetup([NO_TOPICS]);
-    await userEvent.click(within(setup).getByRole("radio", { name: label }));
+    await userEvent.click(within(setup).getByRole("radio", { name: new RegExp(`^${label}`) }));
     await start(setup);
     await screen.findByRole("main", { name: "Quiz" });
     expect(quizBodies(calls)).toEqual([{ document_ids: ["doc1"], count, mode: "spread", topic: null, depth: "mixed" }]);

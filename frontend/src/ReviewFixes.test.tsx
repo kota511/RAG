@@ -16,7 +16,7 @@ const DOCUMENTS = [doc("doc1", "Biology notes.txt")];
 const MANY = Array.from({ length: 21 }, (_, i) => doc(`d${i}`, `Notes ${String.fromCharCode(65 + i)}`));
 const PROGRESS_ROW = {
   document_id: "doc1", filename: "Biology notes.txt", chunk_count: 2, covered_chunks: 1, coverage: 0.5, mastery: 0.5,
-  questions_mastered: 1, questions_to_review: 1, topics: [],
+  questions_mastered: 1, questions_to_review: 1, weak_parts: 1, topics: [],
 };
 const QUIZ_REPLY = { questions: [{ question: "Why does salt dissolve?", chunk_id: "doc1:0", document_id: "doc1" }] };
 const EMPTY_DUE = { items: [], due_count: 0, next_due_at: null };

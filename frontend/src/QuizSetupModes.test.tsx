@@ -13,7 +13,7 @@ const doc = (id: string, filename: string, topics: string[], chunks = 4) => ({
 });
 const progress = (id: string, covered: number, toReview: number, chunks = 4) => ({
   document_id: id, filename: id, chunk_count: chunks, covered_chunks: covered, coverage: covered / chunks,
-  mastery: 0, questions_mastered: 0, questions_to_review: toReview, topics: [],
+  mastery: 0, questions_mastered: 0, questions_to_review: toReview, weak_parts: toReview, topics: [],
 });
 
 const NOTES = doc("doc1", "Biology notes.txt", []);
