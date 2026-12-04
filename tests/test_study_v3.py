@@ -12,12 +12,12 @@ from pypdf import PdfReader, PdfWriter
 from qdrant_client import QdrantClient
 
 from app.answers import GeneratedAnswer
-from app.documents import chunk_text
-from app.hybrid import reciprocal_rank_fusion
+from app.documents import chunk_pages, chunk_text
+from app.hybrid import fuse_with_rerank, reciprocal_rank_fusion, term_id
 from app.claim_data import claim
 from app.main import app, share_parts
 from app.quiz import QUIZ_INSTRUCTIONS, GeneratedQuiz, GradeResult, QuizQuestion, TopicPlan, TopicStart, generate_quiz
-from app.vector_store import EMBEDDING_SIZE, KEYWORD_COLLECTION
+from app.vector_store import EMBEDDING_SIZE, KEYWORD_COLLECTION, generate_point_id
 
 PASSWORD = "test-password"
 AUTH = ("user", PASSWORD)
@@ -149,6 +149,31 @@ def test_text_chunks_have_no_page(client) -> None:
     assert chunk(client, document["chunks"][0]["chunk_id"])["page"] is None
 
 
+def test_short_page_end_goes_on_into_the_next_page() -> None:
+    # 16 characters is less than half of 40, so the chunk is not cut at the page break.
+    assert chunk_pages(["Aaaa aaaa. Bbbb.", "Cccc cccc."], chunk_size=40) == [
+        ("Aaaa aaaa. Bbbb. Cccc cccc.", 1),
+    ]
+
+
+def test_chunk_of_half_size_ends_at_the_page_break() -> None:
+    # 21 characters is at least half of 40, so the next page starts a new chunk.
+    assert chunk_pages(["Aaaa aaaa. Bbbb bbbb.", "Cccc cccc."], chunk_size=40) == [
+        ("Aaaa aaaa. Bbbb bbbb.", 1), ("Cccc cccc.", 2),
+    ]
+
+
+def test_chunk_keeps_the_page_where_it_starts() -> None:
+    # The second chunk starts with "Bbbb." (the overlap) from page 1, so it is a page-1 chunk.
+    assert chunk_pages(["Aaaa aaaa. Bbbb.", "Cccc cccc cccc cccc."], chunk_size=34, overlap=10) == [
+        ("Aaaa aaaa. Bbbb.", 1), ("Bbbb. Cccc cccc cccc cccc.", 1),
+    ]
+
+
+def test_empty_pages_still_count() -> None:
+    assert chunk_pages(["", "Only text."]) == [("Only text.", 2)]
+
+
 # ------------------------------------------------------------ 18.2 overlap
 
 
@@ -276,6 +301,27 @@ def test_topics_come_from_the_pdf_bookmarks(client) -> None:
     assert topics == ["Plants", "Cells"]
     [summary] = client.get("/documents", auth=AUTH).json()
     assert summary["topics"] == ["Plants", "Cells"]
+
+
+def test_pdf_part_vectors_start_with_the_book_and_chapter(client, qdrant, monkeypatch) -> None:
+    embedded: list[str] = []
+    monkeypatch.setattr("app.main.create_embeddings", lambda texts: embedded.extend(texts) or fake_embeddings(texts))
+    document = upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)]), name="Biology Notes.pdf")
+
+    assert [text.splitlines()[0] for text in embedded] == ["Biology Notes – Plants", "Biology Notes – Cells"]
+    assert embedded[0].endswith(document["chunks"][0]["text"])
+    # The stored text has no header: quotes and the PDF highlight match against it.
+    assert chunk(client, document["chunks"][0]["chunk_id"])["text"].startswith("Photosynthesis")
+    # The keyword index also gets the header words ("biology" is only in the file name).
+    [point] = qdrant.retrieve(KEYWORD_COLLECTION, [generate_point_id(document["chunks"][0]["chunk_id"])], with_vectors=True)
+    assert term_id("biology") in point.vector["bm25"].indices
+
+
+def test_text_part_vectors_have_no_header(client, monkeypatch) -> None:
+    embedded: list[str] = []
+    monkeypatch.setattr("app.main.create_embeddings", lambda texts: embedded.extend(texts) or fake_embeddings(texts))
+    upload_text(client, "Just text.")
+    assert embedded == ["Just text."]
 
 
 def test_chunks_before_the_first_chapter_are_front_matter(client) -> None:
@@ -453,6 +499,15 @@ def test_rrf_adds_one_over_60_plus_rank() -> None:
     assert fused["a"] == pytest.approx(1 / 61)
 
 
+def test_rerank_vote_drops_weak_parts_but_keeps_the_best() -> None:
+    rankings = [["a", "b", "c"], ["a", "b", "c"]]
+    scores = {"a": -9.0, "b": 5.0, "c": -9.0}  # re-ranker order: b, a, c
+    # a: 1/61 + 1/61 + 1/62 beats b: 1/62 + 1/62 + 1/61, so a stays first even with a low score.
+    assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=3)] == ["a", "b", "c"]
+    assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=3, min_rerank_score=-5)] == ["a", "b"]
+    assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=2)] == ["a", "b"]
+
+
 def test_keyword_search_finds_a_rare_term_that_meaning_search_ranks_low(client, monkeypatch) -> None:
     # Meaning search: the query looks like "caching" texts, not like the Memcached one.
     def embeddings(texts):
@@ -480,7 +535,36 @@ def test_keyword_search_finds_a_rare_term_that_meaning_search_ranks_low(client, 
 
     assert rare["document_id"] not in {result["document_id"] for result in meaning_only}
     assert seen[0] == rare["chunks"][0]["chunk_id"]
-    assert response.json()["citations"][0]["score"] == pytest.approx(1 / 61 + 1 / 66)
+    # The test re-ranker keeps the fused order, so its vote adds 1 / 61 to the first chunk.
+    assert response.json()["citations"][0]["score"] == pytest.approx(1 / 61 + 1 / 66 + 1 / 61)
+
+
+def test_reranker_vote_breaks_a_tie_between_the_two_searches(client, monkeypatch) -> None:
+    question = "cache note"
+    # Meaning search ranks "idea" first; keyword search ranks "note" first (both words, twice): a tie.
+    monkeypatch.setattr("app.main.create_embeddings", lambda texts: [
+        unit_vector(0) if "idea" in text or text == question else unit_vector(1) for text in texts
+    ])
+    upload_text(client, "A cache idea.", name="idea.txt")
+    note = upload_text(client, "Cache note, cache note.", name="note.txt")
+    scored: list[list[str]] = []
+
+    def scores(query, texts):
+        scored.append(texts)
+        return [9.0 if "note" in text else 1.0 for text in texts]
+
+    sources_seen = []
+
+    def answer(question, sources):
+        sources_seen.extend(source.chunk_id for source in sources)
+        return GeneratedAnswer(answer="ok", has_sufficient_context=True, cited_chunk_ids=[sources[0].chunk_id])
+
+    monkeypatch.setattr("app.main.rerank_scores", scores)
+    monkeypatch.setattr("app.main.generate_answer", answer)
+    client.post("/answers", json={"question": question, "limit": 1}, auth=AUTH)
+
+    assert sorted(scored[0]) == ["A cache idea.", "Cache note, cache note."]  # all candidates, not only `limit`
+    assert sources_seen == [note["chunks"][0]["chunk_id"]]
 
 
 def test_delete_removes_keyword_vectors(client, qdrant) -> None:

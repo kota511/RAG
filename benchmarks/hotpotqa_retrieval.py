@@ -10,12 +10,12 @@ from qdrant_client import QdrantClient, models
 
 from app.documents import DEFAULT_CHUNK_SIZE
 from app.embeddings import EMBEDDING_MODEL, create_embeddings
-from app.hybrid import document_vector, query_vector, reciprocal_rank_fusion
+from app.hybrid import document_vector, fuse_with_rerank, query_vector, reciprocal_rank_fusion
+from app.rerank import RERANK_CANDIDATES, RERANK_MODEL, rerank_scores
 from app.vector_store import (
     COLLECTION_NAME,
     KEYWORD_COLLECTION,
     ensure_collection,
-    generate_point_id,
 )
 from benchmarks.hotpotqa_chunks import prepare_case_documents
 from benchmarks.hotpotqa_dataset import (
@@ -34,6 +34,7 @@ from benchmarks.hotpotqa_metrics import (
 )
 
 EmbeddingFunction = Callable[[list[str]], list[list[float]]]
+RerankFunction = Callable[[str, list[str]], list[float]]
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ def evaluate_retrieval_case(
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     overlap: int = 0,
     hybrid: bool = False,
+    rerank_function: RerankFunction | None = None,
 ) -> RetrievalCaseResult:
     if limit <= 0:
         raise ValueError("limit must be greater than zero")
@@ -77,60 +79,19 @@ def evaluate_retrieval_case(
     if len(embeddings) != len(embedding_inputs):
         raise ValueError("embedding count does not match input count")
 
-    client = QdrantClient(":memory:")
-    try:
-        ensure_collection(client)
-        client.upsert(
-            collection_name=COLLECTION_NAME,
-            points=[
-                models.PointStruct(
-                    id=generate_point_id(
-                        f"{case.dataset_id}:{title}:{chunk.chunk_index}"
-                    ),
-                    vector=embedding,
-                    payload={
-                        "document_title": title,
-                        "chunk_index": chunk.chunk_index,
-                        "text": chunk.text,
-                    },
-                )
-                for (title, chunk), embedding in zip(
-                    chunks,
-                    embeddings[:-1],
-                    strict=True,
-                )
-            ],
-            wait=True,
-        )
-        # Hybrid: the same candidate counts and fusion as the app (SPEC 22.1).
-        candidates = limit * 4 if hybrid else limit
-        dense = client.query_points(
-            collection_name=COLLECTION_NAME,
-            query=embeddings[-1],
-            limit=candidates,
-            with_payload=True,
-        ).points
-        ranked = [(point.payload, point.score) for point in dense]
-        if hybrid:
-            keyword_hits = keyword_ranking(client, chunks, case, candidates)
-            payloads = {point.id: point.payload for point in dense}
-            payloads.update({hit.id: hit.payload for hit in keyword_hits})
-            fused = reciprocal_rank_fusion(
-                [[point.id for point in dense], [hit.id for hit in keyword_hits]]
-            )
-            ranked = [(payloads[point_id], score) for point_id, score in list(fused.items())[:limit]]
-    finally:
-        client.close()
-
+    ranked = search_texts(
+        case.question, embeddings[-1], [chunk.text for _, chunk in chunks], embeddings[:-1],
+        limit, hybrid, rerank_function,
+    )
     retrieved_chunks = tuple(
         RetrievedChunk(
             rank=rank,
-            document_title=payload["document_title"],
-            chunk_index=payload["chunk_index"],
+            document_title=chunks[index][0],
+            chunk_index=chunks[index][1].chunk_index,
             score=score,
-            text=payload["text"],
+            text=chunks[index][1].text,
         )
-        for rank, (payload, score) in enumerate(ranked[:limit], start=1)
+        for rank, (index, score) in enumerate(ranked, start=1)
     )
     metrics = calculate_retrieval_metrics(
         case.supporting_document_titles,
@@ -147,24 +108,61 @@ def evaluate_retrieval_case(
     )
 
 
-def keyword_ranking(client: QdrantClient, chunks: list, case: HotpotQACase, limit: int) -> list:
-    points = [
-        models.PointStruct(
-            id=generate_point_id(f"{case.dataset_id}:{title}:{chunk.chunk_index}"),
-            vector={"bm25": vector},
-            payload={"document_title": title, "chunk_index": chunk.chunk_index, "text": chunk.text},
+def search_texts(
+    question: str,
+    question_embedding: list[float],
+    texts: list[str],
+    embeddings: list[list[float]],
+    limit: int,
+    hybrid: bool = False,
+    rerank_function: RerankFunction | None = None,
+    min_rerank_score: float | None = None,
+) -> list[tuple[int, float]]:
+    """(index into texts, score) of the best `limit` texts, best first.
+
+    Hybrid uses the same candidate counts and fusion as the app (SPEC 22.1).
+    With a rerank function, the cross-encoder orders the best fused candidates,
+    and that order is a third vote in the fusion (with min_rerank_score, weak parts are dropped).
+    """
+    client = QdrantClient(":memory:")
+    try:
+        ensure_collection(client)
+        client.upsert(
+            collection_name=COLLECTION_NAME,
+            points=[models.PointStruct(id=index, vector=vector) for index, vector in enumerate(embeddings)],
+            wait=True,
         )
-        for title, chunk in chunks
-        if (vector := document_vector(chunk.text)).indices
+        candidates = limit * 4 if hybrid else limit
+        dense = client.query_points(
+            collection_name=COLLECTION_NAME, query=question_embedding, limit=candidates,
+        ).points
+        if not hybrid:
+            return [(point.id, point.score) for point in dense]
+        rankings = [[point.id for point in dense], keyword_ranking(client, texts, question, candidates)]
+    finally:
+        client.close()
+    fused = reciprocal_rank_fusion(rankings)
+    if not rerank_function:
+        return list(fused.items())[:limit]
+    top = list(fused)[:max(limit, RERANK_CANDIDATES)]
+    scores = dict(zip(top, rerank_function(question, [texts[index] for index in top])))
+    return fuse_with_rerank(rankings, scores, limit, min_rerank_score)
+
+
+def keyword_ranking(client: QdrantClient, texts: list[str], question: str, limit: int) -> list[int]:
+    points = [
+        models.PointStruct(id=index, vector={"bm25": vector})
+        for index, text in enumerate(texts)
+        if (vector := document_vector(text)).indices
     ]
-    query = query_vector(case.question)
+    query = query_vector(question)
     if not points or not query.indices:
         return []
     client.upsert(collection_name=KEYWORD_COLLECTION, points=points, wait=True)
-    return client.query_points(
-        collection_name=KEYWORD_COLLECTION, query=query, using="bm25",
-        limit=limit, with_payload=True,
+    hits = client.query_points(
+        collection_name=KEYWORD_COLLECTION, query=query, using="bm25", limit=limit,
     ).points
+    return [hit.id for hit in hits]
 
 
 def create_report(
@@ -172,6 +170,7 @@ def create_report(
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     overlap: int = 0,
     hybrid: bool = False,
+    rerank: bool = False,
 ) -> dict[str, object]:
     aggregate = aggregate_retrieval_metrics(
         [result.metrics for result in results]
@@ -189,7 +188,10 @@ def create_report(
             "chunking_strategy": "sentence_aware",
             "chunk_size": chunk_size,
             "chunk_overlap": overlap,
-            "retrieval": "hybrid (dense + BM25, RRF k=60)" if hybrid else "dense",
+            "retrieval": (
+                f"hybrid (dense + BM25 + cross-encoder order of top {RERANK_CANDIDATES} ({RERANK_MODEL}), RRF k=60)"
+                if rerank else "hybrid (dense + BM25, RRF k=60)" if hybrid else "dense"
+            ),
         },
         "aggregate": asdict(aggregate),
         "cases": [asdict(result) for result in results],
@@ -226,6 +228,7 @@ def main() -> None:
     parser.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
     parser.add_argument("--overlap", type=int, default=0, help="Characters repeated between chunks.")
     parser.add_argument("--hybrid", action="store_true", help="Dense + keyword search with RRF.")
+    parser.add_argument("--rerank", action="store_true", help="Add the cross-encoder order of the top candidates as a third vote (with --hybrid).")
     parser.add_argument(
         "--output",
         type=Path,
@@ -244,6 +247,7 @@ def main() -> None:
         evaluate_retrieval_case(
             case, limit=args.limit, chunk_size=args.chunk_size,
             overlap=args.overlap, hybrid=args.hybrid,
+            rerank_function=rerank_scores if args.rerank else None,
         )
         for case in cases
     ]
@@ -257,7 +261,7 @@ def main() -> None:
             f"mrr@{args.limit}={metrics.reciprocal_rank:.3f}"
         )
 
-    report = create_report(results, args.chunk_size, args.overlap, args.hybrid)
+    report = create_report(results, args.chunk_size, args.overlap, args.hybrid, args.rerank)
     aggregate = report["aggregate"]
     print(
         f"Aggregate over {aggregate['case_count']} case(s): "

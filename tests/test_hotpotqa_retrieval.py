@@ -124,3 +124,34 @@ def test_writes_json_report(tmp_path: Path) -> None:
         "mean_reciprocal_rank": 1.0,
     }
     assert saved["cases"][0]["dataset_id"] == "case-1"
+
+
+def test_rerank_order_is_a_third_vote_in_the_fusion() -> None:
+    # Meaning and keyword search both rank "Relevant" first; the re-ranker prefers
+    # the second fact. As one vote of three, it cannot overturn the other two.
+    embeddings = {"Relevant The evidence is here.": vector(1.0, 0.0),
+                  "Missing The second fact is here.": vector(0.0, 1.0),
+                  "Where is the evidence?": vector(1.0, 0.0)}
+    reranked: list[list[str]] = []
+
+    def rerank(query: str, texts: list[str]) -> list[float]:
+        reranked.append(texts)
+        return [5.0 if "second fact" in text else 0.0 for text in texts]
+
+    result = evaluate_retrieval_case(
+        benchmark_case(), limit=1, hybrid=True, rerank_function=rerank,
+        embedding_function=lambda texts: [embeddings[text] for text in texts],
+    )
+
+    assert len(reranked[0]) == 2  # every fused candidate is scored, not only the top `limit`
+    assert [chunk.document_title for chunk in result.retrieved_chunks] == ["Relevant"]
+    assert result.retrieved_chunks[0].score == pytest.approx(2 / 61 + 1 / 62)
+
+
+def test_report_names_the_reranker() -> None:
+    case_result = RetrievalCaseResult("case-1", "Question?", "Answer", ("Document",),
+                                      RetrievalMetrics(5, 1, 1, 1.0, True, 1.0), ())
+    report = create_report([case_result], hybrid=True, rerank=True)
+    assert report["config"]["retrieval"] == (
+        "hybrid (dense + BM25 + cross-encoder order of top 20 (Xenova/ms-marco-MiniLM-L-6-v2), RRF k=60)"
+    )

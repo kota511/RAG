@@ -25,6 +25,8 @@ COPY --from=page /app/static/dist ./app/static/dist
 
 # /data holds the SQLite file; a new named volume copies this owner from the image.
 RUN useradd --create-home appuser && mkdir /data && chown appuser /data
+# The re-rank model (80 MB) goes into the image, so the server never downloads it.
+RUN .venv/bin/python -c "from app.rerank import cross_encoder; cross_encoder()" && chown -R appuser /app/models
 USER appuser
 
 EXPOSE 8000

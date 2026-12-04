@@ -153,15 +153,61 @@ def chunk_text(
     With overlap > 0, the last sentences of a chunk (at most `overlap`
     characters together) also start the next chunk.
     """
+    return [chunk for chunk, _ in chunk_pages([text], chunk_size, overlap)]
+
+
+def chunk_pages(
+    pages: list[str],
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    overlap: int = 0,
+) -> list[tuple[str, int]]:
+    """Chunks of a PDF, each with the page (from 1) where the chunk starts.
+
+    A chunk ends at a page break once it has at least half of chunk_size.
+    A shorter one, often the last lines of a page, goes on into the next page,
+    so a page break does not leave a tiny chunk.
+    """
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero")
     if not 0 <= overlap < chunk_size:
         raise ValueError("overlap must be at least 0 and smaller than chunk_size")
 
+    def joined(parts: list[tuple[str, int]]) -> str:
+        return " ".join(part for part, _ in parts)
+
+    chunks: list[list[tuple[str, int]]] = []
+    current: list[tuple[str, int]] = []
+
+    for number, page in enumerate(pages, start=1):
+        if current and len(joined(current)) >= chunk_size // 2:
+            chunks.append(current)
+            current = []
+        for part in sentence_parts(page, chunk_size, overlap):
+            item = (part, number)
+            if current and len(joined(current + [item])) > chunk_size:
+                chunks.append(current)
+                tail: list[tuple[str, int]] = []
+                for previous in reversed(current):
+                    if len(joined([previous] + tail)) > overlap:
+                        break
+                    tail.insert(0, previous)
+                # The repeated tail must still leave room for the new part.
+                while tail and len(joined(tail + [item])) > chunk_size:
+                    tail.pop(0)
+                current = tail
+            current.append(item)
+
+    if current:
+        chunks.append(current)
+
+    return [(joined(chunk), chunk[0][1]) for chunk in chunks]
+
+
+def sentence_parts(text: str, chunk_size: int, overlap: int) -> list[str]:
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
     # Text with no full stops (YouTube captions) is one huge "sentence". Cutting it into
     # overlap-sized parts lets the next chunk repeat the end of the last one, as it does for prose.
-    parts = [
+    return [
         part
         for sentence in sentences
         for part in textwrap.wrap(
@@ -170,27 +216,6 @@ def chunk_text(
             break_on_hyphens=False,
         )
     ]
-    chunks: list[str] = []
-    current: list[str] = []
-
-    for part in parts:
-        if current and len(" ".join(current + [part])) > chunk_size:
-            chunks.append(" ".join(current))
-            tail: list[str] = []
-            for previous in reversed(current):
-                if len(" ".join([previous] + tail)) > overlap:
-                    break
-                tail.insert(0, previous)
-            # The repeated tail must still leave room for the new part.
-            while tail and len(" ".join(tail + [part])) > chunk_size:
-                tail.pop(0)
-            current = tail
-        current.append(part)
-
-    if current:
-        chunks.append(" ".join(current))
-
-    return chunks
 
 
 def generate_document_id() -> str:

@@ -29,8 +29,10 @@ per-call input limits.
 
 Retrieval details:
 
-- **Page-aware chunks.** A PDF is read page by page and chunks never cross a
-  page, so every chunk, quiz question and citation knows its page.
+- **Page-aware chunks.** A PDF is read page by page, and every chunk, quiz
+  question and citation knows the page where its chunk starts. A chunk ends at
+  a page break once it has at least 500 characters; a shorter one (often the
+  last lines of a page) goes on into the next page, so there are no tiny chunks.
 - **Overlap.** The last whole sentences of a chunk (at most 150 characters)
   also start the next chunk, so an idea cut at a border is still whole once.
 - **Hybrid search.** Meaning search (dense vectors) misses exact names and
@@ -39,6 +41,10 @@ Retrieval details:
   wanted results, and reciprocal rank fusion (`1 / (60 + rank)`, summed over
   both lists) merges them by rank, because their scores are not comparable.
   The fusion is plain Python in `app/hybrid.py`.
+- **Re-ranking.** A small cross-encoder (`app/rerank.py`, runs on the CPU)
+  reads the question with each of the best 20 fused parts and orders them;
+  that order is a third vote in the same fusion. The Docker build puts the
+  model (80 MB) in the image.
 - **Follow-up questions.** With chat history on (the web page always sends
   it), a question like "explain that more simply" is first rewritten into a
   full question using the last 3 chat messages, then searched.
@@ -102,6 +108,78 @@ Invoke-RestMethod `
     -ContentType application/json `
     -Body $body
 ```
+
+## Retrieval measurements
+
+Saved reports are in `benchmark_results/`.
+
+**HotpotQA** (200 pinned questions, each with 10 short Wikipedia documents, of
+which 2 are needed; top 5 results; `text-embedding-3-small`):
+
+| Retrieval | Recall of needed documents | Both found | MRR@5 |
+|---|---|---|---|
+| Dense only | 0.865 | 0.76 | 0.912 |
+| Hybrid: dense + BM25, RRF | 0.885 | 0.78 | 0.950 |
+| Hybrid, then a cross-encoder re-orders the top 20 | 0.858 | 0.725 | 0.947 |
+| Hybrid with the cross-encoder order as a third RRF vote (the app) | 0.877 | 0.76 | 0.968 |
+
+The cross-encoder is `Xenova/ms-marco-MiniLM-L-6-v2` (ONNX, through
+`fastembed`, run on the CPU; code in `app/rerank.py`, benchmark flag
+`--hybrid --rerank`). The app uses it as a third vote, because of QASPER below:
+
+- As a replacement order it made results worse. Each HotpotQA question needs
+  two documents, and the second one (for example the city, for "Which Georgia
+  city has the Blazers teams?") does not look like an answer on its own. The
+  cross-encoder pushed it out for parts that share words with the question.
+- As a third vote it put the first right document higher (MRR 0.950 -> 0.968:
+  9 questions better, 3 worse), but found both documents a little less often
+  (4 questions). The answer model reads all 5 parts, so "both found" matters
+  most here.
+- It costs about 200 MB more memory and about 1 s per question (measured on a
+  desktop CPU with 2 threads, one pair at a time); the server has 1 GB.
+
+Limits: 200 questions, so a difference of 3–4 questions is about noise.
+HotpotQA questions all need two steps, and each searches only 10 short texts.
+
+**QASPER** (`uv run --group benchmark --env-file .env python -m
+benchmarks.qasper_retrieval`; [allenai/qasper](https://huggingface.co/datasets/allenai/qasper),
+CC BY 4.0, validation split pinned): real questions that readers wrote about
+276 NLP papers; other experts answered them and marked the evidence
+paragraphs. Each paper is cut with the app's chunking (1000 characters, 150
+overlap; median 26 parts per paper) and searched on its own, as in the app
+with one source. A part "holds evidence" when it contains a whole evidence
+sentence of 30+ characters. 892 questions (unanswerable and table-only ones
+are left out); top 5 parts:
+
+| Retrieval | Evidence in top 5 | MRR@5 | Evidence recall@5 |
+|---|---|---|---|
+| Dense only | 0.806 | 0.555 | 0.752 |
+| Hybrid: dense + BM25, RRF | 0.795 | 0.533 | 0.731 |
+| Hybrid with the cross-encoder order as a third RRF vote (the app) | 0.812 | 0.559 | 0.751 |
+
+- The re-rank vote beats hybrid search without it: the first evidence part
+  ranks higher in 182 questions and lower in 112 (sign test p < 0.001).
+- Dense vs hybrid (199 better, 209 worse) and dense vs the vote (230 vs 215)
+  are not real differences. Inside one paper, BM25 adds little: every part
+  shares the paper's words, and readers ask with other words than the paper.
+- Limits: the papers are extracted text, not PDFs (no page breaks); 4% of
+  evidence paragraphs cannot be matched by the sentence rule (very short
+  sentences), so about 1 in 25 questions is a miss for every method.
+
+**PDF chunks** (`uv run python -m benchmarks.pdf_chunks book.pdf`, free, no
+API calls; a 269-page technical book):
+
+| PDF chunking | Chunks | Shortest | 10th percentile | Median | Under 300 chars | Keyword MRR@5 |
+|---|---|---|---|---|---|---|
+| Never cross a page | 434 | 99 | 243 | 811 | 69 | 0.981 |
+| Go on past a page end under 500 chars | 354 | 505 | 603 | 949 | 0 | 0.973 |
+
+115 of the 354 chunks (32%) start on one page and end on the next; their
+citation shows the first page. The keyword check uses 300 sentences from the
+book as queries (seed 7) and asks if the chunk that holds the sentence ranks
+first with BM25. It is a rough check: the queries are copied text, not real
+questions, and BM25 prefers short chunks. HotpotQA cannot show this change,
+because its texts have no pages (their chunks are the same as before).
 
 ## API
 

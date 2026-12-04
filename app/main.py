@@ -21,6 +21,7 @@ from app.answers import AnswerSource, generate_answer, rewrite_question
 from app.documents import (
     CHUNK_OVERLAP,
     calculate_lexical_score,
+    chunk_pages,
     chunk_text,
     extract_pdf_outline,
     extract_pdf_pages,
@@ -31,8 +32,9 @@ from app.documents import (
 )
 from app import learning
 from app.embeddings import create_embeddings
-from app.hybrid import document_vector, query_vector, reciprocal_rank_fusion
+from app.hybrid import document_vector, fuse_with_rerank, query_vector, reciprocal_rank_fusion
 from app.quiz import GradeResult, QuizDepth, generate_quiz, generate_topics, grade_answer
+from app.rerank import MIN_RERANK_SCORE, RERANK_CANDIDATES, rerank_scores
 from app.sources import fetch_page, fetch_youtube_transcript
 from app.vector_store import (
     COLLECTION_NAME,
@@ -529,14 +531,13 @@ def index_document(
         )
     use_ai(request)
     document_id = generate_document_id()
-    # A PDF is chunked page by page, so every chunk knows its page.
+    # A PDF chunk knows the page where it starts.
     pieces = (
-        [(chunk, number) for number, page in enumerate(pages, start=1)
-         for chunk in chunk_text(page, overlap=CHUNK_OVERLAP)]
+        chunk_pages(pages, overlap=CHUNK_OVERLAP)
         if pages is not None
         else [(chunk, None) for chunk in chunk_text(text, overlap=CHUNK_OVERLAP)]
     )
-    chunk_pages = [page for _, page in pieces]
+    start_pages = [page for _, page in pieces]
     chunks = [
         DocumentChunk(
             chunk_id=generate_chunk_id(document_id, index),
@@ -546,7 +547,7 @@ def index_document(
         for index, (chunk, _) in enumerate(pieces)
     ]
     topics = assign_topics(
-        [chunk.text for chunk in chunks], chunk_pages, read_outline(pdf) if pdf else []
+        [chunk.text for chunk in chunks], start_pages, read_outline(pdf) if pdf else []
     )
 
     response = DocumentUploadResponse(
@@ -560,10 +561,16 @@ def index_document(
         chunks=chunks,
     )
 
+    # A PDF part is searched with "file name – chapter" before it (QASPER: the evidence
+    # ranks higher). The stored text has no header: quotes and highlights match it.
+    title = Path(filename or "").stem
+    search_texts = [
+        f"{title if topic == WHOLE_SOURCE else f'{title} – {topic}'}\n{chunk.text}" if pdf else chunk.text
+        for chunk, topic in zip(chunks, topics)
+    ]
     embeddings = []
     for start in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
-        batch = chunks[start : start + EMBEDDING_BATCH_SIZE]
-        embeddings += create_embeddings([chunk.text for chunk in batch])
+        embeddings += create_embeddings(search_texts[start : start + EMBEDDING_BATCH_SIZE])
     if len(embeddings) != len(chunks):
         raise HTTPException(status_code=502, detail="Embedding count mismatch")
 
@@ -598,7 +605,7 @@ def index_document(
                     ),
                 },
             )
-            for chunk, embedding, page, topic in zip(chunks, embeddings, chunk_pages, topics)
+            for chunk, embedding, page, topic in zip(chunks, embeddings, start_pages, topics)
         ],
         wait=True,
     )
@@ -608,8 +615,8 @@ def index_document(
             vector={"bm25": vector},
             payload={"user_id": user_id, "document_id": document_id, "chunk_id": chunk.chunk_id},
         )
-        for chunk in chunks
-        if (vector := document_vector(chunk.text)).indices
+        for chunk, search_text in zip(chunks, search_texts)
+        if (vector := document_vector(search_text)).indices
     ]
     if keyword_points:
         qdrant_client.upsert(collection_name=KEYWORD_COLLECTION, points=keyword_points, wait=True)
@@ -800,7 +807,12 @@ def search_result(payload: dict, score: float) -> SearchResult:
 
 
 def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[SearchResult]:
-    """Meaning search and keyword search, merged with reciprocal rank fusion."""
+    """Meaning search and keyword search, merged with reciprocal rank fusion.
+
+    A cross-encoder then orders the best fused candidates, and that order is a
+    third vote in the fusion; parts it finds off-topic are dropped (README:
+    Retrieval measurements).
+    """
     candidates = limit * CANDIDATES_PER_RESULT
     dense = retrieve_semantic_results(query, candidates, user_id)
     keyword_ranking: list[str] = []
@@ -811,11 +823,11 @@ def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[Search
             query_filter=document_filter(user_id), limit=candidates, with_payload=True,
         ).points
         keyword_ranking = [hit.payload["chunk_id"] for hit in hits]
-    fused = reciprocal_rank_fusion([[result.chunk_id for result in dense], keyword_ranking])
-    best = list(fused)[:limit]
+    rankings = [[result.chunk_id for result in dense], keyword_ranking]
+    top = list(reciprocal_rank_fusion(rankings))[:max(limit, RERANK_CANDIDATES)]
     found = {result.chunk_id: result for result in dense}
     # A chunk found only by keywords: read its text from the main collection.
-    missing = [chunk_id for chunk_id in best if chunk_id not in found]
+    missing = [chunk_id for chunk_id in top if chunk_id not in found]
     if missing:
         for point in qdrant_client.retrieve(
             collection_name=COLLECTION_NAME,
@@ -824,11 +836,10 @@ def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[Search
         ):
             if point.payload.get("user_id") == user_id:
                 found[point.payload["chunk_id"]] = search_result(point.payload, 0.0)
-    return [
-        found[chunk_id].model_copy(update={"score": fused[chunk_id]})
-        for chunk_id in best
-        if chunk_id in found
-    ]
+    candidates = [chunk_id for chunk_id in top if chunk_id in found]
+    scores = dict(zip(candidates, rerank_scores(query, [found[chunk_id].text for chunk_id in candidates])))
+    best = fuse_with_rerank(rankings, scores, limit, MIN_RERANK_SCORE)
+    return [found[chunk_id].model_copy(update={"score": score}) for chunk_id, score in best]
 
 
 @app.post("/answers")

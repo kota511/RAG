@@ -10,3 +10,4 @@ benchmark_results
 *.tgz
 frontend/node_modules
 app/static/dist
+models
