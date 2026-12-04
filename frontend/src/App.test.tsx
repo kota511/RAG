@@ -80,7 +80,7 @@ describe("App", () => {
 
     expect(await screen.findByText("water", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText("NADPH", { selector: "li" })).toBeInTheDocument();
-    expect(calls.find((call) => call.route === "POST /answers")?.body).toEqual({ question: "Why light?", limit: 5, use_chat_history: true });
+    expect(calls.find((call) => call.route === "POST /answers")?.body).toEqual({ question: "Why light?", limit: 8, use_chat_history: true });
 
     await userEvent.click(screen.getByRole("button", { name: /Source 1/ }));
     expect(screen.getByText("Light splits water.")).toBeInTheDocument();

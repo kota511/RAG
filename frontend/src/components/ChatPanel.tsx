@@ -143,7 +143,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
     let reply: Entry;
     try {
       // use_chat_history: a follow-up ("explain that simply") is rewritten with the chat first.
-      const answer = await api<Answer>("POST", "/answers", { question: trimmed, limit: 5, use_chat_history: true });
+      const answer = await api<Answer>("POST", "/answers", { question: trimmed, limit: 8, use_chat_history: true });
       reply = { kind: "answer", id: typing, answer };
       reload();  // today's AI usage
     } catch (error) {
