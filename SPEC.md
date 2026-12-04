@@ -382,6 +382,56 @@ Each line is checked by a test, a command, or a real run.
   search, so the README can compare them with measured numbers (paid run:
   ask the owner first).
 
+### 23. Owner feedback after the first live use (2026-12-04)
+Part A – quiz setup dialog (`frontend/src/components/Quiz.tsx`, page only):
+- 23.1 The topic picker is not a native `<select>`. It is a styled list in the
+  page's dark design: a button shows the chosen topic; it opens a list with
+  `role="listbox"` and one `role="option"` per topic (`aria-selected` on the
+  chosen one). Click or Enter/Space picks a topic and closes the list; Arrow
+  Up/Down move; Escape closes it without closing the dialog. The quiz request
+  sends the picked topic as before.
+- 23.2 The mode choices are exactly four, in this order: "Whole source"
+  (`spread`), "Not done yet" (`deep`: the next parts never answered, in
+  reading order), "Weak spots" (`weak`), "One topic" (`topic`). `new` is not
+  offered (the server keeps it). Each has a one-line hint that says how it
+  differs.
+- 23.3 "Weak spots" is disabled when no chosen source has a part to review
+  (progress `questions_to_review` is 0 or the source has no progress row).
+  "Not done yet" is disabled when every chosen source is fully covered
+  (`covered_chunks >= chunk_count`). A disabled choice shows its reason as
+  text (for example "No wrong or partly right answers yet."). If the picked
+  mode becomes disabled, the dialog falls back to "Whole source".
+Part B – sources panel (`frontend/src/components/SourcesPanel.tsx`, page only):
+- 23.4 After a file or link upload that made topics, the status line says
+  `Found N topics in "<name>".` (N = topic count of the new source). With no
+  topics it says nothing new.
+- 23.5 A source row shows the topic count when there are topics:
+  `PDF · 434 parts · 19 topics` (one topic: "1 topic").
+Part C – review, passage and answer history (server + page):
+- 23.6 Review card before the new answer: only the question, the meta line
+  and "Last time: <score badge>". The old answer, old feedback and old missing
+  points are not in the page until the new answer is checked; after "Check
+  answer" they show under the new grade as "Last time you said: …".
+- 23.7 `POST /quiz/grade` takes an optional `quote` (at most 1,000
+  characters). Each attempt stores the quote and the key points it was graded
+  with (new columns; old rows read as null and []). `GET /due` and the new
+  history items return `quote` and `key_points`. Answering a review item sends
+  its stored key points and quote back.
+- 23.8 The source passage shows the whole passage text with the quote marked
+  inside it (`<mark>` around the matching text, matched without regard to
+  case and runs of white space). If the quote is not found in the passage,
+  the quote shows above the passage as today. No quote: the plain passage.
+- 23.9 `GET /history?score=0|1|2&limit=n` (1 to 200, default 100) lists the
+  user's latest attempt for each (chunk, question), newest first, with the
+  review fields plus `quote`, `key_points`; `score` filters by the latest
+  score. Only the signed-in user's rows (other users never appear). Unknown
+  score -> 422.
+- 23.10 The Review page has two tabs: "Due now" (today's list) and "All
+  answered" (the history list) with a filter: All, Correct, Partly right,
+  Wrong. Each history card can be answered again like a due card.
+- 23.11 Build and every test pass: `npm --prefix frontend run build`,
+  `npm --prefix frontend test`, `uv run pytest -q -p no:cacheprovider`.
+
 ## Not in this version
 Reranking (planned as optional; left out until the hybrid numbers are measured), answer-quality tests, accounts for many users,
 scanned-PDF text recognition (OCR).
