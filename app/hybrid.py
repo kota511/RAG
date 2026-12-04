@@ -67,7 +67,9 @@ def fuse_with_rerank(
     the answer model never gets parts the cross-encoder finds off-topic.
     """
     order = sorted(rerank_scores, key=rerank_scores.__getitem__, reverse=True)
-    best = list(reciprocal_rank_fusion(rankings + [order]).items())[:limit]
+    fused = reciprocal_rank_fusion(rankings + [order]).items()
+    # Only parts the re-ranker read: a keyword hit whose main record is gone has no text or score.
+    best = [(key, score) for key, score in fused if key in rerank_scores][:limit]
     if min_rerank_score is None:
         return best
     return best[:1] + [(key, score) for key, score in best[1:] if rerank_scores[key] >= min_rerank_score]

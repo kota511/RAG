@@ -508,6 +508,13 @@ def test_rerank_vote_drops_weak_parts_but_keeps_the_best() -> None:
     assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=2)] == ["a", "b"]
 
 
+def test_rerank_vote_ignores_keys_the_reranker_never_read() -> None:
+    # "ghost": a keyword hit whose main record is gone (for example a delete in progress).
+    rankings = [["a", "b"], ["ghost", "a"]]
+    assert [key for key, _ in fuse_with_rerank(rankings, {"a": 1.0, "b": 0.5}, limit=3)] == ["a", "b"]
+    assert [key for key, _ in fuse_with_rerank(rankings, {"a": 1.0, "b": 0.5}, limit=3, min_rerank_score=0)] == ["a", "b"]
+
+
 def test_keyword_search_finds_a_rare_term_that_meaning_search_ranks_low(client, monkeypatch) -> None:
     # Meaning search: the query looks like "caching" texts, not like the Memcached one.
     def embeddings(texts):
