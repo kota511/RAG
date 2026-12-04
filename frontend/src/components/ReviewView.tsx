@@ -54,12 +54,13 @@ export function ReviewView() {
   const [tab, setTab] = useState<"due" | "all">("due");
   const [score, setScore] = useState<Score | null>(null);
   const [history, setHistory] = useState<ReviewItem[] | null>(null);
-  const { dueCount } = useLibrary();
+  const { dueCount, loadProgress } = useLibrary();
   const task = useTask();
   const requests = useRef(0);  // a reply to an older request must not replace a newer list
   const load = useCallback(
     () => task.run("Loading…", async () => {
       const mine = ++requests.current;
+      loadProgress().catch(() => null);  // keeps the header and nav count current
       if (tab === "due") {
         const reply = await api<DueResponse>("GET", "/due?limit=50");
         if (mine === requests.current) setDue(reply);
@@ -68,7 +69,7 @@ export function ReviewView() {
         if (mine === requests.current) setHistory(reply);
       }
     }),
-    [task.run, tab, score],
+    [task.run, loadProgress, tab, score],
   );
   useEffect(() => { load(); }, [load]);
 

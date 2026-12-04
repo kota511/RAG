@@ -220,7 +220,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
           </fieldset>
           <fieldset>
             <legend className="caps">Length</legend>
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {SIZES.map((item) => (
                 <Choice key={item.value} name="quiz-size" bare checked={size === item.value} onChange={() => setSize(item.value)}>
                   <span className="min-w-0"><span className="block">{item.label}</span><span className="block text-xs font-normal text-slate-400">{item.count}</span></span>
