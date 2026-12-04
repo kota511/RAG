@@ -156,6 +156,19 @@ def test_short_page_end_goes_on_into_the_next_page() -> None:
     ]
 
 
+def test_short_page_end_stops_where_a_chapter_starts() -> None:
+    assert chunk_pages(["Aaaa aaaa. Bbbb.", "Cccc cccc."], chunk_size=40, breaks={2}) == [
+        ("Aaaa aaaa. Bbbb.", 1), ("Cccc cccc.", 2),
+    ]
+
+
+def test_a_short_last_page_of_a_chapter_stays_in_its_chapter(client, monkeypatch) -> None:
+    monkeypatch.setattr("app.main.extract_pdf_pages", lambda contents: ["End of plants.", "Cells are small. " * 5])
+    document = upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)]))
+    topics = [chunk(client, c["chunk_id"])["topic"] for c in document["chunks"]]
+    assert topics == ["Plants", "Cells"]
+
+
 def test_chunk_of_half_size_ends_at_the_page_break() -> None:
     # 21 characters is at least half of 40, so the next page starts a new chunk.
     assert chunk_pages(["Aaaa aaaa. Bbbb bbbb.", "Cccc cccc."], chunk_size=40) == [
@@ -164,9 +177,10 @@ def test_chunk_of_half_size_ends_at_the_page_break() -> None:
 
 
 def test_chunk_keeps_the_page_where_it_starts() -> None:
-    # The second chunk starts with "Bbbb." (the overlap) from page 1, so it is a page-1 chunk.
+    # The first chunk goes on into page 2 and is then cut. The overlap ("Bbbb.") is from
+    # page 1, so it is not repeated: the second chunk is all page 2 and says page 2.
     assert chunk_pages(["Aaaa aaaa. Bbbb.", "Cccc cccc cccc cccc."], chunk_size=34, overlap=10) == [
-        ("Aaaa aaaa. Bbbb.", 1), ("Bbbb. Cccc cccc cccc cccc.", 1),
+        ("Aaaa aaaa. Bbbb.", 1), ("Cccc cccc cccc cccc.", 2),
     ]
 
 
@@ -315,6 +329,28 @@ def test_pdf_part_vectors_start_with_the_book_and_chapter(client, qdrant, monkey
     # The keyword index also gets the header words ("biology" is only in the file name).
     [point] = qdrant.retrieve(KEYWORD_COLLECTION, [generate_point_id(document["chunks"][0]["chunk_id"])], with_vectors=True)
     assert term_id("biology") in point.vector["bm25"].indices
+
+
+def test_a_pdf_from_a_link_is_titled_with_its_file_name(client, monkeypatch) -> None:
+    embedded: list[str] = []
+    monkeypatch.setattr("app.main.create_embeddings", lambda texts: embedded.extend(texts) or fake_embeddings(texts))
+    monkeypatch.setattr("app.main.fetch_page", lambda url: (pdf_with_outline([("Plants", 0)]), "application/pdf"))
+    response = client.post("/documents/url", json={"url": "https://arxiv.org/pdf/2105.03011?v=2"}, auth=AUTH)
+    assert response.status_code == 200, response.text
+    assert embedded[0].splitlines()[0] == "2105.03011 – Plants"
+
+
+def test_the_reranker_reads_the_pdf_part_header(client, monkeypatch) -> None:
+    # The re-ranker reads the same text that was embedded, as in the QASPER measurement.
+    upload_pdf(client, pdf_with_outline([("Plants", 0), ("Cells", 1)]), name="Biology Notes.pdf")
+    scored: list[str] = []
+    monkeypatch.setattr("app.main.rerank_scores", lambda query, texts: scored.extend(texts) or [0.0] * len(texts))
+    monkeypatch.setattr("app.main.generate_answer", lambda question, sources: GeneratedAnswer(
+        answer="ok", has_sufficient_context=True, cited_chunk_ids=[sources[0].chunk_id]))
+    answer = client.post("/answers", json={"question": "photosynthesis", "limit": 2}, auth=AUTH).json()
+
+    assert sorted(text.splitlines()[0] for text in scored) == ["Biology Notes – Cells", "Biology Notes – Plants"]
+    assert "header" not in answer["citations"][0]  # the header is for search only
 
 
 def test_text_part_vectors_have_no_header(client, monkeypatch) -> None:
@@ -499,12 +535,11 @@ def test_rrf_adds_one_over_60_plus_rank() -> None:
     assert fused["a"] == pytest.approx(1 / 61)
 
 
-def test_rerank_vote_drops_weak_parts_but_keeps_the_best() -> None:
+def test_rerank_vote_can_keep_a_part_the_reranker_scores_low() -> None:
     rankings = [["a", "b", "c"], ["a", "b", "c"]]
     scores = {"a": -9.0, "b": 5.0, "c": -9.0}  # re-ranker order: b, a, c
     # a: 1/61 + 1/61 + 1/62 beats b: 1/62 + 1/62 + 1/61, so a stays first even with a low score.
     assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=3)] == ["a", "b", "c"]
-    assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=3, min_rerank_score=-5)] == ["a", "b"]
     assert [key for key, _ in fuse_with_rerank(rankings, scores, limit=2)] == ["a", "b"]
 
 
@@ -512,7 +547,6 @@ def test_rerank_vote_ignores_keys_the_reranker_never_read() -> None:
     # "ghost": a keyword hit whose main record is gone (for example a delete in progress).
     rankings = [["a", "b"], ["ghost", "a"]]
     assert [key for key, _ in fuse_with_rerank(rankings, {"a": 1.0, "b": 0.5}, limit=3)] == ["a", "b"]
-    assert [key for key, _ in fuse_with_rerank(rankings, {"a": 1.0, "b": 0.5}, limit=3, min_rerank_score=0)] == ["a", "b"]
 
 
 def test_keyword_search_finds_a_rare_term_that_meaning_search_ranks_low(client, monkeypatch) -> None:

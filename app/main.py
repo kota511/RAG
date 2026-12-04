@@ -212,6 +212,8 @@ class SearchResult(BaseModel):
     text: str
     score: float
     page: int | None = None
+    # "file name – chapter" of a PDF part: searched with the text, never sent to the page.
+    header: str = Field(default="", exclude=True)
 
 
 class DocumentSummary(BaseModel):
@@ -531,9 +533,10 @@ def index_document(
         )
     use_ai(request)
     document_id = generate_document_id()
-    # A PDF chunk knows the page where it starts.
+    # A PDF chunk knows the page where it starts, and stays inside one chapter.
+    outline = read_outline(pdf) if pdf else []
     pieces = (
-        chunk_pages(pages, overlap=CHUNK_OVERLAP)
+        chunk_pages(pages, overlap=CHUNK_OVERLAP, breaks={start for _, start in outline})
         if pages is not None
         else [(chunk, None) for chunk in chunk_text(text, overlap=CHUNK_OVERLAP)]
     )
@@ -547,7 +550,7 @@ def index_document(
         for index, (chunk, _) in enumerate(pieces)
     ]
     topics = assign_topics(
-        [chunk.text for chunk in chunks], start_pages, read_outline(pdf) if pdf else []
+        [chunk.text for chunk in chunks], start_pages, outline
     )
 
     response = DocumentUploadResponse(
@@ -563,11 +566,14 @@ def index_document(
 
     # A PDF part is searched with "file name – chapter" before it (QASPER: the evidence
     # ranks higher). The stored text has no header: quotes and highlights match it.
-    title = Path(filename or "").stem
-    search_texts = [
-        f"{title if topic == WHOLE_SOURCE else f'{title} – {topic}'}\n{chunk.text}" if pdf else chunk.text
-        for chunk, topic in zip(chunks, topics)
+    # The file name without ".pdf"; for a link, the last part of its path ("2105.03011").
+    name = Path(urlsplit(filename or "").path).name
+    title = name[:-4] if name.lower().endswith(".pdf") else name
+    headers = [
+        " – ".join(part for part in (title, "" if topic == WHOLE_SOURCE else topic) if part) if pdf else ""
+        for topic in topics
     ]
+    search_texts = [search_text(header, chunk.text) for header, chunk in zip(headers, chunks)]
     embeddings = []
     for start in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
         embeddings += create_embeddings(search_texts[start : start + EMBEDDING_BATCH_SIZE])
@@ -588,6 +594,7 @@ def index_document(
                     "text": chunk.text,
                     "page": page,
                     "topic": topic,
+                    "header": header,
                     # Document details live on the first chunk only.
                     **(
                         {
@@ -605,7 +612,7 @@ def index_document(
                     ),
                 },
             )
-            for chunk, embedding, page, topic in zip(chunks, embeddings, start_pages, topics)
+            for chunk, embedding, page, topic, header in zip(chunks, embeddings, start_pages, topics, headers)
         ],
         wait=True,
     )
@@ -803,7 +810,12 @@ def search_result(payload: dict, score: float) -> SearchResult:
         text=payload["text"],
         score=score,
         page=payload.get("page"),
+        header=payload.get("header", ""),
     )
+
+
+def search_text(header: str, text: str) -> str:
+    return f"{header}\n{text}" if header else text
 
 
 def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[SearchResult]:
@@ -837,7 +849,7 @@ def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[Search
             if point.payload.get("user_id") == user_id:
                 found[point.payload["chunk_id"]] = search_result(point.payload, 0.0)
     candidates = [chunk_id for chunk_id in top if chunk_id in found]
-    scores = dict(zip(candidates, rerank_scores(query, [found[chunk_id].text for chunk_id in candidates])))
+    scores = dict(zip(candidates, rerank_scores(query, [search_text(found[chunk_id].header, found[chunk_id].text) for chunk_id in candidates])))
     best = fuse_with_rerank(rankings, scores, limit)
     return [found[chunk_id].model_copy(update={"score": score}) for chunk_id, score in best]
 

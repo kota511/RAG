@@ -27,6 +27,8 @@ COPY --from=page /app/static/dist ./app/static/dist
 RUN useradd --create-home appuser && mkdir /data && chown appuser /data
 # The re-rank model (80 MB) goes into the image, so the server never downloads it.
 RUN .venv/bin/python -c "from app.rerank import cross_encoder; cross_encoder()" && chown -R appuser /app/models
+# If the stored model ever fails to load, fail instead of downloading it at run time.
+ENV HF_HUB_OFFLINE=1
 USER appuser
 
 EXPOSE 8000
