@@ -17,7 +17,7 @@ function DueCard({ item }: { item: ReviewItem }) {
   if (!open) {
     return (
       <li className="panel-card flex flex-wrap items-center gap-4 px-5 py-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 grow basis-52">
           <p className="text-sm font-semibold text-white">{item.question}</p>
           <p className="mt-1 text-xs text-slate-400">{meta}</p>
         </div>
