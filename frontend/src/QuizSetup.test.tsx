@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -7,6 +7,10 @@ const ACCOUNT = {
   email: "sam@example.com", name: "Sam Student", picture: null, member_since: "2026-12-01T10:00:00+00:00",
   ai_requests_today: 4, daily_ai_limit: 150, sources: 1, max_sources: 25,
 };
+const progress = (id: string, covered: number, toReview: number) => ({
+  document_id: id, filename: id, chunk_count: 2, covered_chunks: covered, coverage: covered / 2,
+  mastery: 0, questions_mastered: 0, questions_to_review: toReview, topics: [],
+});
 const doc = (id: string, filename: string, topics: string[]) => ({
   document_id: id, filename, content_type: "text/plain", size_bytes: 10,
   character_count: 10, chunk_count: 2, topics, has_file: false,
@@ -32,13 +36,14 @@ function fakeServer(routes: Record<string, Reply | ((body: unknown) => Reply)>) 
 }
 
 /** Opens the quiz dialog over the given sources. (setup.ts removes the fake server after each test.) */
-async function openSetup(documents: unknown[]) {
+async function openSetup(documents: unknown[], progressRows: unknown[] = []) {
   const calls = fakeServer({
-    "GET /account": { body: ACCOUNT }, "GET /documents": { body: documents }, "GET /chat": { body: [] },
+    "GET /account": { body: ACCOUNT }, "GET /documents": { body: documents }, "GET /chat": { body: [] }, "GET /progress": { body: progressRows },
     "POST /quiz": { body: { questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Practice quiz" }));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });  // progress arrives after the sources
   const setup = screen.getByRole("dialog", { name: "New practice quiz" });
   return { setup, calls };
 }
@@ -52,9 +57,9 @@ const submitForm = async (setup: HTMLElement) => {
 
 describe("quiz setup: kind of questions", () => {
   it.each([
-    ["Whole source", "spread"], ["New material", "new"], ["Weak spots", "weak"], ["Deep pass", "deep"],
+    ["Whole source", "spread"], ["Weak spots", "weak"], ["Not done yet", "deep"],
   ])("sends the mode for the choice %s", async (label, mode) => {
-    const { setup, calls } = await openSetup([NO_TOPICS]);
+    const { setup, calls } = await openSetup([NO_TOPICS], [progress("doc1", 1, 1)]);
     await userEvent.click(within(setup).getByRole("radio", { name: label }));
     await start(setup);
     await screen.findByRole("main", { name: "Quiz" });
@@ -64,7 +69,8 @@ describe("quiz setup: kind of questions", () => {
   it("sends mode topic and the picked topic name", async () => {
     const { setup, calls } = await openSetup([MANY_TOPICS]);
     await userEvent.click(within(setup).getByRole("radio", { name: "One topic" }));
-    await userEvent.selectOptions(within(setup).getByLabelText("Topic"), "Greece");
+    await userEvent.click(within(setup).getByRole("button", { name: /Rome/ }));
+    await userEvent.click(screen.getByRole("option", { name: "Greece" }));
     await start(setup);
     await screen.findByRole("main", { name: "Quiz" });
     expect(quizBodies(calls)).toEqual([{ document_ids: ["doc3"], count: 5, mode: "topic", topic: "Greece", depth: "mixed" }]);
@@ -100,6 +106,7 @@ describe("quiz setup: the topic choice needs 2 topics", () => {
     const radio = within(setup).getByRole("radio", { name: "One topic" });
     expect(radio).toBeEnabled();
     await userEvent.click(radio);
+    await userEvent.click(within(setup).getByRole("button", { name: /Rome/ }));
     expect(within(setup).getAllByRole("option").map((option) => option.textContent)).toEqual(["Rome", "Greece", "Egypt"]);
   });
 

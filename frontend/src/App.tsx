@@ -44,8 +44,10 @@ export function App() {
     loadProgress().catch(() => null);
     loadAccount().catch(() => null);
     try {
-      setDocuments(await api<DocumentSummary[]>("GET", "/documents"));
+      const documents = await api<DocumentSummary[]>("GET", "/documents");
+      setDocuments(documents);
       setDocumentsError("");
+      return documents;
     } catch (error) {
       setDocumentsError((error as Error).message);
     }
