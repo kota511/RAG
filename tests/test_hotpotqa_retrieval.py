@@ -12,6 +12,7 @@ from benchmarks.hotpotqa_retrieval import (
     RetrievedChunk,
     create_report,
     evaluate_retrieval_case,
+    search_texts,
     write_report,
 )
 
@@ -146,6 +147,23 @@ def test_rerank_order_is_a_third_vote_in_the_fusion() -> None:
     assert len(reranked[0]) == 2  # every fused candidate is scored, not only the top `limit`
     assert [chunk.document_title for chunk in result.retrieved_chunks] == ["Relevant"]
     assert result.retrieved_chunks[0].score == pytest.approx(2 / 61 + 1 / 62)
+
+
+def test_rerank_floor_drops_low_scores_but_keeps_the_best_part() -> None:
+    # Part 0 is first in meaning and keyword search, so it is the best fused part,
+    # although the re-ranker scores it (and part 2) below the floor.
+    texts = ["alpha alpha", "beta", "gamma"]
+    embeddings = [vector(1.0, 0.0), vector(0.8, 0.6), vector(0.0, 1.0)]
+
+    def search(floor: float) -> list[int]:
+        result = search_texts(
+            "alpha", vector(1.0, 0.0), texts, embeddings, limit=3, hybrid=True,
+            rerank_function=lambda query, parts: [-5.0, 5.0, -5.0], min_rerank_score=floor,
+        )
+        return [index for index, _ in result]
+
+    assert search(0.0) == [0, 1]  # part 2 is dropped; part 0 stays below the floor
+    assert search(10.0) == [0]  # every score is below the floor; only the best stays
 
 
 def test_report_names_the_reranker() -> None:
