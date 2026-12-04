@@ -594,7 +594,7 @@ def index_document(
                     "text": chunk.text,
                     "page": page,
                     "topic": topic,
-                    "header": header,
+                    **({"header": header} if header else {}),
                     # Document details live on the first chunk only.
                     **(
                         {
