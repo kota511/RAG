@@ -8,6 +8,7 @@ because their scores are on different scales.
 import re
 import zlib
 from collections import Counter, defaultdict
+from collections.abc import Hashable
 
 from qdrant_client import models
 
@@ -51,3 +52,18 @@ def reciprocal_rank_fusion(rankings: list[list[str]]) -> dict[str, float]:
         for rank, key in enumerate(ranking, start=1):
             scores[key] += 1 / (RRF_K + rank)
     return dict(sorted(scores.items(), key=lambda item: item[1], reverse=True))
+
+
+def fuse_with_rerank(
+    rankings: list[list[Hashable]],
+    rerank_scores: dict[Hashable, float],
+    limit: int,
+) -> list[tuple[Hashable, float]]:
+    """The best `limit` keys by RRF, with the re-ranker's order as one more vote.
+
+    `rerank_scores` holds the cross-encoder score of each candidate it read.
+    """
+    order = sorted(rerank_scores, key=rerank_scores.__getitem__, reverse=True)
+    fused = reciprocal_rank_fusion(rankings + [order]).items()
+    # Only parts the re-ranker read: a keyword hit whose main record is gone has no text or score.
+    return [(key, score) for key, score in fused if key in rerank_scores][:limit]

@@ -46,3 +46,9 @@ def no_real_topic_model(monkeypatch: pytest.MonkeyPatch) -> None:
     about topics set their own fake after this one.
     """
     monkeypatch.setattr("app.main.generate_topics", lambda chunk_starts: None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real cross-encoder loads an 80 MB model. This fake keeps the order it is given."""
+    monkeypatch.setattr("app.main.rerank_scores", lambda query, texts: [100.0 - rank for rank in range(len(texts))])
