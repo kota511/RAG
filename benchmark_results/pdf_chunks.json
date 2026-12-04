@@ -1,0 +1,27 @@
+{
+  "pages": 269,
+  "queries": 300,
+  "seed": 7,
+  "methods": {
+    "page_by_page": {
+      "parts": 434,
+      "median": 811.0,
+      "shortest": 99,
+      "p10": 243,
+      "p90": 991,
+      "longest": 1000,
+      "under_300": 69,
+      "keyword_mrr@5": 0.981
+    },
+    "across_short_page_ends": {
+      "parts": 354,
+      "median": 949.0,
+      "shortest": 505,
+      "p10": 603,
+      "p90": 992,
+      "longest": 1000,
+      "under_300": 0,
+      "keyword_mrr@5": 0.973
+    }
+  }
+}
