@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader, PdfWriter
-from qdrant_client import QdrantClient
+from qdrant_client import QdrantClient, models
 
 from app.answers import GeneratedAnswer
 from app.documents import chunk_pages, chunk_text
@@ -17,7 +17,7 @@ from app.hybrid import fuse_with_rerank, reciprocal_rank_fusion, term_id
 from app.claim_data import claim
 from app.main import app, share_parts
 from app.quiz import QUIZ_INSTRUCTIONS, GeneratedQuiz, GradeResult, QuizQuestion, TopicPlan, TopicStart, generate_quiz
-from app.vector_store import EMBEDDING_SIZE, KEYWORD_COLLECTION, generate_point_id
+from app.vector_store import COLLECTION_NAME, EMBEDDING_SIZE, KEYWORD_COLLECTION, generate_point_id
 
 PASSWORD = "test-password"
 AUTH = ("user", PASSWORD)
@@ -173,6 +173,13 @@ def test_chunk_of_half_size_ends_at_the_page_break() -> None:
     # 21 characters is at least half of 40, so the next page starts a new chunk.
     assert chunk_pages(["Aaaa aaaa. Bbbb bbbb.", "Cccc cccc."], chunk_size=40) == [
         ("Aaaa aaaa. Bbbb bbbb.", 1), ("Cccc cccc.", 2),
+    ]
+
+
+def test_chunk_of_exactly_half_size_ends_at_the_page_break() -> None:
+    # 20 characters is exactly half of 40: the boundary is "at least", so the chunk ends here.
+    assert chunk_pages(["Aaaa aaaa. Bbbb bbb.", "Cccc cccc."], chunk_size=40) == [
+        ("Aaaa aaaa. Bbbb bbb.", 1), ("Cccc cccc.", 2),
     ]
 
 
@@ -606,6 +613,48 @@ def test_reranker_vote_breaks_a_tie_between_the_two_searches(client, monkeypatch
 
     assert sorted(scored[0]) == ["A cache idea.", "Cache note, cache note."]  # all candidates, not only `limit`
     assert sources_seen == [note["chunks"][0]["chunk_id"]]
+
+
+def test_keyword_hit_without_a_main_point_is_skipped(client, qdrant, monkeypatch) -> None:
+    gone = upload_text(client, "Memcached offers a simple get and set API.", name="gone.txt")
+    kept = upload_text(client, "Other cache text.", name="kept.txt")
+    # The keyword index still has the part, but the main collection lost it.
+    qdrant.delete(COLLECTION_NAME, points_selector=[generate_point_id(gone["chunks"][0]["chunk_id"])], wait=True)
+    seen = []
+
+    def answer(question, sources):
+        seen.extend(source.chunk_id for source in sources)
+        return GeneratedAnswer(answer="ok", has_sufficient_context=True, cited_chunk_ids=[sources[0].chunk_id])
+
+    monkeypatch.setattr("app.main.generate_answer", answer)
+    response = client.post("/answers", json={"question": "Memcached"}, auth=AUTH)
+
+    assert response.status_code == 200
+    assert seen == [kept["chunks"][0]["chunk_id"]]
+
+
+def test_keyword_hit_whose_main_part_is_another_users_never_reaches_the_answer(client, qdrant, monkeypatch) -> None:
+    upload_text(client, "Our cache text.", name="mine.txt")
+    foreign = client.post("/documents", files={"file": ("theirs.txt", "Memcached secret of the other user.", "text/plain")},
+                          auth=("other", PASSWORD)).json()
+    foreign_id = foreign["chunks"][0]["chunk_id"]
+    # Break the keyword copy only: it now says "user" while the main part still says "other".
+    qdrant.set_payload(
+        KEYWORD_COLLECTION, {"user_id": "user"},
+        points=models.Filter(must=[models.FieldCondition(key="chunk_id", match=models.MatchValue(value=foreign_id))]),
+        wait=True,
+    )
+    seen = []
+
+    def answer(question, sources):
+        seen.extend(source.chunk_id for source in sources)
+        return GeneratedAnswer(answer="ok", has_sufficient_context=True, cited_chunk_ids=[sources[0].chunk_id])
+
+    monkeypatch.setattr("app.main.generate_answer", answer)
+    response = client.post("/answers", json={"question": "Memcached"}, auth=AUTH)
+
+    assert response.status_code == 200
+    assert seen and foreign_id not in seen
 
 
 def test_delete_removes_keyword_vectors(client, qdrant) -> None:
