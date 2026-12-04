@@ -19,7 +19,7 @@ function DueCard({ item }: { item: ReviewItem }) {
       <li className="panel-card flex flex-wrap items-center gap-4 px-5 py-4">
         <div className="min-w-0 grow basis-52">
           <p className="text-sm font-semibold text-white">{item.question}</p>
-          <p className="mt-1 text-xs text-slate-400">{meta}</p>
+          <p className="mt-1 text-xs wrap-anywhere text-slate-400">{meta}</p>
         </div>
         <ScoreBadge score={item.score} prefix="Last time: " />
         <button type="button" className="btn-secondary h-9 px-3 text-xs" onClick={() => setOpen(true)}>Answer again</button>

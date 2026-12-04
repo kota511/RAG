@@ -59,7 +59,7 @@ export function Evidence({ chunkId, documentId, quote }: { chunkId: string; docu
   return (
     <div className="rounded-lg border border-ink-600 bg-ink-900 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-400">From the source{where && ` · ${where}`}</span>
+        <span className="text-xs font-semibold wrap-anywhere text-slate-400">From the source{where && ` · ${where}`}</span>
         <PdfButton documentId={documentId} page={chunk.page} quote={quote || chunk.text} />
       </div>
       {quote && !parts && <p className="mt-2 text-sm text-slate-300"><mark className="quote">{quote}</mark></p>}
@@ -112,7 +112,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
 
   return (
     <form onSubmit={check}>
-      {heading && <p className="text-xs font-semibold text-slate-400">{heading}</p>}
+      {heading && <p className="text-xs font-semibold wrap-anywhere text-slate-400">{heading}</p>}
       <h2 className={`font-display font-bold leading-snug text-white ${big ? "mt-8 text-2xl" : "mt-2 text-xl"}`}>{item.question}</h2>
       {intro}
       <label htmlFor={id} className="caps mt-6 block">Your answer</label>
