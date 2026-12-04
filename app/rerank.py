@@ -15,9 +15,6 @@ from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 RERANK_MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"  # 80 MB, Apache-2.0
 RERANK_CANDIDATES = 20
-# Parts the cross-encoder scores below this are dropped (the best part always stays).
-# None: no floor yet; it is set from the QASPER measurement.
-MIN_RERANK_SCORE: float | None = None
 # The Docker build downloads the model here, so the server never downloads it.
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 

@@ -34,7 +34,7 @@ from app import learning
 from app.embeddings import create_embeddings
 from app.hybrid import document_vector, fuse_with_rerank, query_vector, reciprocal_rank_fusion
 from app.quiz import GradeResult, QuizDepth, generate_quiz, generate_topics, grade_answer
-from app.rerank import MIN_RERANK_SCORE, RERANK_CANDIDATES, rerank_scores
+from app.rerank import RERANK_CANDIDATES, rerank_scores
 from app.sources import fetch_page, fetch_youtube_transcript
 from app.vector_store import (
     COLLECTION_NAME,
@@ -810,8 +810,8 @@ def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[Search
     """Meaning search and keyword search, merged with reciprocal rank fusion.
 
     A cross-encoder then orders the best fused candidates, and that order is a
-    third vote in the fusion; parts it finds off-topic are dropped (README:
-    Retrieval measurements).
+    third vote in the fusion. No part is dropped for a low score: on QASPER,
+    every score floor lost evidence (README: Retrieval measurements).
     """
     candidates = limit * CANDIDATES_PER_RESULT
     dense = retrieve_semantic_results(query, candidates, user_id)
@@ -838,7 +838,7 @@ def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[Search
                 found[point.payload["chunk_id"]] = search_result(point.payload, 0.0)
     candidates = [chunk_id for chunk_id in top if chunk_id in found]
     scores = dict(zip(candidates, rerank_scores(query, [found[chunk_id].text for chunk_id in candidates])))
-    best = fuse_with_rerank(rankings, scores, limit, MIN_RERANK_SCORE)
+    best = fuse_with_rerank(rankings, scores, limit)
     return [found[chunk_id].model_copy(update={"score": score}) for chunk_id, score in best]
 
 

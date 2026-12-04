@@ -133,7 +133,7 @@ The cross-encoder is `Xenova/ms-marco-MiniLM-L-6-v2` (ONNX, through
   cross-encoder pushed it out for parts that share words with the question.
 - As a third vote it put the first right document higher (MRR 0.950 -> 0.968:
   9 questions better, 3 worse), but found both documents a little less often
-  (4 questions). The answer model reads all 5 parts, so "both found" matters
+  (4 questions). The answer model reads every part it gets, so "both found" matters
   most here.
 - It costs about 200 MB more memory and about 1 s per question (measured on a
   desktop CPU with 2 threads, one pair at a time); the server has 1 GB.
@@ -165,6 +165,28 @@ are left out); top 5 parts:
 - Limits: the papers are extracted text, not PDFs (no page breaks); 4% of
   evidence paragraphs cannot be matched by the sentence rule (very short
   sentences), so about 1 in 25 questions is a miss for every method.
+
+More parts, chapter headers and score floors (QASPER, the re-rank vote):
+
+| Change | Evidence in top parts | MRR | Evidence recall | Parts sent |
+|---|---|---|---|---|
+| Top 5 | 0.812 | 0.559 | 0.751 | 5 |
+| Top 8 | 0.895 | 0.571 | 0.846 | 8 |
+| Top 8, "title – section" before each part (the app) | 0.898 | 0.595 | 0.857 | 8 |
+| Top 8, drop parts with a cross-encoder score under −8 | 0.812 | 0.551 | 0.761 | 5.7 |
+| Top 8, drop parts with a score under 0 | 0.546 | 0.457 | 0.490 | 2.4 |
+
+- The web page now asks for 8 parts. The answer model reads them all, so
+  more parts that hold evidence matter more than the rank of the first one.
+- Headers: the first evidence part ranks higher in 256 questions and lower in
+  202 (sign test p ≈ 0.013). In this run the paper is also cut by section, as
+  the app cuts a PDF by page, so the gain is from both changes together. In the
+  app, a PDF part's vector and keyword index get "file name – chapter"; the
+  stored text, quotes and highlights have no header. Sources added before this
+  change keep their old vectors.
+- Every score floor lost evidence, so the app has none. The cross-encoder was
+  trained on web search, not papers, and often scores real evidence low. As a
+  vote, a low score only moves a part down.
 
 **PDF chunks** (`uv run python -m benchmarks.pdf_chunks book.pdf`, free, no
 API calls; a 269-page technical book):
