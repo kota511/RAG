@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { GRADE_LABELS, inDays, plural } from "../format";
 import { documentName, useLibrary } from "../library";
@@ -42,6 +42,7 @@ function DueCard({ item }: { item: ReviewItem }) {
   );
 }
 
+const HISTORY_LIMIT = 200;  // the most the server gives
 const cardKey = (item: ReviewItem) => `${item.chunk_id}-${item.question}-${item.attempted_at}`;
 const FILTERS: [string, Score | null][] = [["All", null], [GRADE_LABELS[2], 2], [GRADE_LABELS[1], 1], [GRADE_LABELS[0], 0]];
 const toggleClass = (on: boolean) =>
@@ -53,11 +54,19 @@ export function ReviewView() {
   const [tab, setTab] = useState<"due" | "all">("due");
   const [score, setScore] = useState<Score | null>(null);
   const [history, setHistory] = useState<ReviewItem[] | null>(null);
+  const { dueCount } = useLibrary();
   const task = useTask();
+  const requests = useRef(0);  // a reply to an older request must not replace a newer list
   const load = useCallback(
     () => task.run("Loading…", async () => {
-      if (tab === "due") setDue(await api<DueResponse>("GET", "/due?limit=50"));
-      else setHistory(await api<ReviewItem[]>("GET", score === null ? "/history" : `/history?score=${score}`));
+      const mine = ++requests.current;
+      if (tab === "due") {
+        const reply = await api<DueResponse>("GET", "/due?limit=50");
+        if (mine === requests.current) setDue(reply);
+      } else {
+        const reply = await api<ReviewItem[]>("GET", `/history?limit=${HISTORY_LIMIT}${score === null ? "" : `&score=${score}`}`);
+        if (mine === requests.current) setHistory(reply);
+      }
     }),
     [task.run, tab, score],
   );
@@ -67,8 +76,8 @@ export function ReviewView() {
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="review-title">
       <PageHeader title="Review"
         actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
-        {!due ? "Questions due for another try."
-          : due.due_count ? `${plural(due.due_count, "question")} due now. Correct answers come back later, wrong ones sooner.`
+        {tab === "all" ? "Every question you answered, newest first."
+          : dueCount ? `${plural(dueCount, "question")} due now. Correct answers come back later, wrong ones sooner.`
           : "Nothing due now."}
       </PageHeader>
       <div className="max-w-4xl space-y-3 px-6 py-6 sm:px-8">
@@ -92,6 +101,9 @@ export function ReviewView() {
         <ul className="space-y-3">
           {(tab === "due" ? due?.items : history)?.map((item) => <DueCard key={cardKey(item)} item={item} />)}
         </ul>
+        {tab === "all" && history?.length === HISTORY_LIMIT && (
+          <p className="text-xs text-slate-400">Showing your newest {HISTORY_LIMIT} answers.</p>
+        )}
         {tab === "all" && history && !history.length && (
           <p className="panel-card px-5 py-4 text-sm text-slate-300">
             {score === null ? "Nothing answered yet. Take a quiz first." : "No answers with this score."}

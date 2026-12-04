@@ -108,5 +108,6 @@ export interface ProgressItem {
   mastery: number;
   questions_mastered: number;
   questions_to_review: number;
+  weak_parts: number;
   topics: TopicProgress[];
 }

@@ -17,8 +17,8 @@ const TYPE_LOOK = {
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function SourceRow({ doc, progress, onDelete, onOldPdf }: {
-  doc: DocumentSummary; progress?: ProgressItem; onDelete: () => void; onOldPdf: () => void;
+function SourceRow({ doc, progress, busy, onDelete, onOldPdf }: {
+  doc: DocumentSummary; progress?: ProgressItem; busy: boolean; onDelete: () => void; onOldPdf: () => void;
 }) {
   const { openPdf } = useLibrary();
   const name = doc.filename || doc.document_id;
@@ -40,7 +40,7 @@ function SourceRow({ doc, progress, onDelete, onOldPdf }: {
         ) : (
           <span className="min-w-0 flex-1" title={name}>{title}{meta}</span>
         )}
-        <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete"
+        <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete" disabled={busy}
           className="icon-btn -mr-1 h-8 w-8 hover:text-wrong focus:opacity-100 lg:opacity-0 lg:group-hover:opacity-100">
           <TrashIcon />
         </button>
@@ -172,7 +172,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
       </div>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {shown.map((doc) => (
-          <SourceRow key={doc.document_id} doc={doc} onDelete={() => remove(doc)}
+          <SourceRow key={doc.document_id} doc={doc} busy={task.busy} onDelete={() => remove(doc)}
             progress={progress.find((row) => row.document_id === doc.document_id)}
             onOldPdf={() => task.show(`"${doc.filename}" was added before PDFs could be opened. Delete it and upload it again to view it.`)} />
         ))}

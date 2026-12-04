@@ -34,9 +34,9 @@ const MAX_QUIZ_SOURCES = 20;
 const ANSWER_ID = "quiz-answer";
 
 const SIZES = [
-  { value: "5", label: "Quick · 5" },
-  { value: "10", label: "Standard · 10" },
-  { value: "full", label: "Full · 1 per part" },
+  { value: "5", label: "Quick", count: "5 questions" },
+  { value: "10", label: "Standard", count: "10 questions" },
+  { value: "full", label: "Full", count: "1 per part" },
 ];
 
 export interface Quiz {
@@ -132,7 +132,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   const topicMode = mode === "topic" && topics.length >= 2;  // one topic is the same as the whole source
   const rows = chosen.map((id) => progress.find((row) => row.document_id === id));
   const off: Partial<Record<QuizMode, string>> = {};
-  if (!rows.some((row) => row && row.questions_to_review > 0)) off.weak = WHY_OFF.weak;
+  if (!rows.some((row) => row && row.weak_parts > 0)) off.weak = WHY_OFF.weak;
   if (!rows.some((row) => !row || row.covered_chunks < row.chunk_count)) off.deep = WHY_OFF.deep;
   const effectiveMode: QuizMode = (mode === "topic" && !topicMode) || off[mode] ? "spread" : mode;
   const shownTopic = topics.includes(topic) ? topic : topics[0];
@@ -144,18 +144,17 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   function start(event: FormEvent) {
     event.preventDefault();
     if (!chosen.length || tooMany || task.busy) return;
-    const chosenTopic = shownTopic;
     const startedAt = closes.current;
     task.run("Writing quiz questions…", async () => {
       const result = await api<{ questions: QuizItem[] }>("POST", "/quiz", {
         document_ids: chosen,
         count: size === "full" ? null : Number(size),
         mode: effectiveMode,
-        topic: topicMode ? chosenTopic : null,
+        topic: topicMode ? shownTopic : null,
         depth,
       });  // closed meanwhile: task.clear() already made this run stale, so its error is not shown
       if (startedAt !== closes.current) return;  // closed meanwhile: no quiz, no view change
-      const about = topicMode ? chosenTopic : MODES.find((item) => item.value === effectiveMode)!.label.toLowerCase();
+      const about = topicMode ? shownTopic : MODES.find((item) => item.value === effectiveMode)!.label.toLowerCase();
       focusAnswer.current = true;
       onStart({ id: nextQuizId++, documentIds: chosen, about, questions: result.questions });
       reload();  // today's AI usage
@@ -200,8 +199,9 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
               {chosen.length > 1 && " One topic needs a single source."}
             </p>
             {(["weak", "deep"] as const).filter((key) => off[key]).map((key) => (
-              <p key={key} className="mt-1 text-xs text-slate-500">{MODES.find((item) => item.value === key)!.label}: {off[key]}</p>
+              <p key={key} className="mt-1 text-xs text-slate-400">{MODES.find((item) => item.value === key)!.label}: {off[key]}</p>
             ))}
+            {chosen.length === 1 && topics.length < 2 && <p className="mt-1 text-xs text-slate-400">One topic needs a source with 2 or more topics.</p>}
           </fieldset>
           {topicMode && (
             <div>
@@ -221,7 +221,9 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
             <legend className="caps">Length</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {SIZES.map((item) => (
-                <Choice key={item.value} name="quiz-size" checked={size === item.value} onChange={() => setSize(item.value)}>{item.label}</Choice>
+                <Choice key={item.value} name="quiz-size" checked={size === item.value} onChange={() => setSize(item.value)}>
+                  <span className="min-w-0"><span className="block">{item.label}</span><span className="block text-xs font-normal text-slate-400">{item.count}</span></span>
+                </Choice>
               ))}
             </div>
             {size === "full" && <p className="mt-2 text-xs text-slate-400">One question for each part the quiz uses, up to 20.</p>}

@@ -335,6 +335,7 @@ class ProgressItem(BaseModel):
     mastery: float = 0.0
     questions_mastered: int = 0
     questions_to_review: int = 0
+    weak_parts: int = 0
     topics: list[TopicProgress] = []
 
 
@@ -1117,6 +1118,7 @@ def progress(request: Request) -> list[ProgressItem]:
             mastery=mastery(chunk_ids, latest) if chunk_ids else 0.0,
             questions_mastered=counts["mastered"],
             questions_to_review=counts["to_review"],
+            weak_parts=sum(latest.get(chunk_id, 2) < 2 for chunk_id in chunk_ids),
             topics=[
                 TopicProgress(
                     title=title,

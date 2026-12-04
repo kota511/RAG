@@ -45,7 +45,7 @@
   .field { @apply w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-400 focus:border-accent-500 focus:ring-1 focus:ring-accent-500; }
   .panel-card { @apply rounded-xl border border-ink-600 bg-ink-800; }
   .spinner { @apply inline-block h-3.5 w-3.5 flex-none animate-spin rounded-full border-2 border-ink-600 border-t-accent-500; }
-  .quote { @apply rounded bg-accent-500/15 px-0.5 text-slate-100; }
+  .quote { @apply rounded bg-accent-500/40 px-0.5 text-white; }
 }
 
 /* PDF viewer: the cyan mark over the matched passage. */
