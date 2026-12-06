@@ -761,7 +761,11 @@ Part D – modules (server `app/learning.py`, `app/main.py`; page
   name), then "No module". Each source row has a "Move to module" control
   (the modules, "No module", and "New module…" which asks for a name). A
   "Modules" dialog can rename a module, set or clear its exam date, and
-  delete it (with the note that the sources stay).
+  delete it (with the note that the sources stay). While the user has no
+  module, the list looks as before: no group headings, no "Move to module"
+  control and no module picker. The "Modules" button is always shown, and
+  the dialog has a "New module name" box with an "Add" button that makes a
+  module (a name that exists already shows the same message as a rename).
 - 25.15 A module picker above the sources ("All modules" and each module)
   sets the active module. It is kept in `localStorage` (`shu.module`) and
   survives a reload; a stored module that no longer exists falls back to
