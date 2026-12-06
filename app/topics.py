@@ -1,11 +1,12 @@
 import os
 import re
 
-# A title is dropped when it is, or starts with (whole word), one of these.
-FRONT_BACK_WORDS = (
-    "foreword", "preface", "afterword", "acknowledgements", "acknowledgments", "contents",
-    "table of contents", "index", "copyright", "about the author", "about the authors",
-    "dedication", "title page", "cover", "bibliography", "references", "praise for", "also by",
+# Dropped when the cleaned title IS the word.
+EXACT_WORDS = ("front matter", "contents", "index", "cover", "bibliography", "references")
+# Dropped when the cleaned title is the word or starts with it (whole word).
+PREFIX_WORDS = (
+    "foreword", "preface", "afterword", "acknowledgements", "acknowledgments", "table of contents",
+    "copyright", "about the author", "about the authors", "dedication", "title page", "praise for", "also by",
 )
 
 
@@ -15,9 +16,10 @@ def letters_and_digits(text: str) -> str:
 
 def is_front_back(title: str, filename: str) -> bool:
     clean = re.sub(r"^[\W\d_]+", "", title.lower()).rstrip()
-    if clean.rstrip(" .:;,-)") == "front matter":
+    clean = re.sub(r"[\W_]+$", "", clean)
+    if clean in EXACT_WORDS:
         return True
-    if any(clean == word or clean.startswith(word) and not clean[len(word)].isalnum() for word in FRONT_BACK_WORDS):
+    if any(clean == word or clean.startswith(word) and not clean[len(word)].isalnum() for word in PREFIX_WORDS):
         return True
     return letters_and_digits(title) == letters_and_digits(os.path.splitext(filename)[0])
 

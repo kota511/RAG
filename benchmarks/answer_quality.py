@@ -178,23 +178,36 @@ def label_sample(rows: list[dict[str, Any]], count: int, seed: int) -> list[dict
     n_wrong = min(len(wrong), count // 2)
     n_correct = min(len(correct), count - n_wrong)
     n_wrong = min(len(wrong), count - n_correct)
-    return rng.sample(correct, n_correct) + rng.sample(wrong, n_wrong)
+    chosen = rng.sample(correct, n_correct) + rng.sample(wrong, n_wrong)
+    rng.shuffle(chosen)  # the order must not show the verdict
+    return chosen
 
 
 LABEL_COLUMNS = ["question_id", "question", "gold_answers", "answer", "human_correct"]
 
 
-def write_label_file(sample: list[dict[str, Any]], path: Path) -> None:
-    """The judge verdict is left out on purpose, so the human marks blind. Mark 1 (correct) or 0."""
+def write_label_file(sample: list[dict[str, Any]], path: Path) -> bool:
+    """The judge verdict is left out on purpose, so the human marks blind. Mark 1 (correct) or 0.
+
+    A file that already holds a mark is left alone (returns False): a re-run must not erase hand work.
+    """
+    if path.exists():
+        with path.open(newline="", encoding="utf-8") as handle:
+            if any(row.get("human_correct", "").strip() for row in csv.DictReader(handle)):
+                return False
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(LABEL_COLUMNS)
         for r in sample:
             writer.writerow([r["question_id"], r["question"], " | ".join(r["gold_answers"]), r["answer"], ""])
+    return True
 
 
 def agreement(rows: list[dict[str, Any]], labels: Mapping[str, str]) -> dict[str, Any]:
     marked = [(r, labels[r["question_id"]].strip()) for r in rows if labels.get(r["question_id"], "").strip()]
+    for r, label in marked:
+        if label not in ("1", "0"):
+            raise ValueError(f"Mark for {r['question_id']} must be 1 or 0, got {label!r}")
     agree = sum((label == "1") == r["judge_correct"] for r, label in marked)
     return rate(agree, len(marked)) | {"agree": agree}
 
@@ -287,7 +300,8 @@ def main() -> None:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "settings": {
             "dataset": f"allenai/qasper@{DATASET_REVISION}/{DATASET_FILE_PATH}",
-            "answerable": args.answerable, "unanswerable": args.unanswerable, "seed": args.seed,
+            "answerable": sum(q.answerable for q in questions),
+            "unanswerable": sum(not q.answerable for q in questions), "seed": args.seed,
             "parts_per_question": PARTS_PER_QUESTION, "search": "hybrid with re-rank vote, parts with headers",
             "embedding_model": EMBEDDING_MODEL, "rerank_model": RERANK_MODEL,
         },
@@ -302,7 +316,8 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     label_path = args.output.with_name(f"{args.output.stem}_labels.csv")
-    write_label_file(label_sample(result_rows, args.label_count, args.seed), label_path)
+    if not write_label_file(label_sample(result_rows, args.label_count, args.seed), label_path):
+        print(f"{label_path} already has marks, so it was left unchanged.")
     print(f"Saved {args.output} and {label_path} (fill human_correct with 1 or 0, then run with --labels).")
 
 
