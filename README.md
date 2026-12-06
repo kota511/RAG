@@ -225,6 +225,54 @@ first with BM25. It is a rough check: the queries are copied text, not real
 questions, and BM25 prefers short chunks. HotpotQA cannot show this change,
 because its texts have no pages (their chunks are the same as before).
 
+## Answer quality
+
+Retrieval numbers say if the right text was found. This part measures the
+answer itself. Report: `benchmark_results/answer_quality.json` (every question,
+answer and judge decision is in it). Run of 2026-12-06:
+`uv run --env-file .env python -m benchmarks.answer_quality` (paid: 260 answer
+calls and 218 judge calls).
+
+Questions: QASPER validation split (pinned revision), seed 0. 200 questions
+that every annotator answered, and all 60 questions that every annotator
+marked "unanswerable". Questions that need a table or a figure are left out.
+The run uses the app's own path: its chunking with headers, hybrid search with
+the re-rank vote, 8 parts, and the app's answer prompt.
+
+| Measure | Result | 95% interval | n |
+|---|---|---|---|
+| Answerable: judged correct | 75.0% | 68.6% to 80.5% | 200 |
+| Answerable: refused by mistake | 6.0% | 3.5% to 10.2% | 200 |
+| Unanswerable: refused (correct behaviour) | 50.0% | 37.7% to 62.3% | 60 |
+| Faithfulness: claims that the given parts support | 96.5% | – | 653 claims in 218 answers |
+| Answer F1 (token overlap with the gold answer) | 0.285 | – | 200 |
+
+- Answer model: `gpt-5.4-mini-2026-03-17`. Judge model: `gpt-5.4-2026-03-05`.
+  The judge sees the question, the gold answers and the answer (for
+  "correct"), and the answer and the retrieved parts (for faithfulness).
+- Intervals are Wilson 95% intervals. A refusal counts as not correct.
+- "Refused" means the answer came back with `has_sufficient_context` false.
+  This number needs no judge.
+- Answer F1 is low by design of the measure: the gold answers are short
+  phrases, and the app writes full sentences with citations. It is here only
+  to compare with published QASPER numbers.
+- The weak number is the refusal rate: the app answered 30 of the 60
+  "unanswerable" questions. In those 30 answers the judge found 99 of 102
+  claims supported by the retrieved text. So these answers are not invented
+  text; the app found related text and answered from it, where the annotator
+  said that the paper has no answer. Which side is right in each case is not
+  checked by hand.
+- Judge agreement with hand marks: **not measured yet**. The file
+  `benchmark_results/answer_quality_labels.csv` holds 60 judge decisions (half
+  judged correct, half judged wrong, verdict hidden). After the marks are
+  filled in, `--labels benchmark_results/answer_quality_labels.csv` prints the
+  agreement.
+
+Not measured: if each citation number points to the part that supports its
+sentence; questions that need tables or figures; a judge from another company
+(the judge and the answer model are both from OpenAI, so they can share
+blind spots); other subjects than NLP research papers.
+
 ## API
 
 | Method | Endpoint | Purpose |

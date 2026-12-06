@@ -33,6 +33,7 @@ from app.documents import (
 from app import learning
 from app.embeddings import create_embeddings
 from app.hybrid import document_vector, fuse_with_rerank, query_vector, reciprocal_rank_fusion
+from app.topics import study_topics
 from app.quiz import GradeResult, QuizDepth, generate_quiz, generate_topics, grade_answer
 from app.rerank import RERANK_CANDIDATES, rerank_scores
 from app.sources import fetch_page, fetch_youtube_transcript
@@ -199,6 +200,10 @@ class DocumentUploadResponse(BaseModel):
     chunk_count: int
     chunks: list[DocumentChunk]
     document_id: str
+
+
+class DocumentDetail(DocumentUploadResponse):
+    topics: list[str]
 
 
 class LinkRequest(BaseModel):
@@ -683,11 +688,19 @@ def document_payloads(user_id: str, document_id: str) -> list[dict]:
     return sorted(payloads, key=lambda payload: payload["chunk_index"])
 
 
+def study_payloads(payloads: list[dict]) -> list[dict]:
+    """The parts of one source that count as study parts (not front or back matter)."""
+    titles = list(dict.fromkeys(p["topic"] for p in payloads if p.get("topic")))
+    kept = set(study_topics(titles, payloads[0]["filename"])) if payloads else set()
+    return [p for p in payloads if not p.get("topic") or p["topic"] in kept]
+
+
 @app.get("/documents")
 def list_documents(request: Request) -> list[DocumentSummary]:
     # Documents added before topics existed have no "topics" or "has_file".
     return [
         DocumentSummary(**{key: payload[key] for key in DocumentSummary.model_fields if key in payload})
+        .model_copy(update={"topics": study_topics(payload.get("topics", []), payload["filename"])})
         for payload in scroll_payloads(document_filter(user_id_of(request), first_chunk=True))
     ]
 
@@ -750,10 +763,10 @@ def chunk_filter(user_id: str, chunk_id: str) -> models.Filter:
 
 
 @app.get("/documents/{document_id}")
-def get_document(document_id: str, request: Request) -> DocumentUploadResponse:
+def get_document(document_id: str, request: Request) -> DocumentDetail:
     payloads = document_payloads(user_id_of(request), document_id)
     first = payloads[0]
-    return DocumentUploadResponse(
+    return DocumentDetail(
         document_id=document_id,
         filename=first["filename"],
         content_type=first["content_type"],
@@ -761,6 +774,7 @@ def get_document(document_id: str, request: Request) -> DocumentUploadResponse:
         text=first["document_text"],
         character_count=first["character_count"],
         chunk_count=first["chunk_count"],
+        topics=study_topics(first.get("topics", []), first["filename"]),
         chunks=[
             DocumentChunk(
                 chunk_index=payload["chunk_index"],
@@ -1017,7 +1031,7 @@ def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> Q
     db_path = request.app.state.db_path
     payloads = quiz_payloads([
         mode_payloads(
-            document_payloads(user_id, document_id), body,
+            study_payloads(document_payloads(user_id, document_id)), body,
             learning.latest_score_per_chunk(db_path, user_id, document_id),
         )
         for document_id in document_ids
@@ -1147,11 +1161,12 @@ def progress(request: Request) -> list[ProgressItem]:
     user_id = user_id_of(request)
     items = []
     for row in learning.progress_items(db_path, user_id):
-        payloads = sorted(
+        all_payloads = sorted(
             scroll_payloads(document_filter(user_id, row["document_id"])),
             key=lambda p: p["chunk_index"],
         )
-        first = payloads[0] if payloads else {}
+        first = all_payloads[0] if all_payloads else {}
+        payloads = study_payloads(all_payloads)
         latest = learning.latest_score_per_chunk(db_path, user_id, row["document_id"])
         topics: dict[str, list[str]] = {}
         for payload in payloads:

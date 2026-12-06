@@ -208,7 +208,7 @@ def test_fetches_uploaded_document() -> None:
     fetch_response = client.get(f"/documents/{document_id}")
 
     assert fetch_response.status_code == 200
-    assert fetch_response.json() == upload_response.json()
+    assert fetch_response.json() == {**upload_response.json(), "topics": ["Whole source"]}
 
 
 def test_upload_rejects_unsupported_type() -> None:
