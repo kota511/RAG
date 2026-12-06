@@ -501,18 +501,25 @@ Part C – a quiz has a link and survives reload (server + page):
 - 24.17 If the quiz is not found, the page says "This quiz was not found."
   with a button back to the workspace.
 - 24.18 `GET /documents/{id}/file` answers with `Cache-Control: private,
-  max-age=3600` (the browser does not fetch the PDF again on each open).
+  no-cache` (changed after the safety check: with `max-age` the browser showed
+  the PDF with no server check, also after sign-out or delete). The browser
+  asks the server each time; see 24.49 for the cheap answer.
 
 Part D – front and back matter are not study topics (server: new
 `app/topics.py`, used by `app/main.py`). Built after part C (same file).
 - 24.19 `study_topics(topics: list[str], filename: str) -> list[str]` keeps
   the order and drops a title when, ignoring case, leading numbers and
-  punctuation: it is "Front matter"; or it is, or starts with, one of:
-  foreword, preface, afterword, acknowledgements, acknowledgments, contents,
-  table of contents, index, copyright, about the author, about the authors,
-  dedication, title page, cover, bibliography, references, praise for,
-  also by; or it equals the file name without its extension (compared on
-  letters and digits only). "Introduction", "Appendix" and "Glossary" stay.
+  punctuation (and punctuation at the end): it is exactly one of: front
+  matter, contents, index, cover, bibliography, references; or it is, or
+  starts with (as whole words), one of: foreword, preface, afterword,
+  acknowledgements, acknowledgments, table of contents, copyright, about the
+  author, about the authors, dedication, title page, praise for, also by; or
+  it equals the file name without its extension (compared on letters and
+  digits only). "Introduction", "Appendix" and "Glossary" stay. So do real
+  topics that only start with a word of the first group: "References and
+  pointers", "Index structures", "Contents of a cell", "Cover letters",
+  "Indexing strategies" (changed after the blind checks). "7. References",
+  "INDEX." and "Preface to the second edition" are dropped.
   If every title would be dropped, it returns the input unchanged.
 - 24.20 The rule works at read time, so stored sources need no new upload.
   `topics` in `GET /documents`, `GET /documents/{id}` and `GET /progress`
@@ -603,7 +610,8 @@ Chat, sources, review (page: `ChatPanel.tsx`, `SourcesPanel.tsx`,
   other; the status line says `Adding 2 of 3: "<name>"`. While uploads run,
   the user can pick more files (they join the queue) and can delete other
   sources. A file that fails does not stop the rest; at the end the status
-  line names each file that failed, with its reason.
+  line names each file that failed, with its reason (when only one file was
+  picked, the line is the reason alone, as before).
 - 24.46 The source search also matches topic names (any case).
 - 24.47 The Review tabs follow the standard tab pattern: Arrow Left / Right
   move between the tabs and select them; only the selected tab is in the Tab
@@ -613,6 +621,43 @@ Chat, sources, review (page: `ChatPanel.tsx`, `SourcesPanel.tsx`,
   its lists again (`GET /due`, and the answered list when that tab is open),
   so a quiz done in between shows. The chosen tab and the score filter stay,
   and a half-typed answer stays when its question is still in the list.
+
+Part H – fixes after the blind checks (2026-12-06; each one was confirmed by
+a verifier):
+- 24.49 `GET /documents/{id}/file` returns an `ETag`. A request whose
+  `If-None-Match` equals it gets 304 with no body and the same
+  `Cache-Control`. The sign-in and owner checks run first: signed out -> 401,
+  another user's or a deleted source -> 404, also with a matching
+  `If-None-Match`.
+- 24.50 Hand-mark file: `label_sample` returns its rows in a seeded shuffled
+  order, so the place of a row says nothing about the judge verdict (same
+  seed, same order). A run does not overwrite a label file that has at least
+  one mark: it leaves the file and prints that it did so. `agreement` raises
+  `ValueError` (with the question id) for a mark that is not `1`, `0` or
+  blank after trimming. The report's `settings` hold the numbers of
+  questions that ran, not the numbers asked for.
+- 24.51 `POST /quiz/grade` with a `quiz_id`: if the quiz no longer exists when
+  the grading call returns, the answer is 404 and nothing is saved.
+- 24.52 PDF viewer: when pages are drawn and the viewer gets a citation of
+  another document, or a page fails to draw, no error is thrown (no error in
+  the console, no rejected promise), and the new document (or the "Try
+  again" state) shows.
+- 24.53 PDF viewer: when several pages are equally on screen, the page box
+  keeps its page if that page is one of them. So after a jump to the last
+  page (End, the page box, a citation) the box shows that page, also when
+  earlier pages are fully on screen too.
+- 24.54 Sources panel: the status line shows the newest message. A delete
+  that runs or fails after an older "Found N topics…" message shows
+  "Deleting…" and then its error.
+- 24.55 Quiz: a graded question that is shown again with "Previous" has no
+  "Try again" button. "Skip" is not offered when no other question is open
+  (so it can never reload the same question and clear the typed answer).
+- 24.56 Routes: when the hash leaves a quiz link (Back), the quiz is hidden
+  and the workspace shows; Forward shows the quiz again with its results. A
+  hash that cannot be decoded (`#/quiz/%E0`) opens the workspace.
+- 24.57 A request that runs out of time while the answer body is read gives
+  the same error as 24.40 ("The server took too long. Try again."), not an
+  empty result.
 
 Part F – checks:
 - 24.32 Build and every test pass: `npm --prefix frontend run build`,
@@ -656,8 +701,8 @@ nothing new stored):
 - 25.7 `review_state(attempts, exam_date=None)` takes the attempts of one
   question in time order, each `(score, confidence, attempted_at)`, and
   returns `ease` and `due_at`. Rules: `ease` starts at 2.5; after each attempt
-  it changes by +0.10 (score 2), -0.15 (score 1), -0.30 (score 0), and stays
-  within 1.3 and 3.0. A score 2 with confidence 1 (a guess) counts as score 1
+  it changes by +0.10 (score 2), -0.15 (score 1), -0.30 (score 0), stays
+  within 1.3 and 3.0, and is kept to 2 decimals. A score 2 with confidence 1 (a guess) counts as score 1
   for the whole rule. Interval after the latest attempt: score 0 -> 0 days;
   score 1 -> 1 day; score 2 -> 3 days on the first correct answer in a row,
   7 days on the second, and after that the interval before it times `ease`,
