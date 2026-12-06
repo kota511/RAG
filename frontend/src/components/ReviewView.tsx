@@ -45,6 +45,7 @@ function DueCard({ item }: { item: ReviewItem }) {
 const HISTORY_LIMIT = 200;  // the most the server gives
 const cardKey = (item: ReviewItem) => `${item.chunk_id}-${item.question}-${item.attempted_at}`;
 const FILTERS: [string, Score | null][] = [["All", null], [GRADE_LABELS[2], 2], [GRADE_LABELS[1], 1], [GRADE_LABELS[0], 0]];
+const TABS = [["due", "Due now"], ["all", "All answered"]] as const;
 const toggleClass = (on: boolean) =>
   `rounded-lg px-3 py-1.5 text-sm font-semibold ${on ? "bg-ink-700 text-white" : "text-slate-400 hover:text-white"}`;
 
@@ -85,9 +86,17 @@ export function ReviewView() {
       <div className="max-w-4xl space-y-3 px-6 py-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="tablist" aria-label="Review lists" className="flex gap-1 rounded-xl border border-ink-600 bg-ink-800 p-1">
-            {([["due", "Due now"], ["all", "All answered"]] as const).map(([value, label]) => (
-              <button key={value} type="button" role="tab" aria-selected={tab === value}
-                className={toggleClass(tab === value)} onClick={() => setTab(value)}>{label}</button>
+            {TABS.map(([value, label], index) => (
+              <button key={value} type="button" role="tab" aria-selected={tab === value} tabIndex={tab === value ? 0 : -1}
+                className={toggleClass(tab === value)} onClick={() => setTab(value)}
+                onKeyDown={(event) => {
+                  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  const next = (index + step + TABS.length) % TABS.length;
+                  setTab(TABS[next][0]);
+                  (event.currentTarget.parentElement?.children[next] as HTMLElement).focus();
+                }}>{label}</button>
             ))}
           </div>
           {tab === "all" && (

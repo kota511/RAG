@@ -49,6 +49,8 @@
 }
 
 /* PDF viewer: the cyan mark over the matched passage. */
+.textLayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; }
+.textLayer span { position: absolute; white-space: pre; color: transparent; user-select: text; transform-origin: 0 0; cursor: text; }
 .hl { position: absolute; background: rgba(0, 209, 255, 0.28); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
 
 /* Answer text written by the model. */

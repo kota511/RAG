@@ -12,7 +12,7 @@ const doc = (id: string, filename: string) => ({
   character_count: 10, chunk_count: 2, topics: [], has_file: false,
 });
 const DOCUMENTS = [doc("doc1", "Biology notes.txt")];
-const QUIZ_REPLY = { questions: [{ question: "Why does salt dissolve?", chunk_id: "doc1:0", document_id: "doc1" }] };
+const QUIZ_REPLY = { quiz_id: "quiz-2", questions: [{ question: "Why does salt dissolve?", chunk_id: "doc1:0", document_id: "doc1" }] };
 const EMPTY_DUE = { items: [], due_count: 0, next_due_at: null };
 
 type Reply = { status?: number; body?: unknown };
@@ -114,7 +114,7 @@ describe("N2. a stale request must not unlock a newer one", () => {
 
   it("stays busy when request 1 succeeds late, then shows the quiz from request 2", async () => {
     const { calls, setup, first, second } = await twoRequests();
-    first.resolve({ body: { questions: [{ question: "Old question?", chunk_id: "doc1:0", document_id: "doc1" }] } });
+    first.resolve({ body: { quiz_id: "quiz-1", questions: [{ question: "Old question?", chunk_id: "doc1:0", document_id: "doc1" }] } });
     await expectStillBusy(calls, setup);
     second.resolve({ body: QUIZ_REPLY });
     expect(await screen.findByText("Why does salt dissolve?")).toBeInTheDocument();

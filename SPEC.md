@@ -569,8 +569,9 @@ PDF viewer (with part B, `PdfViewer.tsx`):
   class `textLayer`, one `span` per text item of the page), so the text can be
   selected and copied.
 - 24.34 The zoom shows as a percent (for example "100%"). It stays the same
-  when another citation opens in the same page session. Ctrl + mouse wheel
-  zooms in and out and does not scroll.
+  when another citation opens in the same page session, also after the viewer
+  was closed and opened again (a page reload starts at 100%). Ctrl + mouse
+  wheel zooms in and out and does not scroll.
 - 24.35 If the file does not load, the viewer shows the error and a
   "Try again" button that loads it again.
 Quiz and navigation (with part C, page: `App.tsx`, `Quiz.tsx`,
@@ -607,6 +608,11 @@ Chat, sources, review (page: `ChatPanel.tsx`, `SourcesPanel.tsx`,
 - 24.47 The Review tabs follow the standard tab pattern: Arrow Left / Right
   move between the tabs and select them; only the selected tab is in the Tab
   order.
+
+- 24.48 When the user comes back to Review from another view, Review loads
+  its lists again (`GET /due`, and the answered list when that tab is open),
+  so a quiz done in between shows. The chosen tab and the score filter stay,
+  and a half-typed answer stays when its question is still in the list.
 
 Part F – checks:
 - 24.32 Build and every test pass: `npm --prefix frontend run build`,
