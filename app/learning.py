@@ -1,4 +1,5 @@
 import json
+import secrets
 import sqlite3
 import uuid
 from contextlib import closing
@@ -65,6 +66,18 @@ def init_db(path: str) -> None:
         if "picture" not in {row[1] for row in db.execute("PRAGMA table_info(users)")}:
             db.execute("ALTER TABLE users ADD COLUMN picture TEXT")
         db.execute(
+            """CREATE TABLE IF NOT EXISTS quizzes (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                document_ids TEXT NOT NULL,
+                questions TEXT NOT NULL
+            )"""
+        )
+        # Attempts saved before quizzes had IDs keep a null quiz_id.
+        if "quiz_id" not in {row[1] for row in db.execute("PRAGMA table_info(attempts)")}:
+            db.execute("ALTER TABLE attempts ADD COLUMN quiz_id TEXT")
+        db.execute(
             """CREATE TABLE IF NOT EXISTS ai_usage (
                 user_id TEXT NOT NULL,
                 day TEXT NOT NULL,
@@ -127,7 +140,7 @@ def ai_requests_today(path: str, user_id: str) -> int:
 
 def delete_user(path: str, user_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
-        for table in ("attempts", "chat_messages", "ai_usage"):
+        for table in ("attempts", "chat_messages", "ai_usage", "quizzes"):
             db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
@@ -146,16 +159,64 @@ def claim_unowned(path: str, user_id: str) -> dict[str, int]:
 def save_attempt(
     path: str, user_id: str, document_id: str, chunk_id: str, question: str,
     answer: str, score: int, feedback: str, missing_points: list[str] = (),
-    quote: str | None = None, key_points: list[str] = (),
+    quote: str | None = None, key_points: list[str] = (), quiz_id: str | None = None,
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
             "INSERT INTO attempts (user_id, document_id, chunk_id, question, answer, score,"
-            " feedback, attempted_at, missing_points, quote, key_points)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " feedback, attempted_at, missing_points, quote, key_points, quiz_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (user_id, document_id, chunk_id, question, answer, score, feedback, now,
-             json.dumps(list(missing_points)), quote, json.dumps(list(key_points))),
+             json.dumps(list(missing_points)), quote, json.dumps(list(key_points)), quiz_id),
+        )
+
+
+def save_quiz(path: str, user_id: str, document_ids: list[str], questions: list[dict]) -> str:
+    quiz_id = secrets.token_urlsafe(16)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO quizzes (id, user_id, created_at, document_ids, questions)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (quiz_id, user_id, datetime.now(timezone.utc).isoformat(),
+             json.dumps(document_ids), json.dumps(questions)),
+        )
+    return quiz_id
+
+
+def get_quiz(path: str, user_id: str, quiz_id: str) -> dict | None:
+    """The user's stored quiz with each question's latest result, or None."""
+    rows = query(
+        path, "SELECT created_at, document_ids, questions FROM quizzes WHERE id = ? AND user_id = ?",
+        (quiz_id, user_id),
+    )
+    if not rows:
+        return None
+    questions = json.loads(rows[0]["questions"])
+    for question in questions:
+        latest = query(
+            path,
+            "SELECT answer, score, feedback, missing_points FROM attempts"
+            " WHERE user_id = ? AND quiz_id = ? AND chunk_id = ? AND question = ?"
+            " ORDER BY id DESC LIMIT 1",
+            (user_id, quiz_id, question["chunk_id"], question["question"]),
+        )
+        question["result"] = (
+            {**latest[0], "missing_points": json.loads(latest[0]["missing_points"])}
+            if latest else None
+        )
+    return {
+        "quiz_id": quiz_id, "created_at": rows[0]["created_at"],
+        "document_ids": json.loads(rows[0]["document_ids"]), "questions": questions,
+    }
+
+
+def delete_document_quizzes(path: str, user_id: str, document_id: str) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "DELETE FROM quizzes WHERE user_id = ?"
+            " AND EXISTS (SELECT 1 FROM json_each(document_ids) WHERE value = ?)",
+            (user_id, document_id),
         )
 
 
