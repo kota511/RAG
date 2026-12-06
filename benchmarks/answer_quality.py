@@ -186,15 +186,31 @@ def label_sample(rows: list[dict[str, Any]], count: int, seed: int) -> list[dict
 LABEL_COLUMNS = ["question_id", "question", "gold_answers", "answer", "human_correct"]
 
 
+def read_labels(path: Path) -> dict[str, str]:
+    """Marks from a hand-mark file, as `{question_id: mark}`. A spreadsheet program may save it with `;` and a BOM."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path.name} is not a UTF-8 text file: {error}") from error
+    lines = text.splitlines()
+    delimiter = ";" if lines and ";" in lines[0] and "," not in lines[0] else ","
+    reader = csv.DictReader(lines, delimiter=delimiter)
+    if not {"question_id", "human_correct"} <= set(reader.fieldnames or []):
+        raise ValueError(f"{path.name} needs the columns question_id and human_correct.")
+    return {row["question_id"]: (row["human_correct"] or "").strip() for row in reader}
+
+
 def write_label_file(sample: list[dict[str, Any]], path: Path) -> bool:
     """The judge verdict is left out on purpose, so the human marks blind. Mark 1 (correct) or 0.
 
     A file that already holds a mark is left alone (returns False): a re-run must not erase hand work.
     """
     if path.exists():
-        with path.open(newline="", encoding="utf-8") as handle:
-            if any(row.get("human_correct", "").strip() for row in csv.DictReader(handle)):
+        try:
+            if any(read_labels(path).values()):
                 return False
+        except ValueError:
+            return False  # a file that cannot be read may hold marks: leave it alone
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(LABEL_COLUMNS)
@@ -248,8 +264,7 @@ def main() -> None:
 
     if args.labels:
         report = json.loads(args.output.read_text(encoding="utf-8"))
-        with args.labels.open(newline="", encoding="utf-8") as handle:
-            labels = {r["question_id"]: r["human_correct"] for r in csv.DictReader(handle)}
+        labels = read_labels(args.labels)
         report["judge_agreement"] = agreement(report["rows"], labels)
         print(json.dumps(report["judge_agreement"], indent=2))
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -317,7 +332,7 @@ def main() -> None:
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     label_path = args.output.with_name(f"{args.output.stem}_labels.csv")
     if not write_label_file(label_sample(result_rows, args.label_count, args.seed), label_path):
-        print(f"{label_path} already has marks, so it was left unchanged.")
+        print(f"{label_path} already has marks or cannot be read, so it was left unchanged.")
     print(f"Saved {args.output} and {label_path} (fill human_correct with 1 or 0, then run with --labels).")
 
 

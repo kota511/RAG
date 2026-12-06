@@ -959,11 +959,6 @@ def search_text(header: str, text: str) -> str:
     return f"{header}\n{text}" if header else text
 
 
-def module_argument(document_ids: Collection[str] | None) -> dict:
-    # Passed only when set, so a search of every source keeps its three-argument call.
-    return {} if document_ids is None else {"document_ids": document_ids}
-
-
 def retrieve_hybrid_results(
     query: str, limit: int, user_id: str, document_ids: Collection[str] | None = None
 ) -> list[SearchResult]:
@@ -975,7 +970,7 @@ def retrieve_hybrid_results(
     `document_ids` keeps the search inside those sources (one module).
     """
     candidates = limit * CANDIDATES_PER_RESULT
-    dense = retrieve_semantic_results(query, candidates, user_id, **module_argument(document_ids))
+    dense = retrieve_semantic_results(query, candidates, user_id, document_ids)
     keyword_ranking: list[str] = []
     keywords = query_vector(query)
     if keywords.indices:
@@ -1032,7 +1027,7 @@ def build_answer(
     # An empty module has nothing to search: no paid embedding or answer call.
     if document_ids is not None and not document_ids:
         return insufficient_context_response()
-    semantic_results = retrieve_hybrid_results(question, limit, user_id, **module_argument(document_ids))
+    semantic_results = retrieve_hybrid_results(question, limit, user_id, document_ids)
     if not semantic_results:
         return insufficient_context_response()
 
