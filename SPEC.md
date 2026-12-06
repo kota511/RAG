@@ -658,6 +658,19 @@ a verifier):
 - 24.57 A request that runs out of time while the answer body is read gives
   the same error as 24.40 ("The server took too long. Try again."), not an
   empty result.
+- 24.58 Hand-mark file from a spreadsheet program: `read_labels(path)`
+  returns `{question_id: mark}`. It reads a file with `,` or with `;`
+  between the cells (`;` when the header line has a `;` and no `,`), with
+  or without a UTF-8 byte order mark. A missing cell is a blank mark. A file
+  without the columns `question_id` and `human_correct` raises `ValueError`
+  that names the file. `--labels` reads the marks with it. `write_label_file`
+  writes over an existing file only when that file reads without an error
+  and holds no mark; a file it cannot read is left alone (it returns False,
+  and the run prints that the file was left unchanged).
+- 24.59 PDF viewer: a zoom change (the buttons or Ctrl + wheel) keeps the
+  reading place. The scroll offsets of the page area (top and left) are
+  multiplied by new zoom / old zoom, so the page that was shown before the
+  zoom is shown after it and the page number stays the same.
 
 Part F – checks:
 - 24.32 Build and every test pass: `npm --prefix frontend run build`,
@@ -730,8 +743,9 @@ nothing new stored):
   days, seed)` returns `reviews_per_question` and `mean_recall_at_review`:
   each question has a difficulty from 0 to 1 (seeded); its half-life starts
   at 1 + 2 * (1 - difficulty) days, grows by the factor 1.5 + 1.5 *
-  (1 - difficulty) after each correct review and goes back to the start
-  value after a wrong one; the first answer is on day 0; each review is on
+  (1 - difficulty) after each correct answer and goes back to the start
+  value after a wrong one; the first answer is on day 0, is correct with the
+  chance 0.6 and counts like a review for the half-life; each review is on
   its due day (a 0-day interval means the next day); the answer is correct
   with the chance `recall(days since the last review, half-life)`. The same
   seed gives the same result.
@@ -766,6 +780,11 @@ Part D – modules (server `app/learning.py`, `app/main.py`; page
   control and no module picker. The "Modules" button is always shown, and
   the dialog has a "New module name" box with an "Add" button that makes a
   module (a name that exists already shows the same message as a rename).
+  A name of only spaces sends no request, in the dialog and in "New
+  module…". The note about the sources shows only when the dialog lists at
+  least one module. If "New module…" makes the module but the move of the
+  source fails, the error shows and the module list is loaded again, so the
+  new module is in the picker and in the move controls.
 - 25.15 A module picker above the sources ("All modules" and each module)
   sets the active module. It is kept in `localStorage` (`shu.module`) and
   survives a reload; a stored module that no longer exists falls back to
@@ -773,7 +792,10 @@ Part D – modules (server `app/learning.py`, `app/main.py`; page
   sources; chat questions send its `module_id`; Review, Progress and the
   confidence part ask with its `module_id`; the quiz setup dialog pre-checks
   its sources and shows only them. The top of Review and Progress names the
-  active module.
+  active module. A reply that belongs to an earlier module choice is
+  ignored: after a quick change from one module to another, the Progress
+  numbers, the due count and the confidence part are those of the module
+  that is active, whatever the order of the replies.
 
 Part E – checks:
 - 25.16 Build and every test pass (the commands of 24.32). A database made
