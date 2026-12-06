@@ -95,6 +95,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
   const id = answerId ?? generatedId;
   const { reload } = useLibrary();
   const [answer, setAnswer] = useState(initial?.answer ?? "");
+  const [reopened] = useState(!!initial);  // a saved answer shown again has no "Try again"
   const [grade, setGrade] = useState<Grade | null>(initial ?? null);
   const [confidence, setConfidence] = useState<Confidence | undefined>(initial?.confidence ?? undefined);
   const ratingName = useId();
@@ -177,7 +178,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
           {(onPrevious || onRetry || onNext) && (
             <div className="mt-6 flex justify-end gap-3">
               {onPrevious && <button type="button" className="btn-secondary h-11" onClick={onPrevious}>Previous</button>}
-              {onRetry && <button type="button" className="btn-secondary h-11" onClick={onRetry}>Try again</button>}
+              {onRetry && !reopened && <button type="button" className="btn-secondary h-11" onClick={onRetry}>Try again</button>}
               {onNext && (
                 <button ref={next} type="button" className="btn-primary h-11" onClick={onNext}>
                   {nextLabel} <ArrowRightIcon />

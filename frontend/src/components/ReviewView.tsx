@@ -50,7 +50,7 @@ const toggleClass = (on: boolean) =>
   `rounded-lg px-3 py-1.5 text-sm font-semibold ${on ? "bg-ink-700 text-white" : "text-slate-400 hover:text-white"}`;
 
 /** Spaced repetition: questions whose next review time has come. */
-export function ReviewView({ active = true }: { active?: boolean }) {
+export function ReviewView({ active }: { active: boolean }) {
   const [due, setDue] = useState<DueResponse | null>(null);
   const [tab, setTab] = useState<"due" | "all">("due");
   const [score, setScore] = useState<Score | null>(null);

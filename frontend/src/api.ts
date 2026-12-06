@@ -10,7 +10,7 @@ export function whenSignedOut(handler: () => void) {
   onSignedOut = handler;
 }
 
-/** Calls the FastAPI server. Throws an Error whose message is ready to show to the user (`status` is set when the server answered). */
+/** Calls the FastAPI server. Throws an Error whose message is ready to show to the user (`status` is set only for an error status from the server, not for 401 or 413). */
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const options: RequestInit = { method };
   if (body instanceof FormData) {
@@ -35,6 +35,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     }
     if (response.status === 204) return null as T;
     const data = await response.json().catch(() => null);
+    if (timedOut) throw new Error(TOO_SLOW);  // the timer aborted while the body was read
     if (response.status === 413) {
       // The app's 413 has a JSON detail (for example "Page is too large"); the proxy's has none.
       throw new Error(typeof data?.detail === "string" ? data.detail : TOO_LARGE);

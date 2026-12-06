@@ -106,8 +106,8 @@ export function PdfViewer({ target, onClose }: { target: PdfTarget; onClose: () 
   const ready = !!loaded && width > 0;
   // Fit the first page to the width, but at most 1.5 times its size.
   const scale = loaded ? Math.min(1.5, Math.max(0.5, (width - 32) / loaded.width)) * zoom : 1;
-  const live = useRef({ scale, target });
-  live.current = { scale, target };
+  const live = useRef({ scale, target, shown });
+  live.current = { scale, target, shown };
 
   // Focus moves into the viewer, and back to what opened it on close.
   useEffect(() => {
@@ -172,7 +172,7 @@ export function PdfViewer({ target, onClose }: { target: PdfTarget; onClose: () 
     function leave(n: number) {
       state.get(n)?.task?.cancel();
       state.delete(n);
-      wrapperOf(n).replaceChildren();
+      root.querySelector(`[data-page="${n}"]`)?.replaceChildren();  // gone when the viewer shows another document or an error
     }
 
     async function draw(n: number) {
@@ -251,7 +251,9 @@ export function PdfViewer({ target, onClose }: { target: PdfTarget; onClose: () 
       let bestRatio = 0;
       for (const n of onScreen) {
         const ratio = visibleRatio(n);
-        if (ratio > bestRatio || (ratio === bestRatio && ratio > 0 && n < best)) { best = n; bestRatio = ratio; }
+        // A tie keeps the page the box shows, else the lowest number.
+        const shown = live.current.shown;
+        if (ratio > bestRatio || (ratio === bestRatio && ratio > 0 && best !== shown && (n === shown || n < best))) { best = n; bestRatio = ratio; }
       }
       if (best) setShown(best);
     }
