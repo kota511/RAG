@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { documentName, useLibrary, type PdfTarget } from "../library";
 import { ArrowUpRightIcon } from "./Icons";
 
@@ -93,6 +93,16 @@ export function PdfViewer({ target, onClose }: { target: PdfTarget; onClose: () 
   const [draft, setDraft] = useState<string | null>(null);  // what the user types in the page box
   const [zoom, setZoom] = useState(savedZoom);
   useEffect(() => { savedZoom = zoom; }, [zoom]);
+  const lastZoom = useRef(zoom);
+  // The pages grow with the zoom, so the scroll offsets grow with it: the reader stays on the same page.
+  useLayoutEffect(() => {
+    const area = body.current;
+    if (area) {
+      area.scrollTop *= zoom / lastZoom.current;
+      area.scrollLeft *= zoom / lastZoom.current;
+    }
+    lastZoom.current = zoom;
+  }, [zoom]);
   const [width, setWidth] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);

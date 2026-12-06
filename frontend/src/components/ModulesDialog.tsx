@@ -57,6 +57,7 @@ export function ModulesDialog({ open, onClose }: { open: boolean; onClose: () =>
         <form className="flex gap-2" onSubmit={(event) => {
           event.preventDefault();
           setError("");
+          if (!newName.trim()) return;
           api("POST", "/modules", { name: newName.trim() }).then(() => { setNewName(""); reload(); }, (failure) => setError(errorText(failure)));
         }}>
           <input className="field min-w-0 flex-1" aria-label="New module name" placeholder="New module" required value={newName}
@@ -64,7 +65,7 @@ export function ModulesDialog({ open, onClose }: { open: boolean; onClose: () =>
           <button type="submit" className="btn-secondary">Add</button>
         </form>
         {error && <p className="text-sm text-wrong" role="alert">{error}</p>}
-        <p className="text-xs text-slate-400">The sources stay.</p>
+        {modules.length > 0 && <p className="text-xs text-slate-400">The sources stay.</p>}
       </div>
     </dialog>
   );

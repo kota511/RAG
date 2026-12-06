@@ -82,9 +82,8 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
   const opener = useRef<HTMLButtonElement>(null);
   const deleting = task.busy;
   const linkBusy = queue.busy && !batch.current.running;  // files uploading must not lock the panel
-  // The status line shows the newest message: a new one from either task clears the other.
-  useEffect(() => { if (queue.status) task.clear(); }, [queue.status, task.clear]);
-  useEffect(() => { if (task.status) queue.clear(); }, [task.status, queue.clear]);
+  // A new user action removes the finished message of the other line, never one that still runs.
+  const dropFinished = (other: typeof task) => { if (!other.busy) other.clear(); };
   const [menuOpen, setMenuOpen] = useState(false);
   const [linkKind, setLinkKind] = useState<LinkKind | null>(null);
   const [link, setLink] = useState("");
@@ -155,6 +154,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
   async function addLink(event: React.FormEvent) {
     event.preventDefault();
     let found = "";
+    dropFinished(task);
     await queue.run("Fetching the link…", async () => {
       found = await send(() => api<{ document_id: string }>("POST", `/documents/${linkKind}`, { url: link }));
       setLink("");
@@ -174,10 +174,16 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
   function createAndMove(event: React.FormEvent) {
     event.preventDefault();
     const doc = naming!;
+    if (!newName.trim()) return;
     task.run("Moving…", async () => {
       try {
         const made = await api<{ module_id: string }>("POST", "/modules", { name: newName.trim() });
-        await api("PUT", `/documents/${encodeURIComponent(doc.document_id)}/module`, { module_id: made.module_id });
+        try {
+          await api("PUT", `/documents/${encodeURIComponent(doc.document_id)}/module`, { module_id: made.module_id });
+        } catch (error) {
+          await reload();  // the new module exists now
+          throw error;
+        }
       } catch (error) {
         throw new Error(errorText(error));
       }
@@ -189,6 +195,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
   function remove(doc: DocumentSummary) {
     const name = doc.filename || doc.document_id;
     if (!confirm(`Delete "${name}"? Its quiz attempts are deleted too.`)) return;
+    dropFinished(queue);
     task.run("Deleting…", async () => {
       await api("DELETE", `/documents/${encodeURIComponent(doc.document_id)}`);
       await reload();
@@ -239,6 +246,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = "";  // the same file can be chosen again
+            if (!batch.current.running) dropFinished(task);
             batch.current.total += files.length;
             batch.current.waiting.push(...files);
             drain();
@@ -283,7 +291,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
         <p className="mt-3 text-[11px] font-medium text-slate-400">
           {documents.length} {documents.length === 1 ? "source" : "sources"} · PDF, text, web or YouTube
         </p>
-        <div className="mt-2"><Status status={queue.status ?? task.status} /></div>
+        <div className="mt-2 space-y-1"><Status status={queue.status} /><Status status={task.status} /></div>
       </div>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {groups.length ? groups.map((group) => (

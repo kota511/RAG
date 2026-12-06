@@ -62,8 +62,9 @@ export function App() {
   const loadAccount = useCallback(() => api<Account>("GET", "/account").then(setAccount), []);
   const loadProgress = useCallback(async () => {
     const scope = moduleRef.current;
-    api<DueResponse>("GET", `/due?limit=1${moduleQuery(scope)}`).then((due) => setDueCount(due.due_count), () => null);
-    setProgress(await api<ProgressItem[]>("GET", `/progress${moduleQuery(scope, true)}`));
+    api<DueResponse>("GET", `/due?limit=1${moduleQuery(scope)}`).then((due) => { if (scope === moduleRef.current) setDueCount(due.due_count); }, () => null);
+    const rows = await api<ProgressItem[]>("GET", `/progress${moduleQuery(scope, true)}`);
+    if (scope === moduleRef.current) setProgress(rows);  // a reply for an earlier module choice is ignored
   }, []);
   const setModuleId = useCallback((id: string | null) => {
     if (id) localStorage.setItem(MODULE_KEY, id);
