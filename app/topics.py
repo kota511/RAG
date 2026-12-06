@@ -21,7 +21,8 @@ def is_front_back(title: str, filename: str) -> bool:
         return True
     if any(clean == word or clean.startswith(word) and not clean[len(word)].isalnum() for word in PREFIX_WORDS):
         return True
-    return letters_and_digits(title) == letters_and_digits(os.path.splitext(filename)[0])
+    name = letters_and_digits(os.path.splitext(filename)[0])
+    return name in (letters_and_digits(title), letters_and_digits(clean))
 
 
 def study_topics(topics: list[str], filename: str) -> list[str]:
