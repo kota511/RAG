@@ -99,7 +99,7 @@ describe("24.16 a reload on a quiz link loads the quiz", () => {
     expect(await screen.findByRole("main", { name: "Quiz" })).toBeInTheDocument();
     expect(await heading("One?")).toBeInTheDocument();
     expect(calls.filter((call) => call.route === "GET /quiz/q1")).toHaveLength(1);
-    expect(screen.getByText(/Biology notes\.txt/)).toBeInTheDocument();
+    expect(within(screen.getByRole("main", { name: "Quiz" })).getByText(/Biology notes\.txt/)).toBeInTheDocument();
   });
 
   it("asks for the id that is in the hash", async () => {
