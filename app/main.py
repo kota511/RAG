@@ -318,6 +318,7 @@ class ReviewItem(BaseModel):
 
 
 class DueItem(ReviewItem):
+    ease: float
     due_at: datetime
 
 
