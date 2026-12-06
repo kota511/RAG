@@ -2,7 +2,7 @@ import json
 import secrets
 import sqlite3
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -86,6 +86,23 @@ def init_db(path: str) -> None:
                 PRIMARY KEY (user_id, day)
             )"""
         )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS modules (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                exam_date TEXT,
+                created_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS document_modules (
+                document_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                module_id TEXT NOT NULL,
+                PRIMARY KEY (user_id, document_id)
+            )"""
+        )
 
 
 def query(path: str, sql: str, params: tuple = ()) -> list[dict]:
@@ -141,7 +158,7 @@ def ai_requests_today(path: str, user_id: str) -> int:
 
 def delete_user(path: str, user_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
-        for table in ("attempts", "chat_messages", "ai_usage", "quizzes"):
+        for table in ("attempts", "chat_messages", "ai_usage", "quizzes", "modules", "document_modules"):
             db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
@@ -262,36 +279,120 @@ def clear_chat(path: str, user_id: str) -> None:
         db.execute("DELETE FROM chat_messages WHERE user_id = ?", (user_id,))
 
 
-def review_items(path: str, user_id: str, limit: int) -> list[dict]:
+def list_modules(path: str, user_id: str) -> list[dict]:
+    return query(
+        path,
+        """SELECT m.id AS module_id, m.name, m.exam_date, COUNT(d.document_id) AS document_count
+           FROM modules m LEFT JOIN document_modules d ON d.module_id = m.id AND d.user_id = m.user_id
+           WHERE m.user_id = ? GROUP BY m.id ORDER BY m.name COLLATE NOCASE""",
+        (user_id,),
+    )
+
+
+def create_module(path: str, user_id: str, name: str, exam_date: str | None) -> str:
+    module_id = secrets.token_urlsafe(16)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO modules (id, user_id, name, exam_date, created_at) VALUES (?, ?, ?, ?, ?)",
+            (module_id, user_id, name, exam_date, datetime.now(timezone.utc).isoformat()),
+        )
+    return module_id
+
+
+def update_module(path: str, user_id: str, module_id: str, changes: dict) -> None:
+    """`changes` holds `name` and/or `exam_date` (None clears the date)."""
+    with closing(sqlite3.connect(path)) as db, db:
+        for column in ("name", "exam_date"):
+            if column in changes:
+                db.execute(
+                    f"UPDATE modules SET {column} = ? WHERE id = ? AND user_id = ?",
+                    (changes[column], module_id, user_id),
+                )
+
+
+def delete_module(path: str, user_id: str, module_id: str) -> None:
+    """The module's sources stay, with no module."""
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DELETE FROM document_modules WHERE module_id = ? AND user_id = ?", (module_id, user_id))
+        db.execute("DELETE FROM modules WHERE id = ? AND user_id = ?", (module_id, user_id))
+
+
+def set_document_module(path: str, user_id: str, document_id: str, module_id: str | None) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "DELETE FROM document_modules WHERE user_id = ? AND document_id = ?", (user_id, document_id)
+        )
+        if module_id is not None:
+            db.execute(
+                "INSERT INTO document_modules (document_id, user_id, module_id) VALUES (?, ?, ?)",
+                (document_id, user_id, module_id),
+            )
+
+
+def document_modules(path: str, user_id: str) -> dict[str, str]:
+    """document_id -> module_id of the user's sources that are in a module."""
+    rows = query(path, "SELECT document_id, module_id FROM document_modules WHERE user_id = ?", (user_id,))
+    return {row["document_id"]: row["module_id"] for row in rows}
+
+
+def exam_dates(path: str, user_id: str) -> dict[str, date]:
+    """document_id -> exam date of its module, for sources in a module that has a date."""
+    rows = query(
+        path,
+        """SELECT d.document_id, m.exam_date FROM document_modules d
+           JOIN modules m ON m.id = d.module_id AND m.user_id = d.user_id
+           WHERE d.user_id = ? AND m.exam_date IS NOT NULL""",
+        (user_id,),
+    )
+    return {row["document_id"]: date.fromisoformat(row["exam_date"]) for row in rows}
+
+
+# Keeps the rows of the given sources only; None keeps every row.
+IN_DOCUMENTS = "(? IS NULL OR document_id IN (SELECT value FROM json_each(?)))"
+
+
+def in_documents(document_ids: Collection[str] | None) -> tuple:
+    ids = None if document_ids is None else json.dumps(list(document_ids))
+    return (ids, ids)
+
+
+def review_items(
+    path: str, user_id: str, limit: int, document_ids: Collection[str] | None = None
+) -> list[dict]:
     # Latest attempt = highest id of each (chunk_id, question) group.
     rows = query(
         path,
-        """SELECT a.question, a.chunk_id, a.document_id, a.score, a.answer,
+        f"""SELECT a.question, a.chunk_id, a.document_id, a.score, a.answer,
                   a.feedback, a.attempted_at, a.missing_points, g.attempt_count
            FROM attempts a
            JOIN (SELECT MAX(id) AS id, COUNT(*) AS attempt_count
-                 FROM attempts WHERE user_id = ? GROUP BY chunk_id, question) g ON a.id = g.id
+                 FROM attempts WHERE user_id = ? AND {IN_DOCUMENTS}
+                 GROUP BY chunk_id, question) g ON a.id = g.id
            WHERE a.score < 2
            ORDER BY a.id LIMIT ?""",
-        (user_id, limit),
+        (user_id, *in_documents(document_ids), limit),
     )
     for row in rows:
         row["missing_points"] = json.loads(row["missing_points"])
     return rows
 
 
-def history_items(path: str, user_id: str, score: int | None, limit: int) -> list[dict]:
+def history_items(
+    path: str, user_id: str, score: int | None, limit: int,
+    document_ids: Collection[str] | None = None,
+) -> list[dict]:
     """The latest attempt of each (chunk, question), newest first; `score` filters the latest score."""
     rows = query(
         path,
-        """SELECT a.question, a.chunk_id, a.document_id, a.score, a.answer, a.feedback,
+        f"""SELECT a.question, a.chunk_id, a.document_id, a.score, a.answer, a.feedback,
                   a.attempted_at, a.missing_points, a.quote, a.key_points, a.confidence, g.attempt_count
            FROM attempts a
            JOIN (SELECT MAX(id) AS id, COUNT(*) AS attempt_count
-                 FROM attempts WHERE user_id = ? GROUP BY chunk_id, question) g ON a.id = g.id
+                 FROM attempts WHERE user_id = ? AND {IN_DOCUMENTS}
+                 GROUP BY chunk_id, question) g ON a.id = g.id
            WHERE ? IS NULL OR a.score = ?
            ORDER BY a.id DESC LIMIT ?""",
-        (user_id, score, score, limit),
+        (user_id, *in_documents(document_ids), score, score, limit),
     )
     for row in rows:
         row["missing_points"] = json.loads(row["missing_points"])
@@ -356,14 +457,18 @@ def review_state(
 
 
 def schedule(
-    path: str, user_id: str, exam_dates: Mapping[str, date] | None = None
+    path: str, user_id: str, exam_dates: Mapping[str, date] | None = None,
+    document_ids: Collection[str] | None = None,
 ) -> list[dict]:
     """Every distinct question with its latest attempt and its next due time.
 
     `exam_dates` maps document_id -> exam date; a question whose source is missing has none.
     """
     groups: dict[tuple[str, str], list[dict]] = {}
-    for row in query(path, "SELECT * FROM attempts WHERE user_id = ? ORDER BY id", (user_id,)):
+    for row in query(
+        path, f"SELECT * FROM attempts WHERE user_id = ? AND {IN_DOCUMENTS} ORDER BY id",
+        (user_id, *in_documents(document_ids)),
+    ):
         groups.setdefault((row["chunk_id"], row["question"]), []).append(row)
     items = []
     for attempts in groups.values():
@@ -391,26 +496,27 @@ def schedule(
     return sorted(items, key=lambda item: item["due_at"])
 
 
-def progress_items(path: str, user_id: str) -> list[dict]:
+def progress_items(path: str, user_id: str, document_ids: Collection[str] | None = None) -> list[dict]:
     return query(
         path,
-        """SELECT document_id, COUNT(*) AS attempt_count,
+        f"""SELECT document_id, COUNT(*) AS attempt_count,
                   AVG(score) AS average_score, MAX(attempted_at) AS latest_attempt_at
-           FROM attempts WHERE user_id = ? GROUP BY document_id""",
-        (user_id,),
+           FROM attempts WHERE user_id = ? AND {IN_DOCUMENTS} GROUP BY document_id""",
+        (user_id, *in_documents(document_ids)),
     )
 
 
-def calibration(path: str, user_id: str) -> dict:
+def calibration(path: str, user_id: str, document_ids: Collection[str] | None = None) -> dict:
     """Results by confidence level (every attempt counts) and the latest 10 sure-but-wrong answers."""
     counts = {
         row["confidence"]: row
         for row in query(
             path,
-            """SELECT confidence, COUNT(*) AS count, SUM(score = 2) AS correct,
+            f"""SELECT confidence, COUNT(*) AS count, SUM(score = 2) AS correct,
                       SUM(score = 1) AS partly, SUM(score = 0) AS wrong
-               FROM attempts WHERE user_id = ? AND confidence IN (1, 2, 3) GROUP BY confidence""",
-            (user_id,),
+               FROM attempts WHERE user_id = ? AND {IN_DOCUMENTS} AND confidence IN (1, 2, 3)
+               GROUP BY confidence""",
+            (user_id, *in_documents(document_ids)),
         )
     }
     empty = {"count": 0, "correct": 0, "partly": 0, "wrong": 0}
@@ -418,8 +524,9 @@ def calibration(path: str, user_id: str) -> dict:
         "levels": [{**empty, **counts.get(level, {}), "confidence": level} for level in (1, 2, 3)],
         "sure_but_wrong": query(
             path,
-            """SELECT question, chunk_id, document_id, answer, attempted_at FROM attempts
-               WHERE user_id = ? AND confidence = 3 AND score = 0 ORDER BY id DESC LIMIT 10""",
-            (user_id,),
+            f"""SELECT question, chunk_id, document_id, answer, attempted_at FROM attempts
+               WHERE user_id = ? AND {IN_DOCUMENTS} AND confidence = 3 AND score = 0
+               ORDER BY id DESC LIMIT 10""",
+            (user_id, *in_documents(document_ids)),
         ),
     }
