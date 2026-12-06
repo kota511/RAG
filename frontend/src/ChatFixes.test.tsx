@@ -63,7 +63,7 @@ describe("24.42 a failed question stays in the box", () => {
     render(<App />);
     await ask("Where is the nucleus?");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Writing an answer" })).not.toBeInTheDocument());
-    await screen.findByText("Where is the nucleus?");  // the question is in the thread
+    await screen.findByText("Where is the nucleus?", { ignore: "textarea" });  // the question is in the thread
     expect((await box()).value).toBe("Where is the nucleus?");
   });
 
