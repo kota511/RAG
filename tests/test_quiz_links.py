@@ -371,17 +371,17 @@ def upload_pdf(client: TestClient, name: str = "book.pdf") -> str:
 def test_pdf_file_has_a_private_cache_header(client) -> None:
     file = client.get(f"/documents/{upload_pdf(client)}/file", auth=ALICE)
     assert file.status_code == 200
-    assert file.headers["cache-control"] == "private, max-age=3600"
+    assert file.headers["cache-control"] == "private, no-cache"
 
 
 def test_a_second_pdf_has_the_same_cache_header(client) -> None:
     for name in ("one.pdf", "two.pdf"):
         file = client.get(f"/documents/{upload_pdf(client, name)}/file", auth=ALICE)
-        assert file.headers["cache-control"] == "private, max-age=3600"
+        assert file.headers["cache-control"] == "private, no-cache"
 
 
 def test_a_refused_pdf_request_is_not_cached(client) -> None:
     document_id = upload_pdf(client)
     refused = client.get(f"/documents/{document_id}/file", auth=BOB)
     assert refused.status_code == 404
-    assert "max-age=3600" not in refused.headers.get("cache-control", "")
+    assert "max-age" not in refused.headers.get("cache-control", "")
