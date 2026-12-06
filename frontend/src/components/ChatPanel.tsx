@@ -111,19 +111,23 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   const clear = useTask();
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const stick = useRef(false);  // set before a change if the user was near the bottom (24.43)
+
+  const nearBottom = () => !thread.current || thread.current.scrollHeight - thread.current.scrollTop - thread.current.clientHeight <= 80;
 
   // The saved chat (oldest first), once when the panel appears.
   useEffect(() => {
     api<ChatMessage[]>("GET", "/chat")
-      .then((messages) => setEntries(messages.flatMap((message) => [
+      .then((messages) => { stick.current = messages.length > 0; setEntries(messages.flatMap((message) => [
         { kind: "question" as const, id: nextId++, text: message.question },
         { kind: "answer" as const, id: nextId++, answer: message },
-      ])))
+      ])); })
       .catch((error: Error) => setLoadError(`Could not load the chat: ${error.message}`));
   }, []);
 
   useEffect(() => {
-    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+    if (stick.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+    stick.current = false;
   }, [entries]);
 
   // The box grows with the text, up to its max height.
@@ -138,6 +142,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
     if (!trimmed || sending) return;
     setSending(true);
     setQuestion("");
+    stick.current = nearBottom();
     const typing = nextId++;
     setEntries((list) => [...list, { kind: "question", id: nextId++, text: trimmed }, { kind: "typing", id: typing }]);
     let reply: Entry;
@@ -148,7 +153,9 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
       reload();  // today's AI usage
     } catch (error) {
       reply = { kind: "error", id: typing, text: (error as Error).message };
+      setQuestion((now) => now || text);  // the question stays in the box to send again
     }
+    stick.current = nearBottom();
     setEntries((list) => list.map((entry) => (entry.id === typing ? reply : entry)));
     setSending(false);
     input.current?.focus();
