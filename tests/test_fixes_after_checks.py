@@ -194,7 +194,7 @@ def test_a_marked_label_file_is_not_overwritten(tmp_path: Path) -> None:
     marked = "question_id,question,gold_answers,answer,human_correct\r\nc0,Q,g,a,1\r\nw0,Q,g,a,\r\n"
     path.write_text(marked, encoding="utf-8", newline="")
     assert write_label_file(judged(5, 5), path) is False
-    assert path.read_text(encoding="utf-8") == marked
+    assert path.read_bytes() == marked.encode("utf-8")
 
 
 def test_an_unmarked_or_missing_label_file_is_written(tmp_path: Path) -> None:
