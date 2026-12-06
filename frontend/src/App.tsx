@@ -135,7 +135,7 @@ export function App() {
               </div>
             ) : quiz && <QuizView key={quiz.quizId} quiz={quiz} onEnd={() => { setQuiz(null); location.hash = "#/"; }} onNew={() => setQuizSetupOpen(true)} />}
           </main>
-          {reviewOpened.current && <div hidden={view !== "review"} className="contents"><ReviewView /></div>}
+          {reviewOpened.current && <div hidden={view !== "review"} className="contents"><ReviewView active={view === "review"} /></div>}
           {view === "progress" && <ProgressView />}
         </div>
         <nav className="flex flex-none border-t border-ink-700 bg-ink-900 lg:hidden" aria-label="Views">
