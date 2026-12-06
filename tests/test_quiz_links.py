@@ -251,7 +251,7 @@ def test_a_graded_question_shows_its_result(client, monkeypatch) -> None:
     question = made["questions"][0]["question"]
     grade(client, monkeypatch, question, doc["chunk_id"], made["quiz_id"], score=2, answer="my answer")
     result = stored(client, made["quiz_id"]).json()["questions"][0]["result"]
-    assert result == {"answer": "my answer", "score": 2, "feedback": "fb2", "missing_points": ["m2"]}
+    assert result == {"answer": "my answer", "score": 2, "feedback": "fb2", "missing_points": ["m2"], "confidence": None}
 
 
 def test_the_latest_of_two_attempts_is_the_result(client, monkeypatch) -> None:
