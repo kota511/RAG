@@ -52,7 +52,7 @@ export interface ChunkDetail {
 }
 
 export type QuizMode = "spread" | "new" | "weak" | "deep" | "topic";
-export type QuizDepth = "mixed" | "facts" | "why" | "apply";
+export type QuizDepth = "mixed" | "facts" | "why" | "apply" | "explain";
 
 export interface QuizItem {
   question: string;
@@ -76,6 +76,24 @@ export interface Grade {
 /** A saved answer of a stored quiz. */
 export interface QuizResult extends Grade {
   answer: string;
+  confidence?: Confidence | null;
+}
+
+/** How sure the student was: 1 guess, 2 fairly sure, 3 sure. */
+export type Confidence = 1 | 2 | 3;
+
+export interface CalibrationLevel {
+  confidence: Confidence;
+  count: number;
+  correct: number;
+  partly: number;
+  wrong: number;
+}
+
+/** `GET /calibration`: results by confidence level, and the latest answers that were sure but wrong. */
+export interface Calibration {
+  levels: CalibrationLevel[];
+  sure_but_wrong: { question: string; chunk_id: string; document_id: string; answer: string; attempted_at: string }[];
 }
 
 /** `GET /quiz/{id}`: a stored quiz, each question with its latest saved result. */
@@ -98,6 +116,7 @@ export interface ReviewItem {
   missing_points: string[];
   quote: string | null;
   key_points: string[];
+  confidence?: Confidence | null;
 }
 
 export interface DueResponse {

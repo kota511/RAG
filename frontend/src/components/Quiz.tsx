@@ -19,11 +19,12 @@ const WHY_OFF = {
   weak: "No wrong or partly right answers yet.",
 } as const;
 
-const DEPTHS: { value: QuizDepth; label: string }[] = [
+const DEPTHS: { value: QuizDepth; label: string; hint?: string }[] = [
   { value: "mixed", label: "Mixed" },
   { value: "facts", label: "Key facts" },
   { value: "why", label: "Why and how" },
   { value: "apply", label: "Apply it" },
+  { value: "explain", label: "Explain it back", hint: "Explain the idea in your own words. Longer answers." },
 ];
 
 // "full": one question per part the quiz uses (the server stops at 20 parts).
@@ -235,6 +236,9 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
                 <Choice key={item.value} name="quiz-depth" checked={depth === item.value} onChange={() => setDepth(item.value)}>{item.label}</Choice>
               ))}
             </div>
+            {DEPTHS.find((item) => item.value === depth)!.hint && (
+              <p className="mt-2 text-xs text-slate-400">{DEPTHS.find((item) => item.value === depth)!.hint}</p>
+            )}
           </fieldset>
           <fieldset>
             <legend className="caps">Length</legend>

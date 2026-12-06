@@ -3,7 +3,7 @@ import { api } from "../api";
 import { GRADE_LABELS } from "../format";
 import { chunkInfo, useLibrary } from "../library";
 import { Status, useTask } from "../task";
-import type { ChunkDetail, Grade, QuizItem, QuizResult, Score } from "../types";
+import type { ChunkDetail, Confidence, Grade, QuizItem, QuizResult, Score } from "../types";
 import { ArrowRightIcon, CheckIcon, CloseIcon, DotIcon } from "./Icons";
 import { PdfButton } from "./PdfButton";
 
@@ -13,6 +13,8 @@ export const GRADE_LOOK = [
   { badge: "border-partial/30 bg-partial/10 text-partial", border: "border-partial/30", text: "text-partial", bar: "bg-partial", Icon: DotIcon },
   { badge: "border-correct/30 bg-correct/10 text-correct", border: "border-correct/30", text: "text-correct", bar: "bg-correct", Icon: CheckIcon },
 ] as const;
+
+export const CONFIDENCE_LABELS: Record<Confidence, string> = { 1: "Guess", 2: "Fairly sure", 3: "Sure" };
 
 export function ScoreBadge({ score, prefix = "" }: { score: Score; prefix?: string }) {
   const { badge, Icon } = GRADE_LOOK[score];
@@ -94,6 +96,9 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
   const { reload } = useLibrary();
   const [answer, setAnswer] = useState(initial?.answer ?? "");
   const [grade, setGrade] = useState<Grade | null>(initial ?? null);
+  const [confidence, setConfidence] = useState<Confidence | undefined>(initial?.confidence ?? undefined);
+  const ratingName = useId();
+  const ratingLabel = useId();
   const task = useTask();
   const next = useRef<HTMLButtonElement>(null);
   useEffect(() => next.current?.focus(), [grade]);
@@ -108,8 +113,9 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
         key_points: item.key_points ?? [],
         quote: item.quote ?? null,
         quiz_id: quizId,
+        confidence,  // left out of the request when none was chosen
       });
-      onGraded?.({ ...result, answer });
+      onGraded?.({ ...result, answer, confidence });
       setGrade(result);
       reload();  // mastery, the due count and today's AI usage
     });
@@ -130,6 +136,20 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
         }}
         className="field mt-2 rounded-xl p-4 text-[15px] read-only:opacity-80" />
       {!grade && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <div role="radiogroup" aria-labelledby={ratingLabel} className="flex flex-wrap items-center gap-2">
+            <span id={ratingLabel} className="caps mr-1">How sure are you?</span>
+            {([1, 2, 3] as const).map((level) => (
+              <label key={level} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-500 ${confidence === level
+                ? "border-accent-500 bg-accent-500/10 text-white" : "border-ink-600 text-slate-300 hover:bg-ink-700"}`}>
+                <input type="radio" name={ratingName} checked={confidence === level} onChange={() => setConfidence(level)} className="accent-accent-500" />
+                {CONFIDENCE_LABELS[level]}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      {!grade && (
         <div className="mt-4 flex items-center justify-end gap-4">
           <Status status={task.status} />
           {onPrevious && <button type="button" className="btn-secondary h-11" onClick={onPrevious}>Previous</button>}
@@ -142,6 +162,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
           <section className={`mt-6 rounded-xl border bg-ink-800 p-5 ${GRADE_LOOK[grade.score].border}`} aria-label="Grade">
             <div className="flex flex-wrap items-center gap-3">
               <ScoreBadge score={grade.score} />
+              {confidence && <span className="text-xs font-semibold text-slate-400">How sure: {CONFIDENCE_LABELS[confidence]}</span>}
               {grade.feedback && <span className="text-sm text-slate-300">{grade.feedback}</span>}
             </div>
             {grade.missing_points.length > 0 && (
