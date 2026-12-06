@@ -1,6 +1,6 @@
 // Fakes for the PDF viewer tests: PDF.js (window.pdfjsLib) and the browser parts jsdom does not have.
 // PDF.js and the browser are outside the part under test; the viewer component is the part.
-import { act, waitFor } from "@testing-library/react";
+import { act, cleanup, waitFor } from "@testing-library/react";
 import { expect, vi } from "vitest";
 
 export interface FakeRender {
@@ -140,7 +140,9 @@ export function installFakes() {
   HTMLCanvasElement.prototype.getContext = (() => ({})) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 }
 
+/** Unmounts first: a mounted viewer can still call scrollIntoView after the fakes are gone. */
 export function removeFakes() {
+  cleanup();
   delete (window as unknown as { pdfjsLib?: unknown }).pdfjsLib;
   if (savedScroll) Element.prototype.scrollIntoView = savedScroll as typeof Element.prototype.scrollIntoView;
   else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
