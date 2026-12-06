@@ -646,9 +646,17 @@ a verifier):
   keeps its page if that page is one of them. So after a jump to the last
   page (End, the page box, a citation) the box shows that page, also when
   earlier pages are fully on screen too.
-- 24.54 Sources panel: the status line shows the newest message. A delete
-  that runs or fails after an older "Found N topics…" message shows
-  "Deleting…" and then its error.
+- 24.54 Sources panel: adding (files or a link) and deleting each have
+  their own status line, and both lines show when both have a message. The
+  start of a new action by the user (files picked when no upload runs, a
+  link sent, a delete) removes the finished message of the other line; it
+  never removes the line of a task that still runs, and a progress message
+  of a running upload removes nothing. So a delete that runs or fails after
+  an older "Found N topics…" message shows "Deleting…" and then its error
+  (the old message is gone), and a delete that runs or fails while files
+  upload shows "Deleting…" and then its error next to `Adding 2 of 3: …`;
+  the error stays until the user's next action (changed after the second
+  blind checks).
 - 24.55 Quiz: a graded question that is shown again with "Previous" has no
   "Try again" button. "Skip" is not offered when no other question is open
   (so it can never reload the same question and clear the typed answer).
