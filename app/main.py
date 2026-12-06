@@ -281,6 +281,7 @@ class QuizItem(BaseModel):
 
 
 class QuizResponse(BaseModel):
+    quiz_id: str
     questions: list[QuizItem]
 
 
@@ -291,6 +292,7 @@ class GradeRequest(BaseModel):
     # The page sends back the key points the quiz gave, so the grader knows what a full answer has.
     key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
     quote: str | None = Field(default=None, max_length=1000)
+    quiz_id: str | None = Field(default=None, max_length=100)
 
 
 class ReviewItem(BaseModel):
@@ -700,6 +702,7 @@ def delete_document(document_id: str, request: Request) -> Response:
             wait=True,
         )
     learning.delete_document_attempts(request.app.state.db_path, user_id, document_id)
+    learning.delete_document_quizzes(request.app.state.db_path, user_id, document_id)
     pdf_path(document_id).unlink(missing_ok=True)
     return Response(status_code=204)
 
@@ -714,7 +717,9 @@ def get_document_file(document_id: str, request: Request) -> FileResponse:
         or not path.is_file()
     ):
         raise HTTPException(status_code=404, detail="No PDF file for this document")
-    return FileResponse(path, media_type="application/pdf")
+    return FileResponse(
+        path, media_type="application/pdf", headers={"Cache-Control": "private, max-age=3600"}
+    )
 
 
 def is_document_id(value: str) -> bool:
@@ -1032,20 +1037,30 @@ def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> Q
         for question in quiz.questions
     ):
         raise HTTPException(status_code=502, detail="Quiz was invalid")
-    return QuizResponse(
-        questions=[
-            QuizItem(
-                question=question.question,
-                chunk_id=question.chunk_id,
-                document_id=by_id[question.chunk_id]["document_id"],
-                quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
-                key_points=question.key_points,
-                page=by_id[question.chunk_id].get("page"),
-                topic=by_id[question.chunk_id].get("topic"),
-            )
-            for question in quiz.questions
-        ]
+    items = [
+        QuizItem(
+            question=question.question,
+            chunk_id=question.chunk_id,
+            document_id=by_id[question.chunk_id]["document_id"],
+            quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
+            key_points=question.key_points,
+            page=by_id[question.chunk_id].get("page"),
+            topic=by_id[question.chunk_id].get("topic"),
+        )
+        for question in quiz.questions
+    ]
+    quiz_id = learning.save_quiz(
+        db_path, user_id, document_ids, [item.model_dump() for item in items]
     )
+    return QuizResponse(quiz_id=quiz_id, questions=items)
+
+
+@app.get("/quiz/{quiz_id}")
+def get_quiz(quiz_id: str, request: Request) -> dict:
+    stored = learning.get_quiz(request.app.state.db_path, user_id_of(request), quiz_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    return stored
 
 
 @app.post("/quiz/grade")
@@ -1054,6 +1069,10 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     payloads = scroll_payloads(chunk_filter(user_id, body.chunk_id))
     if not payloads:
         raise HTTPException(status_code=404, detail="Chunk not found")
+
+    # Checked before the paid call: a quiz ID that is not the user's saves nothing.
+    if body.quiz_id and learning.get_quiz(request.app.state.db_path, user_id, body.quiz_id) is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
 
     use_ai(request)
     result = grade_answer(body.question, payloads[0]["text"], body.answer, body.key_points)
@@ -1065,7 +1084,7 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     learning.save_attempt(
         request.app.state.db_path, user_id, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback, result.missing_points,
-        body.quote, body.key_points,
+        body.quote, body.key_points, body.quiz_id,
     )
     return result
 
