@@ -26,17 +26,14 @@ def study_topics() -> Callable[[list[str], str], list[str]]:
     return function
 
 
+EXACT_ONLY = {"contents", "index", "cover", "bibliography", "references"}  # 24.19: nothing may follow these
+
+
 def spellings(word: str) -> list[str]:
-    return [
-        word,
-        word.upper(),
-        word.lower(),
-        f"1. {word}",
-        f"12 - {word}",
-        f"  ({word})  ",
-        f"{word}: Notes",
-        f"{word} to the Second Edition",
-    ]
+    plain = [word, word.upper(), word.lower(), f"1. {word}", f"12 - {word}", f"  ({word})  "]
+    if word.lower() in EXACT_ONLY:
+        return plain
+    return plain + [f"{word}: Notes", f"{word} to the Second Edition"]
 
 
 FRONT_BACK_WORDS = [
