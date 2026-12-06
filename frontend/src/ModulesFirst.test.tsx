@@ -18,10 +18,7 @@ const fullDoc = (item: Doc) => ({
 
 const BIO: Mod = { module_id: "m-bio", name: "Bio303", exam_date: null };
 const CHEM: Mod = { module_id: "m-chem", name: "Chem101", exam_date: "2027-01-15" };
-const HIST: Mod = { module_id: "m-hist", name: "Hist202", exam_date: null };
 const CELLS = doc("d1", "Cells.txt", "m-bio");
-const ENZYMES = doc("d2", "Enzymes.txt", "m-bio");
-const ACIDS = doc("d3", "Acids.txt", "m-chem");
 const LOOSE = doc("d4", "Loose.txt", null);
 
 type Fail = Record<string, { status: number; detail: string }>;
@@ -89,42 +86,11 @@ async function panel() {
   return screen.findByRole("complementary", { name: "Knowledge base" });
 }
 const SKIP = "Knowledge base";
-/** The sources of each group, in page order: heading text -> file names. */
-function groups(sources: HTMLElement) {
-  const heads = within(sources).queryAllByRole("heading").filter((node) => node.textContent?.trim() !== SKIP);
-  const controls = within(sources).queryAllByLabelText(/^Move .* to module$/);
-  const nodes = [...heads, ...controls].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-  const result: [string, string[]][] = [];
-  for (const node of nodes) {
-    if (heads.includes(node)) result.push([node.textContent!.trim(), []]);
-    else {
-      const label = node.getAttribute("aria-label") ?? (node as HTMLInputElement).labels?.[0]?.textContent ?? "";
-      result.at(-1)![1].push(/^Move (.*) to module$/.exec(label.trim())![1]);
-    }
-  }
-  return result;
-}
-const names = (sources: HTMLElement) => groups(sources).map(([name]) => name);
-const filesOf = (sources: HTMLElement, group: string) => groups(sources).find(([name]) => name === group)?.[1].slice().sort();
 const mover = (sources: HTMLElement, file: string) => within(sources).getByLabelText(`Move ${file} to module`);
-
-/** Picks an entry in a select, or in a menu that a button opens. */
-async function choose(control: HTMLElement, label: string) {
-  if (control.tagName === "SELECT") return userEvent.selectOptions(control, label);
-  await userEvent.click(control);
-  const entry = screen.queryByRole("option", { name: label }) ?? screen.getByRole("menuitem", { name: label });
-  return userEvent.click(entry);
-}
 
 async function openModules() {
   await userEvent.click(screen.getByRole("button", { name: "Modules" }));
   return screen.findByRole("dialog", { name: "Modules" });
-}
-/** Types in a field, then presses Enter and leaves the field: a page may save on either. */
-async function typeAndSave(field: HTMLElement, text: string) {
-  await userEvent.clear(field);
-  await userEvent.type(field, `${text}{Enter}`);
-  await userEvent.tab();
 }
 
 const EXISTS = "A module with this name exists already.";
