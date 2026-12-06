@@ -19,6 +19,8 @@ export const pdf = {
   manual: false,
   /** Errors for the next getDocument calls, one each, in order. */
   failures: [] as Error[],
+  /** Errors for the next render() calls, one each, in order: that page draw fails. */
+  renderFailures: [] as Error[],
   getDocumentCalls: [] as unknown[],
   renders: [] as FakeRender[],
   reset() {
@@ -26,6 +28,7 @@ export const pdf = {
     this.items = (n) => [`Page ${n} first`, `Page ${n} second`];
     this.manual = false;
     this.failures = [];
+    this.renderFailures = [];
     this.getDocumentCalls = [];
     this.renders = [];
   },
@@ -44,7 +47,9 @@ function fakePage(n: number) {
       let resolve!: () => void;
       let reject!: (error: unknown) => void;
       const promise = new Promise<void>((ok, bad) => { resolve = ok; reject = bad; });
-      if (!pdf.manual) resolve();
+      const failure = pdf.renderFailures.shift();
+      if (failure) reject(failure);
+      else if (!pdf.manual) resolve();
       const cancel = vi.fn(() => reject({ name: "RenderingCancelledException", message: "Rendering cancelled" }));
       pdf.renders.push({ page: n, scale: params.viewport.scale, cancel, resolve });
       return { promise, cancel };

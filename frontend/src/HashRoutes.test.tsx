@@ -244,3 +244,75 @@ describe("24.39 the phone bottom bar shows the due count on Review", () => {
     }
   });
 });
+
+describe("24.56 Back and Forward around a quiz link", () => {
+  const QUESTIONS = ["Q one?", "Q two?"].map((text) => ({
+    question: text, chunk_id: "doc1:0", document_id: "doc1", quote: null, key_points: ["a point"], page: null, topic: null,
+  }));
+  const STORED = { quiz_id: "qz1", created_at: "2026-12-05T10:00:00+00:00", document_ids: ["doc1"], questions: QUESTIONS };
+
+  /** The fake server of this file, plus the quiz routes. Returns the list of calls. */
+  function quizServer() {
+    const calls: string[] = [];
+    const routes: Record<string, Reply> = {
+      "GET /account": { body: ACCOUNT }, "GET /documents": { body: DOCUMENTS }, "GET /chat": { body: [] },
+      "GET /progress": { body: [] }, "GET /due": { body: { items: [], due_count: 0, next_due_at: null } },
+      "POST /quiz": { body: { quiz_id: "qz1", questions: QUESTIONS } },
+      "GET /quiz/qz1": { body: STORED },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+      const route = `${options.method ?? "GET"} ${decodeURIComponent(url.split("?")[0])}`;
+      calls.push(route);
+      const reply = routes[route] ?? { status: 404, body: { detail: "Not found" } };
+      return new Response(JSON.stringify(reply.body ?? null), { status: reply.status ?? 200 });
+    }));
+    return calls;
+  }
+  const quizOnScreen = () => screen.queryByRole("heading", { name: "Q one?" });
+
+  async function startFromWorkspace() {
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Practice quiz" }));
+    const setup = await screen.findByRole("dialog", { name: "New practice quiz" });
+    await userEvent.click(within(setup).getByRole("button", { name: "Start quiz" }));
+    expect(await screen.findByRole("heading", { name: "Q one?" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/quiz/qz1");
+  }
+
+  it("Back hides the quiz and shows the workspace chat", async () => {
+    quizServer();
+    await startFromWorkspace();
+    window.location.hash = "#/";
+    await waitFor(() => expect(quizOnScreen()).not.toBeInTheDocument());
+    expect(screen.queryByRole("main", { name: "Quiz" })).not.toBeInTheDocument();
+    expect(onWorkspace()).toBeVisible();
+  });
+
+  it("Forward shows the quiz again, loaded with GET /quiz/<id>", async () => {
+    const calls = quizServer();
+    await startFromWorkspace();
+    expect(calls).not.toContain("GET /quiz/qz1");
+    window.location.hash = "#/";
+    await waitFor(() => expect(quizOnScreen()).not.toBeInTheDocument());
+    window.location.hash = "#/quiz/qz1";
+    expect(await screen.findByRole("heading", { name: "Q one?" })).toBeInTheDocument();
+    expect(calls.filter((route) => route === "GET /quiz/qz1")).toHaveLength(1);
+  });
+
+  it.each(["#/quiz/%E0", "#/quiz/%", "#/quiz/%E0%A4%A"])(
+    "a hash that cannot be decoded (%s) at load opens the workspace and throws nothing", async (hash) => {
+      quizServer();
+      startAt(hash);
+      expect(() => render(<App />)).not.toThrow();
+      await waitForApp();
+      expect(onWorkspace()).toBeInTheDocument();
+    });
+
+  it("a quiz link with an encoded letter (%71 is q) still loads the quiz (guard)", async () => {
+    const calls = quizServer();
+    startAt("#/quiz/%71z1");  // %71 is "q"
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Q one?" })).toBeInTheDocument();
+    expect(calls).toContain("GET /quiz/qz1");
+  });
+});

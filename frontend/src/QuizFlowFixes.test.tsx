@@ -410,3 +410,97 @@ describe("24.41 the topic list has a search box when a source has more than 8 to
   });
 });
 
+describe("24.55 Previous shows no Try again; Skip needs another open question", () => {
+  const tryAgain = () => screen.queryByRole("button", { name: "Try again" });
+  const skipButton = () => screen.queryByRole("button", { name: "Skip" });
+  /** "No usable Skip": the button is absent or disabled. */
+  const skipUsable = () => { const button = skipButton(); return !!button && !(button as HTMLButtonElement).disabled; };
+
+  it("a question that was just graded keeps its Try again button (guard)", async () => {
+    fakeServer();
+    render(<App />);
+    await startQuiz();
+    await answer("ONE-ANSWER");
+    expect(tryAgain()).not.toBeNull();
+  });
+
+  it("a graded question shown again with Previous has its answer and grade and no Try again", async () => {
+    fakeServer();
+    render(<App />);
+    await startQuiz();
+    await answer("ONE-ANSWER");
+    await goOn();
+    await heading("Q two?");
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await heading("Q one?");
+    expect(answerBox()).toHaveValue("ONE-ANSWER");
+    expect(within(screen.getByRole("region", { name: "Grade" })).getByText("Correct")).toBeInTheDocument();
+    expect(tryAgain()).toBeNull();
+  });
+
+  it("also two steps back with Previous: neither question has Try again", async () => {
+    fakeServer();
+    render(<App />);
+    await startQuiz();
+    await answer("A-ONE");
+    await goOn();
+    await heading("Q two?");
+    await answer("A-TWO");
+    await goOn();
+    await heading("Q three?");
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await heading("Q two?");
+    expect(tryAgain()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await heading("Q one?");
+    expect(tryAgain()).toBeNull();
+  });
+
+  it("on the last open question there is no usable Skip, and the typed text stays", async () => {
+    fakeServer();
+    render(<App />);
+    await startQuiz();
+    await answer("A-ONE");
+    await goOn();
+    await heading("Q two?");
+    await answer("A-TWO");
+    await goOn();
+    await heading("Q three?");
+    await userEvent.type(answerBox(), "TYPED-TEXT");
+    expect(skipUsable()).toBe(false);
+    if (skipButton()) await userEvent.click(skipButton()!);
+    await heading("Q three?");
+    expect(answerBox()).toHaveValue("TYPED-TEXT");
+  });
+
+  it("a skipped question that comes back as the last open one has no usable Skip either", async () => {
+    fakeServer();
+    render(<App />);
+    await startQuiz();
+    await skip();
+    await heading("Q two?");
+    await answer("A-TWO");
+    await goOn();
+    await heading("Q three?");
+    await answer("A-THREE");
+    await goOn();
+    await heading("Q one?");
+    await userEvent.type(answerBox(), "TYPED-TEXT");
+    expect(skipUsable()).toBe(false);
+    expect(answerBox()).toHaveValue("TYPED-TEXT");
+  });
+
+  it("Skip works while another question is still open (guard)", async () => {
+    fakeServer();
+    render(<App />);
+    await startQuiz();
+    await answer("A-ONE");
+    await goOn();
+    await heading("Q two?");
+    expect(skipUsable()).toBe(true);
+    await skip();
+    await heading("Q three?");
+    expect(skipUsable()).toBe(true);
+  });
+});
+
