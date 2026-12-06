@@ -125,13 +125,14 @@ def test_quiz_returns_generated_questions_in_order(
     response = post_quiz(document["document_id"], {"count": 3})
 
     assert response.status_code == 200
-    assert response.json() == {
-        "questions": [
-            {"question": "Question 0?", "chunk_id": chunk_ids[2], "document_id": document["document_id"], **NO_QUOTE},
-            {"question": "Question 1?", "chunk_id": chunk_ids[0], "document_id": document["document_id"], **NO_QUOTE},
-            {"question": "Question 2?", "chunk_id": chunk_ids[1], "document_id": document["document_id"], **NO_QUOTE},
-        ]
-    }
+    body = response.json()
+    assert set(body) == {"quiz_id", "questions"}
+    assert isinstance(body["quiz_id"], str) and body["quiz_id"]
+    assert body["questions"] == [
+        {"question": "Question 0?", "chunk_id": chunk_ids[2], "document_id": document["document_id"], **NO_QUOTE},
+        {"question": "Question 1?", "chunk_id": chunk_ids[0], "document_id": document["document_id"], **NO_QUOTE},
+        {"question": "Question 2?", "chunk_id": chunk_ids[1], "document_id": document["document_id"], **NO_QUOTE},
+    ]
 
 
 def test_quiz_gives_generator_all_chunks_and_count(
