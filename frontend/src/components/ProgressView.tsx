@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { percent, plural, typeLabel } from "../format";
 import { moduleQuery, useLibrary, useModules } from "../library";
@@ -115,8 +115,12 @@ export function ProgressView() {
   const load = useCallback(() => task.run("Loading…", loadProgress), [task.run, loadProgress]);
   const [calibration, setCalibration] = useState<Calibration | null>(null);
   // A failed request only hides the Confidence part; the rest of Progress stays.
+  const requests = useRef(0);  // a reply to an older request must not replace a newer one
   const loadCalibration = useCallback(() => {
-    api<Calibration>("GET", `/calibration${moduleQuery(moduleId, true)}`).then(setCalibration, () => setCalibration(null));
+    const mine = ++requests.current;
+    api<Calibration>("GET", `/calibration${moduleQuery(moduleId, true)}`).then(
+      (reply) => { if (mine === requests.current) setCalibration(reply); },
+      () => { if (mine === requests.current) setCalibration(null); });
   }, [moduleId]);
   useEffect(() => { load(); loadCalibration(); }, [load, loadCalibration]);  // fresh numbers each time the view opens
   const answered = progress.reduce((sum, row) => sum + row.questions_mastered + row.questions_to_review, 0);
