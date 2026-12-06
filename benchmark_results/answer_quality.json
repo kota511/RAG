@@ -3,7 +3,7 @@
   "settings": {
     "dataset": "allenai/qasper@06806e4608976fc2fac0a090ac425d5b2b29caf4/qasper/validation/0000.parquet",
     "answerable": 200,
-    "unanswerable": 100,
+    "unanswerable": 60,
     "seed": 0,
     "parts_per_question": 8,
     "search": "hybrid with re-rank vote, parts with headers",

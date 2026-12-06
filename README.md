@@ -289,7 +289,8 @@ fixed ladder (3, 7, 14, 30 days): `uv run python -m benchmarks.schedule_sim`
 The new rule needs about 8% fewer reviews at about the same recall. It does
 not make recall better in this model. Limits: the memory model is a guess,
 not real data (a half-life for each question that grows after a correct
-review and goes back to its start after a wrong one; the numbers are in the
+answer and goes back to its start after a wrong one; the first answer is
+correct with a chance of 0.6; the numbers are in the
 report); answers are only correct or wrong; the confidence rating and the
 exam date are not in the simulation; one seed, no interval.
 
