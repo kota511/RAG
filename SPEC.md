@@ -722,6 +722,19 @@ nothing new stored):
   reviews per question over 180 days and the mean chance of recall at review
   time. Its pure parts have tests. The README reports the numbers as they
   come out, with the model's assumptions, also when the new rule is not better.
+  Interface: `recall(days, half_life)` = 0.5 ** (days / half_life) (1.0 at
+  0 days, 0.5 after one half-life). `old_ladder_days(scores)` is the removed
+  rule (latest score 0 -> 0, 1 -> 1, a run of 1, 2, 3, 4+ correct answers ->
+  3, 7, 14, 30 days). `new_rule_days(attempts)` is the interval of
+  `app.learning.review_state` in whole days. `simulate(rule, questions,
+  days, seed)` returns `reviews_per_question` and `mean_recall_at_review`:
+  each question has a difficulty from 0 to 1 (seeded); its half-life starts
+  at 1 + 2 * (1 - difficulty) days, grows by the factor 1.5 + 1.5 *
+  (1 - difficulty) after each correct review and goes back to the start
+  value after a wrong one; the first answer is on day 0; each review is on
+  its due day (a 0-day interval means the next day); the answer is correct
+  with the chance `recall(days since the last review, half-life)`. The same
+  seed gives the same result.
 
 Part D – modules (server `app/learning.py`, `app/main.py`; page
 `SourcesPanel.tsx`, `App.tsx`, `ReviewView.tsx`, `ProgressView.tsx`,
