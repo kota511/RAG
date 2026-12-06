@@ -409,6 +409,10 @@ describe("24.54 a delete after an upload shows its own status", () => {
         reply = { body: { document_id: added.document_id, filename: name, chunk_count: 2 } };
       } else if (route.startsWith("DELETE /documents/")) {
         await deleteGate;
+        if (deleteReply.status < 300) {
+          const id = decodeURIComponent(path.slice("/documents/".length));
+          documents = documents.filter((doc) => doc.document_id !== id);
+        }
         return new Response(deleteReply.body === undefined ? null : JSON.stringify(deleteReply.body), { status: deleteReply.status });
       }
       return new Response(JSON.stringify(reply.body ?? null), { status: reply.status ?? 200 });
