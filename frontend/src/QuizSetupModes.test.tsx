@@ -32,7 +32,7 @@ function fakeServer(documents: unknown[], progressRows: unknown[]) {
     calls.push({ route, body });
     const replies: Record<string, unknown> = {
       "GET /account": ACCOUNT, "GET /documents": documents, "GET /chat": [], "GET /progress": progressRows,
-      "POST /quiz": { questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] },
+      "POST /quiz": { quiz_id: "quiz-1", questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] },
     };
     if (!(route in replies)) return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
     return new Response(JSON.stringify(replies[route]), { status: 200 });

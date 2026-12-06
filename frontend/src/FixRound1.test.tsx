@@ -60,7 +60,7 @@ function setupRoutes(documents: unknown[], progressRows: unknown[]): Record<stri
   return {
     "GET /account": { body: ACCOUNT }, "GET /documents": { body: documents }, "GET /chat": { body: [] },
     "GET /progress": { body: progressRows }, "GET /due": { body: EMPTY_DUE },
-    "POST /quiz": { body: { questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
+    "POST /quiz": { body: { quiz_id: "quiz-1", questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
   };
 }
 

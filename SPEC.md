@@ -618,6 +618,105 @@ Part F – checks:
 - 24.32 Build and every test pass: `npm --prefix frontend run build`,
   `npm --prefix frontend test`, `uv run pytest -q -p no:cacheprovider`.
 
+### 25. Finalise, wave 2 (owner, 2026-12-06: schedule, confidence, explain it back, modules)
+Part A – "explain it back" questions (server `app/quiz.py`, `app/main.py`; page `Quiz.tsx`):
+- 25.1 The quiz `depth` takes a new value `explain`. For it the quiz model is
+  told to ask the student to explain the main idea of the part in their own
+  words, as if teaching it, with 3 to 5 key points per question. The other
+  depth values are unchanged. An unknown depth -> 422.
+- 25.2 The quiz setup dialog offers the depth choice "Explain it back" with
+  the hint "Explain the idea in your own words. Longer answers." The quiz
+  request sends `depth: "explain"`.
+
+Part B – confidence rating (server `app/learning.py`, `app/main.py`; page
+`GradingCard.tsx`, `ProgressView.tsx`):
+- 25.3 `POST /quiz/grade` takes an optional `confidence`: 1 (guess), 2 (fairly
+  sure) or 3 (sure); another value -> 422. The attempt stores it (new column
+  `confidence`, old rows null). `GET /due`, `GET /history` and the stored quiz
+  `result` (24.13) return `confidence`.
+- 25.4 The answer box shows "How sure are you?" with the choices "Guess",
+  "Fairly sure", "Sure" (a radio group; none chosen at first). The answer can
+  be sent with none chosen (then `confidence` is not sent). After the grade,
+  the card shows the chosen level next to the score.
+- 25.5 `GET /calibration` returns, for the signed-in user only:
+  `levels`: one item for each of 1, 2, 3 with `confidence`, `count`,
+  `correct`, `partly`, `wrong` (counts over every attempt with that level),
+  and `sure_but_wrong`: the latest 10 attempts with confidence 3 and score 0
+  (`question`, `chunk_id`, `document_id`, `answer`, `attempted_at`), newest
+  first. Attempts with no confidence are not counted.
+- 25.6 The Progress page has a "Confidence" part: for each level with at
+  least one attempt, a line such as `Sure: 70% correct (14 of 20)`, and the
+  list "Sure, but wrong" (question text; empty state "No such answers.").
+  With no rated attempt at all it says "Rate how sure you are when you
+  answer, and your results show here."
+
+Part C – review schedule with a difficulty for each question (server
+`app/learning.py`; pure function, worked out from the attempts at read time,
+nothing new stored):
+- 25.7 `review_state(attempts, exam_date=None)` takes the attempts of one
+  question in time order, each `(score, confidence, attempted_at)`, and
+  returns `ease` and `due_at`. Rules: `ease` starts at 2.5; after each attempt
+  it changes by +0.10 (score 2), -0.15 (score 1), -0.30 (score 0), and stays
+  within 1.3 and 3.0. A score 2 with confidence 1 (a guess) counts as score 1
+  for the whole rule. Interval after the latest attempt: score 0 -> 0 days;
+  score 1 -> 1 day; score 2 -> 3 days on the first correct answer in a row,
+  7 days on the second, and after that the interval before it times `ease`,
+  rounded to whole days, at most 180. `due_at` = time of the latest attempt +
+  the interval.
+- 25.8 With an `exam_date` that is after the latest attempt, the interval is
+  at most half of the days left until that date (rounded down, at least 1
+  day when the plain interval is 1 day or more). A date that has passed has
+  no effect.
+- 25.9 `GET /due`, its `due_count` and `next_due_at` use this rule (the old
+  fixed ladder 3, 7, 14, 30 is removed). Each due item also returns `ease`.
+  The exam date comes from the module of the question's source (part D);
+  no module or no date -> none.
+- 25.10 `benchmarks/schedule_sim.py` compares the old ladder with the new rule
+  on simulated questions (a stated memory model with a difficulty for each
+  question, fixed seed, no API calls) and prints and saves, for each rule:
+  reviews per question over 180 days and the mean chance of recall at review
+  time. Its pure parts have tests. The README reports the numbers as they
+  come out, with the model's assumptions, also when the new rule is not better.
+
+Part D – modules (server `app/learning.py`, `app/main.py`; page
+`SourcesPanel.tsx`, `App.tsx`, `ReviewView.tsx`, `ProgressView.tsx`,
+`Quiz.tsx`, `ChatPanel.tsx`):
+- 25.11 A module is a label for sources: tables `modules` (id, user_id, name,
+  exam_date, created_at) and `document_modules` (document_id, user_id,
+  module_id). `GET /modules` lists the user's modules (`module_id`, `name`,
+  `exam_date`, `document_count`), by name. `POST /modules` (`name` 1 to 60
+  characters after trimming; optional `exam_date` as `YYYY-MM-DD`) makes one;
+  the same name again for that user, in any case -> 409; more than 20
+  modules -> 400. `PATCH /modules/{id}` changes `name` and/or `exam_date`
+  (null clears the date). `DELETE /modules/{id}` deletes the module; its
+  sources stay and have no module. Another user's module -> 404 everywhere.
+- 25.12 `PUT /documents/{id}/module` with `{module_id}` puts the source in
+  that module (a source has at most one); `{module_id: null}` takes it out.
+  `GET /documents` and `GET /documents/{id}` return `module_id` (or null).
+  Deleting a source removes its row. Deleting the account removes the user's
+  modules.
+- 25.13 `GET /due`, `GET /history`, `GET /review`, `GET /progress` and
+  `GET /calibration` take an optional `module_id` and then use only the
+  sources of that module. `POST /answers` takes an optional `module_id` and
+  then searches only that module's sources. An unknown module -> 404.
+- 25.14 The sources panel groups the sources under their module names (by
+  name), then "No module". Each source row has a "Move to module" control
+  (the modules, "No module", and "New module…" which asks for a name). A
+  "Modules" dialog can rename a module, set or clear its exam date, and
+  delete it (with the note that the sources stay).
+- 25.15 A module picker above the sources ("All modules" and each module)
+  sets the active module. It is kept in `localStorage` (`shu.module`) and
+  survives a reload; a stored module that no longer exists falls back to
+  "All modules". With an active module: the sources list shows only its
+  sources; chat questions send its `module_id`; Review, Progress and the
+  confidence part ask with its `module_id`; the quiz setup dialog pre-checks
+  its sources and shows only them. The top of Review and Progress names the
+  active module.
+
+Part E – checks:
+- 25.16 Build and every test pass (the commands of 24.32). A database made
+  before this section opens with the new code and keeps its rows.
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).

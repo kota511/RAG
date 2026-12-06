@@ -62,6 +62,7 @@ export interface QuizItem {
   key_points?: string[];
   page?: number | null;
   topic?: string | null;
+  result?: QuizResult | null;
 }
 
 export type Score = 0 | 1 | 2;
@@ -70,6 +71,19 @@ export interface Grade {
   score: Score;
   feedback: string;
   missing_points: string[];
+}
+
+/** A saved answer of a stored quiz. */
+export interface QuizResult extends Grade {
+  answer: string;
+}
+
+/** `GET /quiz/{id}`: a stored quiz, each question with its latest saved result. */
+export interface StoredQuiz {
+  quiz_id: string;
+  created_at: string;
+  document_ids: string[];
+  questions: QuizItem[];
 }
 
 export interface ReviewItem {

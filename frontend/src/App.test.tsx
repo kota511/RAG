@@ -90,7 +90,7 @@ describe("App", () => {
     const two = [...DOCUMENTS, { ...DOCUMENTS[0], document_id: "doc2", filename: "Chemistry.pdf" }];
     const calls = fakeServer({
       "GET /account": { body: ACCOUNT }, "GET /documents": { body: two }, "GET /chat": { body: [] },
-      "POST /quiz": { body: { questions: [{ question: "Why does salt dissolve?", chunk_id: "doc2:0", document_id: "doc2" }] } },
+      "POST /quiz": { body: { quiz_id: "quiz-1", questions: [{ question: "Why does salt dissolve?", chunk_id: "doc2:0", document_id: "doc2" }] } },
     });
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Practice quiz" }));

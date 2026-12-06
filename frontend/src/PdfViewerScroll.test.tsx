@@ -2,9 +2,18 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PdfViewer } from "./components/PdfViewer";
-import { LibraryContext, type Library, type PdfTarget } from "./library";
+import type { Library, PdfTarget } from "./library";
 import { clearScrolls, drawnPages, installFakes, pdf, removeFakes, scrolledPages, visible, wrapper } from "./test/pdfFake";
+
+// Every test gets a fresh copy of the viewer module: a fresh page session (like a page reload).
+// The library module is loaded again too, so the viewer and the test share one context.
+let PdfViewer: typeof import("./components/PdfViewer").PdfViewer;
+let LibraryContext: typeof import("./library").LibraryContext;
+async function freshModules() {
+  vi.resetModules();
+  ({ PdfViewer } = await import("./components/PdfViewer"));
+  ({ LibraryContext } = await import("./library"));
+}
 
 const LIBRARY: Library = {
   documents: [], progress: [], dueCount: null,
@@ -32,7 +41,7 @@ const pageBox = () => screen.getByLabelText("Page number") as HTMLInputElement;
 const percent = () => screen.getByText(/^\d+%$/).textContent!;
 const percentValue = () => Number(percent().replace("%", ""));
 
-beforeEach(installFakes);
+beforeEach(async () => { installFakes(); await freshModules(); });
 afterEach(removeFakes);
 
 describe("24.4 click outside closes the viewer", () => {
@@ -446,6 +455,44 @@ describe("24.34 zoom percent", () => {
     view.show({ documentId: newId(), page: 3, quote: "" });
     await waitFor(() => expect(wrapper(1)).not.toBeNull());
     expect(percent()).toBe(zoomed);
+  });
+
+  it("stays the same after the viewer is closed and opened again with another citation", async () => {
+    const first = await open();
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    const zoomed = percent();
+    expect(zoomed).not.toBe("100%");
+    first.unmount();  // the parent stops rendering the viewer
+    const same = await open(target({ page: 4, quote: "again" }));
+    expect(percent()).toBe(zoomed);
+    same.unmount();
+    await open(target());  // another document
+    expect(percent()).toBe(zoomed);
+  });
+
+  it("stays the same after two Zoom in clicks, close and open again", async () => {
+    const t = target();
+    const first = await open(t);
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    const zoomed = percent();
+    expect(percentValue()).toBeGreaterThan(125);
+    first.unmount();
+    const second = await open({ ...t, page: 5 });
+    expect(percent()).toBe(zoomed);
+    second.unmount();
+    await open(target());
+    expect(percent()).toBe(zoomed);
+  });
+
+  it("a page reload (a fresh module) starts at 100% again", async () => {
+    const first = await open();
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(percent()).not.toBe("100%");
+    first.unmount();
+    await freshModules();
+    await open();
+    expect(percent()).toBe("100%");
   });
 
   it("Ctrl + wheel zooms in (wheel up) and out (wheel down) and is not left to scroll", async () => {

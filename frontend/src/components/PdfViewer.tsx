@@ -57,6 +57,8 @@ function loadDocument(id: string): Promise<PdfDocument> {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+// The zoom stays while the page stays open, also after the viewer closes. A reload starts at 100%.
+let savedZoom = 1;
 
 /**
  * Where the quote is on the page, as rectangles. Spaces and case are ignored, because
@@ -89,7 +91,8 @@ export function PdfViewer({ target, onClose }: { target: PdfTarget; onClose: () 
   const [attempt, setAttempt] = useState(0);
   const [shown, setShown] = useState(target.page);
   const [draft, setDraft] = useState<string | null>(null);  // what the user types in the page box
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(savedZoom);
+  useEffect(() => { savedZoom = zoom; }, [zoom]);
   const [width, setWidth] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
