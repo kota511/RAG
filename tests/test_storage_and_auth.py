@@ -170,7 +170,7 @@ def test_unauthenticated_delete_keeps_the_document(plain_client: TestClient) -> 
 
     assert response.status_code == 401
     kept = plain_client.get(f"/documents/{uploaded['document_id']}", auth=AUTH)
-    assert kept.json() == uploaded
+    assert kept.json() == {**uploaded, "topics": ["Whole source"]}
 
 
 def test_missing_password_is_checked_before_request_validation(
@@ -351,7 +351,7 @@ def test_document_details_are_the_same_after_restart(
         response = client.get(f"/documents/{document['document_id']}")
 
         assert response.status_code == 200
-        assert response.json() == document
+        assert response.json() == {**document, "topics": ["Whole source"]}
 
 
 def test_unknown_document_is_still_404_after_restart(
