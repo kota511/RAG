@@ -54,8 +54,14 @@ DEPTH_INSTRUCTIONS = {
         "that you describe in the question. The answer must still follow from the chunk. "
         "The key points are the ideas from the chunk that the answer must use."
     ),
+    "explain": (
+        "Depth: ask the student to explain the main idea of the chunk in your own words "
+        "as if teaching it, so write each question as a request such as \"Explain ... in your own words\". "
+        "This replaces the rule of 2 or 3 key points: return 3 to 5 key points for each question, "
+        "the facts from the chunk that a complete explanation must contain."
+    ),
 }
-QuizDepth = Literal["mixed", "facts", "why", "apply"]
+QuizDepth = Literal["mixed", "facts", "why", "apply", "explain"]
 
 TOPIC_INSTRUCTIONS = """
 The supplied chunks are the start of each part of one document, in order.

@@ -77,6 +77,9 @@ def init_db(path: str) -> None:
         # Attempts saved before quizzes had IDs keep a null quiz_id.
         if "quiz_id" not in {row[1] for row in db.execute("PRAGMA table_info(attempts)")}:
             db.execute("ALTER TABLE attempts ADD COLUMN quiz_id TEXT")
+        # Attempts saved before the confidence rating keep a null confidence.
+        if "confidence" not in {row[1] for row in db.execute("PRAGMA table_info(attempts)")}:
+            db.execute("ALTER TABLE attempts ADD COLUMN confidence INTEGER")
         db.execute(
             """CREATE TABLE IF NOT EXISTS ai_usage (
                 user_id TEXT NOT NULL,
@@ -160,15 +163,16 @@ def save_attempt(
     path: str, user_id: str, document_id: str, chunk_id: str, question: str,
     answer: str, score: int, feedback: str, missing_points: list[str] = (),
     quote: str | None = None, key_points: list[str] = (), quiz_id: str | None = None,
+    confidence: int | None = None,
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
             "INSERT INTO attempts (user_id, document_id, chunk_id, question, answer, score,"
-            " feedback, attempted_at, missing_points, quote, key_points, quiz_id)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " feedback, attempted_at, missing_points, quote, key_points, quiz_id, confidence)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (user_id, document_id, chunk_id, question, answer, score, feedback, now,
-             json.dumps(list(missing_points)), quote, json.dumps(list(key_points)), quiz_id),
+             json.dumps(list(missing_points)), quote, json.dumps(list(key_points)), quiz_id, confidence),
         )
 
 
@@ -196,7 +200,7 @@ def get_quiz(path: str, user_id: str, quiz_id: str) -> dict | None:
     for question in questions:
         latest = query(
             path,
-            "SELECT answer, score, feedback, missing_points FROM attempts"
+            "SELECT answer, score, feedback, missing_points, confidence FROM attempts"
             " WHERE user_id = ? AND quiz_id = ? AND chunk_id = ? AND question = ?"
             " ORDER BY id DESC LIMIT 1",
             (user_id, quiz_id, question["chunk_id"], question["question"]),
@@ -283,7 +287,7 @@ def history_items(path: str, user_id: str, score: int | None, limit: int) -> lis
     rows = query(
         path,
         """SELECT a.question, a.chunk_id, a.document_id, a.score, a.answer, a.feedback,
-                  a.attempted_at, a.missing_points, a.quote, a.key_points, g.attempt_count
+                  a.attempted_at, a.missing_points, a.quote, a.key_points, a.confidence, g.attempt_count
            FROM attempts a
            JOIN (SELECT MAX(id) AS id, COUNT(*) AS attempt_count
                  FROM attempts WHERE user_id = ? GROUP BY chunk_id, question) g ON a.id = g.id
@@ -354,6 +358,7 @@ def schedule(path: str, user_id: str) -> list[dict]:
             "missing_points": json.loads(latest["missing_points"]),
             "quote": latest["quote"],
             "key_points": json.loads(latest["key_points"]),
+            "confidence": latest["confidence"],
             "attempted_at": latest["attempted_at"],
             "attempt_count": len(attempts),
             "due_at": due_at([a["score"] for a in attempts], latest["attempted_at"]),
@@ -369,3 +374,27 @@ def progress_items(path: str, user_id: str) -> list[dict]:
            FROM attempts WHERE user_id = ? GROUP BY document_id""",
         (user_id,),
     )
+
+
+def calibration(path: str, user_id: str) -> dict:
+    """Results by confidence level (every attempt counts) and the latest 10 sure-but-wrong answers."""
+    counts = {
+        row["confidence"]: row
+        for row in query(
+            path,
+            """SELECT confidence, COUNT(*) AS count, SUM(score = 2) AS correct,
+                      SUM(score = 1) AS partly, SUM(score = 0) AS wrong
+               FROM attempts WHERE user_id = ? AND confidence IN (1, 2, 3) GROUP BY confidence""",
+            (user_id,),
+        )
+    }
+    empty = {"count": 0, "correct": 0, "partly": 0, "wrong": 0}
+    return {
+        "levels": [{**empty, **counts.get(level, {}), "confidence": level} for level in (1, 2, 3)],
+        "sure_but_wrong": query(
+            path,
+            """SELECT question, chunk_id, document_id, answer, attempted_at FROM attempts
+               WHERE user_id = ? AND confidence = 3 AND score = 0 ORDER BY id DESC LIMIT 10""",
+            (user_id,),
+        ),
+    }

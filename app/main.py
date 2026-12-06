@@ -293,6 +293,8 @@ class GradeRequest(BaseModel):
     key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
     quote: str | None = Field(default=None, max_length=1000)
     quiz_id: str | None = Field(default=None, max_length=100)
+    # 1 guess, 2 fairly sure, 3 sure. Strict: "2" and 2.5 are refused.
+    confidence: Annotated[int, Field(strict=True, ge=1, le=3)] | None = None
 
 
 class ReviewItem(BaseModel):
@@ -307,6 +309,7 @@ class ReviewItem(BaseModel):
     missing_points: list[str] = []
     quote: str | None = None
     key_points: list[str] = []
+    confidence: int | None = None
 
 
 class DueItem(ReviewItem):
@@ -1043,7 +1046,7 @@ def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> Q
             chunk_id=question.chunk_id,
             document_id=by_id[question.chunk_id]["document_id"],
             quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
-            key_points=question.key_points,
+            key_points=question.key_points[:5],
             page=by_id[question.chunk_id].get("page"),
             topic=by_id[question.chunk_id].get("topic"),
         )
@@ -1084,7 +1087,7 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     learning.save_attempt(
         request.app.state.db_path, user_id, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback, result.missing_points,
-        body.quote, body.key_points, body.quiz_id,
+        body.quote, body.key_points, body.quiz_id, body.confidence,
     )
     return result
 
@@ -1101,6 +1104,11 @@ def history(
     limit: int = Query(default=100, ge=1, le=200),
 ) -> list[ReviewItem]:
     return learning.history_items(request.app.state.db_path, user_id_of(request), score, limit)
+
+
+@app.get("/calibration")
+def calibration(request: Request) -> dict:
+    return learning.calibration(request.app.state.db_path, user_id_of(request))
 
 
 @app.get("/chat")
