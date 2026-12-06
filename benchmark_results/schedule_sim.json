@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "questions": 2000,
+    "days": 180,
+    "seed": 0,
+    "model": {
+      "recall": "0.5 ** (days since last review / half_life)",
+      "half_life_start_days": "1 + 2 * (1 - difficulty), difficulty uniform 0..1",
+      "after_correct_review": "half_life * (1.5 + 1.5 * (1 - difficulty))",
+      "after_wrong_review": "back to the start value",
+      "first_answer": "day 0, not a review, correct with chance 0.6",
+      "review_outcome": "correct (score 2) with chance = recall, else wrong (score 0)"
+    }
+  },
+  "results": {
+    "old_ladder": {
+      "reviews_per_question": 31.5335,
+      "mean_recall_at_review": 0.5631060294799318
+    },
+    "new_rule": {
+      "reviews_per_question": 29.077,
+      "mean_recall_at_review": 0.5513500375013117
+    }
+  }
+}
