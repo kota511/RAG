@@ -2,15 +2,13 @@ import json
 import secrets
 import sqlite3
 import uuid
+from collections.abc import Mapping, Sequence
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 
-# Spaced repetition: days until a question is due again, by its latest result.
-# Wrong is due at once, partly right tomorrow, and each correct answer in a row
-# pushes it further out (3, 7, 14, then 30 days).
-CORRECT_STREAK_DAYS = [3, 7, 14, 30]
-PARTLY_RIGHT_DAYS = 1
+MAX_INTERVAL_DAYS = 180
 
 
 def init_db(path: str) -> None:
@@ -326,28 +324,54 @@ def question_counts(path: str, user_id: str, document_id: str) -> dict[str, int]
     return {key: value or 0 for key, value in rows[0].items()}
 
 
-def due_at(scores: list[int], last_time: str) -> datetime:
-    """When a question is due again, from its scores in time order."""
-    streak = 0
-    for score in reversed(scores):
-        if score != 2:
-            break
-        streak += 1
-    if streak:
-        days = CORRECT_STREAK_DAYS[min(streak, len(CORRECT_STREAK_DAYS)) - 1]
-    else:
-        days = PARTLY_RIGHT_DAYS if scores[-1] == 1 else 0
-    return datetime.fromisoformat(last_time) + timedelta(days=days)
+class ReviewState(NamedTuple):
+    ease: float
+    due_at: datetime
 
 
-def schedule(path: str, user_id: str) -> list[dict]:
-    """Every distinct question with its latest attempt and its next due time."""
+def review_state(
+    attempts: Sequence[tuple[int, int | None, str]], exam_date: date | None = None
+) -> ReviewState:
+    """Ease and next due time of one question, from its attempts in time order.
+
+    Each attempt is (score, confidence, attempted_at ISO text). Ease moves +0.10 / -0.15 / -0.30
+    for score 2 / 1 / 0 (a guess with score 2 counts as 1). A run of correct answers gives 3, 7,
+    then previous interval * ease days. An exam date only shortens the final due time.
+    """
+    ease, run, interval = 2.5, 0, 0
+    for score, confidence, _ in attempts:
+        if score == 2 and confidence == 1:
+            score = 1
+        ease = round(min(3.0, max(1.3, ease + {2: 0.10, 1: -0.15, 0: -0.30}[score])), 2)
+        if score == 2:
+            run += 1
+            interval = 3 if run == 1 else 7 if run == 2 else min(MAX_INTERVAL_DAYS, round(interval * ease))
+        else:
+            run, interval = 0, (1 if score == 1 else 0)
+    last = datetime.fromisoformat(attempts[-1][2])
+    days_left = (exam_date - last.date()).days if exam_date else 0
+    if days_left >= 1 and interval >= 1:
+        interval = min(interval, max(1, days_left // 2))
+    return ReviewState(ease, last + timedelta(days=interval))
+
+
+def schedule(
+    path: str, user_id: str, exam_dates: Mapping[str, date] | None = None
+) -> list[dict]:
+    """Every distinct question with its latest attempt and its next due time.
+
+    `exam_dates` maps document_id -> exam date; a question whose source is missing has none.
+    """
     groups: dict[tuple[str, str], list[dict]] = {}
     for row in query(path, "SELECT * FROM attempts WHERE user_id = ? ORDER BY id", (user_id,)):
         groups.setdefault((row["chunk_id"], row["question"]), []).append(row)
     items = []
     for attempts in groups.values():
         latest = attempts[-1]
+        state = review_state(
+            [(a["score"], a["confidence"], a["attempted_at"]) for a in attempts],
+            (exam_dates or {}).get(latest["document_id"]),
+        )
         items.append({
             "question": latest["question"],
             "chunk_id": latest["chunk_id"],
@@ -361,7 +385,8 @@ def schedule(path: str, user_id: str) -> list[dict]:
             "confidence": latest["confidence"],
             "attempted_at": latest["attempted_at"],
             "attempt_count": len(attempts),
-            "due_at": due_at([a["score"] for a in attempts], latest["attempted_at"]),
+            "ease": state.ease,
+            "due_at": state.due_at,
         })
     return sorted(items, key=lambda item: item["due_at"])
 
