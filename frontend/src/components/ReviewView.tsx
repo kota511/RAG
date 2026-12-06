@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { GRADE_LABELS, inDays, plural } from "../format";
-import { documentName, useLibrary } from "../library";
+import { documentName, moduleQuery, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { DueResponse, ReviewItem, Score } from "../types";
 import { GradingCard, PointList, ScoreBadge } from "./GradingCard";
@@ -56,6 +56,8 @@ export function ReviewView({ active }: { active: boolean }) {
   const [score, setScore] = useState<Score | null>(null);
   const [history, setHistory] = useState<ReviewItem[] | null>(null);
   const { dueCount, loadProgress } = useLibrary();
+  const { modules, moduleId } = useModules();
+  const moduleName = modules.find((item) => item.module_id === moduleId)?.name;
   const task = useTask();
   const requests = useRef(0);  // a reply to an older request must not replace a newer list
   const load = useCallback(
@@ -63,14 +65,14 @@ export function ReviewView({ active }: { active: boolean }) {
       const mine = ++requests.current;
       loadProgress().catch(() => null);  // keeps the header and nav count current
       if (tab === "due") {
-        const reply = await api<DueResponse>("GET", "/due?limit=50");
+        const reply = await api<DueResponse>("GET", `/due?limit=50${moduleQuery(moduleId)}`);
         if (mine === requests.current) setDue(reply);
       } else {
-        const reply = await api<ReviewItem[]>("GET", `/history?limit=${HISTORY_LIMIT}${score === null ? "" : `&score=${score}`}`);
+        const reply = await api<ReviewItem[]>("GET", `/history?limit=${HISTORY_LIMIT}${score === null ? "" : `&score=${score}`}${moduleQuery(moduleId)}`);
         if (mine === requests.current) setHistory(reply);
       }
     }),
-    [task.run, loadProgress, tab, score],
+    [task.run, loadProgress, tab, score, moduleId],
   );
   useEffect(() => { load(); }, [load]);
   // Back from another view (the view stays mounted, hidden): load again, so a quiz done meanwhile shows.
@@ -84,7 +86,7 @@ export function ReviewView({ active }: { active: boolean }) {
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="review-title">
       <PageHeader title="Review"
         actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
-        {tab === "all" ? "Every question you answered, newest first."
+        {moduleName && `Module: ${moduleName}. `}{tab === "all" ? "Every question you answered, newest first."
           : dueCount === null ? "Questions due for another try."
           : dueCount ? `${plural(dueCount, "question")} due now. Correct answers come back later, wrong ones sooner.`
           : "Nothing due now."}

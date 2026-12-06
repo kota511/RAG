@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { api } from "./api";
-import type { ChunkDetail, DocumentSummary, ProgressItem } from "./types";
+import type { ChunkDetail, DocumentSummary, Module, ProgressItem } from "./types";
 
 export interface PdfTarget {
   documentId: string;
@@ -19,6 +19,24 @@ export interface Library {
   loadProgress: () => Promise<void>;
   openPdf: (target: PdfTarget) => void;
 }
+
+/** The modules (sorted by name) and the active one; null: all modules. */
+export interface Modules {
+  modules: Module[];
+  moduleId: string | null;
+  setModuleId: (id: string | null) => void;
+}
+
+export const ModulesContext = createContext<Modules>({ modules: [], moduleId: null, setModuleId: () => {} });
+export const useModules = () => useContext(ModulesContext);
+
+/** The sources the active module limits the page to (all sources when none is active). */
+export const inModule = (documents: DocumentSummary[], moduleId: string | null) =>
+  moduleId ? documents.filter((doc) => doc.module_id === moduleId) : documents;
+
+/** The query string part that limits a request to the active module. */
+export const moduleQuery = (moduleId: string | null, first = false) =>
+  moduleId ? `${first ? "?" : "&"}module_id=${encodeURIComponent(moduleId)}` : "";
 
 export const LibraryContext = createContext<Library | null>(null);
 
