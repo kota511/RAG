@@ -432,6 +432,186 @@ Part C – review, passage and answer history (server + page):
 - 23.11 Build and every test pass: `npm --prefix frontend run build`,
   `npm --prefix frontend test`, `uv run pytest -q -p no:cacheprovider`.
 
+### 24. Finalise, wave 1 (owner, 2026-12-06)
+Part A – logo (page only: `frontend/src/components/Icons.tsx`, `frontend/public/assets/shu.svg`):
+- 24.1 `Logo` draws exactly four filled paths and no stroked line, inside
+  `<g transform="translate(0 -1.4)">`, in this order (fill, opacity, `d`):
+  `#00D1FF`, 1, `M11.2 19.6C6.4 19.3 3.3 16.2 3 10.8c3.5.2 6.1 1.6 8.2 4.2z`;
+  `#33DAFF`, 1, `M12.8 19.6c4.8-.3 7.9-3.4 8.2-8.8-3.5.2-6.1 1.6-8.2 4.2z`;
+  `#00D1FF`, 0.55, `M11.2 13.2C9.9 10.3 8 8.4 5.6 7.2c.2 1.2.5 2.2.9 3.1 1.7.6 3.3 1.5 4.7 2.9z`;
+  `#33DAFF`, 0.55, `M12.8 13.2c1.3-2.9 3.2-4.8 5.6-6-.2 1.2-.5 2.2-.9 3.1-1.7.6-3.3 1.5-4.7 2.9z`.
+  It keeps `viewBox="0 0 24 24"`, the `size` prop and `aria-hidden="true"`.
+- 24.2 `shu.svg` (the browser-tab icon) has the same four `d` values in the
+  same order, after the dark rounded square (`#171923`). A page test reads the
+  file and compares it with what `Logo` renders.
+- 24.3 No code comment says the logo draws 習. The sign-in line
+  "習 · SHŪ · TO LEARN BY PRACTICE" stays (it is real text).
+
+Part B – PDF viewer (page only: `frontend/src/components/PdfViewer.tsx`). The
+tests fake PDF.js through `window.pdfjsLib` (`getDocument(...).promise` ->
+`{numPages, getPage(n)}`; a page has `getViewport`, `render(...)` ->
+`{promise, cancel}`, `getTextContent`). Seams the tests use: if
+`window.pdfjsLib` is already set, the viewer uses it and adds no script tag;
+each page has a wrapper element with `data-page="<n>"`; the viewer learns
+which pages are on or near the screen from `IntersectionObserver` (the tests
+install a fake one and report entries by hand; the page "most on screen" is
+the intersecting entry with the largest `intersectionRatio`); "scrolls to a
+page" means `scrollIntoView()` is called on that page's wrapper.
+- 24.4 A click on the dark area outside the viewer panel closes the viewer.
+  A click inside the panel does not. Escape and the Close button work as before.
+- 24.5 The pages are stacked in one scroll area, so the mouse wheel scrolls
+  through the document. Only pages on or near the screen are drawn: opening a
+  200-page file at page 100 draws at most 5 pages. A page that leaves the
+  screen before its drawing ends has that drawing cancelled (`cancel()`).
+- 24.6 The viewer opens at the target page (scrolled into view), and the quote
+  is marked on that page as before.
+- 24.7 A number box with the accessible name "Page number" shows the page that
+  is most on screen, next to "of N". Typing a whole number from 1 to N and
+  Enter scrolls to that page. Any other input restores the shown page number.
+- 24.8 "Previous page" / "Next page" buttons scroll one page. With the focus
+  outside the number box: ArrowLeft and PageUp go back one page, ArrowRight
+  and PageDown go on one page, Home goes to page 1, End to page N.
+- 24.9 Opening the same document again in one page session calls
+  `getDocument` once (the loaded document is kept; at most 2 documents kept).
+- 24.10 Focus rules stay: focus moves into the viewer on open, Tab stays
+  inside it, focus returns to the opener on close.
+
+Part C – a quiz has a link and survives reload (server + page):
+- 24.11 `POST /quiz` and `POST /documents/{id}/quiz` store the made quiz
+  (table `quizzes`: id, user_id, created_at, document_ids, questions as JSON)
+  and return `quiz_id` (a random URL-safe string) next to `questions`.
+- 24.12 `POST /quiz/grade` takes an optional `quiz_id`; the attempt stores it
+  (new column `quiz_id`, old rows null). An unknown `quiz_id`, or one of
+  another user, -> 404 and nothing is saved.
+- 24.13 `GET /quiz/{quiz_id}` returns `{quiz_id, created_at, document_ids,
+  questions}` for the owner. Each question has the stored quiz fields plus
+  `result`: null, or the latest attempt made with this `quiz_id` for that
+  (chunk, question): `{answer, score, feedback, missing_points}`. Unknown id,
+  or a quiz of another user -> 404 (same answer for both).
+- 24.14 Deleting a document deletes each stored quiz that uses it.
+- 24.15 The page keeps the view in the URL hash, with no new library:
+  `#/` workspace, `#/review`, `#/progress`, `#/quiz/<quiz_id>` (and a hash for
+  each other value of the view state). A tab click adds a history entry, so
+  the browser Back button returns to the view before. Loading the page with a
+  hash opens that view. An unknown hash opens the workspace.
+- 24.16 Starting a quiz sets `#/quiz/<quiz_id>`. A reload there loads the quiz
+  with `GET /quiz/{quiz_id}`: answered questions show their saved grade, and
+  the quiz continues at the first question with no result (or at the end
+  summary when all have one). Grading sends `quiz_id`.
+- 24.17 If the quiz is not found, the page says "This quiz was not found."
+  with a button back to the workspace.
+- 24.18 `GET /documents/{id}/file` answers with `Cache-Control: private,
+  max-age=3600` (the browser does not fetch the PDF again on each open).
+
+Part D – front and back matter are not study topics (server: new
+`app/topics.py`, used by `app/main.py`). Built after part C (same file).
+- 24.19 `study_topics(topics: list[str], filename: str) -> list[str]` keeps
+  the order and drops a title when, ignoring case, leading numbers and
+  punctuation: it is "Front matter"; or it is, or starts with, one of:
+  foreword, preface, afterword, acknowledgements, acknowledgments, contents,
+  table of contents, index, copyright, about the author, about the authors,
+  dedication, title page, cover, bibliography, references, praise for,
+  also by; or it equals the file name without its extension (compared on
+  letters and digits only). "Introduction", "Appendix" and "Glossary" stay.
+  If every title would be dropped, it returns the input unchanged.
+- 24.20 The rule works at read time, so stored sources need no new upload.
+  `topics` in `GET /documents`, `GET /documents/{id}` and `GET /progress`
+  list only study topics.
+- 24.21 A quiz (every mode) uses no part whose topic was dropped. A topic quiz
+  that names a dropped topic is rejected like an unknown topic.
+- 24.22 In `GET /progress`, `chunk_count`, `covered_chunks` and `coverage`
+  count only parts with a study topic. Search and answers still use every part.
+
+Part E – answer-quality benchmark (`benchmarks/answer_quality.py`, pure parts
+tested with no API calls in `tests/test_answer_quality.py`):
+- 24.23 `eval_questions_from_rows(rows)` reads the pinned QASPER rows into
+  `EvalQuestion(paper_id, question_id, question, answerable, gold_answers)`.
+  A question is unanswerable when every annotator marked it so, answerable
+  when none did; mixed ones are skipped. A question is skipped when any
+  annotator's evidence starts with "FLOAT SELECTED" (table or figure). A gold
+  answer is the free-form answer, else the extractive spans joined by ", ",
+  else "Yes" / "No".
+- 24.24 `sample_questions(questions, answerable, unanswerable, seed)` returns
+  that many of each kind (or all, if fewer), the same for the same seed.
+- 24.25 `wilson_interval(successes, n)` returns the Wilson 95% interval:
+  (80, 100) -> (0.711, 0.867) and (240, 300) -> (0.751, 0.841) to 3 places;
+  n = 0 -> (0.0, 1.0).
+- 24.26 `answer_f1(prediction, golds)` is the best SQuAD-style token F1 over
+  the gold answers (lower case; no punctuation; no a/an/the).
+- 24.27 `run_eval(questions, answer_fn, judge_fn)` makes one row per
+  question: `question_id, answerable, refused, judge_correct, f1,
+  claims_total, claims_supported, answer, gold_answers`. `refused` is "the
+  answer's `has_sufficient_context` is false". The judge is called only for
+  answers that were not refused (correctness only when answerable).
+- 24.28 `summarize(rows)` returns, each with count, n, rate and Wilson
+  interval: refusal on unanswerable; false refusal on answerable; judged
+  correct on answerable (a refusal counts as not correct). It also returns the
+  mean answer F1 on answerable questions and faithfulness (supported claims /
+  all claims, over answers not refused).
+- 24.29 `label_sample(rows, count, seed)` picks judge decisions for hand
+  marking, half judged correct and half judged wrong when there are enough;
+  the written CSV has question, gold answers, answer and an empty
+  `human_correct` column, and no judge verdict. `agreement(rows, labels)`
+  returns agree, n, rate and Wilson interval; blank labels are not counted.
+- 24.30 The real run uses the app's own path (its chunking, hybrid search with
+  the re-rank vote, 8 parts, `generate_answer`). `JUDGE_MODEL` is not
+  `ANSWER_MODEL`. `--answerable` (200), `--unanswerable` (100), `--seed`,
+  `--output`, `--labels`. The saved report has the settings, both model
+  names, the summary and every row. Paid run: ask the owner first.
+- 24.31 After the paid run the README has an "Answer quality" part with each
+  number, its interval, n, both model names, the judge agreement with the
+  owner's marks, and what is not measured (citation support; tables and
+  figures; a judge of the same company as the answer model).
+
+Part G – more usability faults (audit of 2026-12-06, owner chose all groups).
+PDF viewer (with part B, `PdfViewer.tsx`):
+- 24.33 Each drawn page has a text layer over the picture (an element with
+  class `textLayer`, one `span` per text item of the page), so the text can be
+  selected and copied.
+- 24.34 The zoom shows as a percent (for example "100%"). It stays the same
+  when another citation opens in the same page session. Ctrl + mouse wheel
+  zooms in and out and does not scroll.
+- 24.35 If the file does not load, the viewer shows the error and a
+  "Try again" button that loads it again.
+Quiz and navigation (with part C, page: `App.tsx`, `Quiz.tsx`,
+`GradingCard.tsx`, `api.ts`):
+- 24.36 Review keeps its state when the user goes to another view and back:
+  the chosen tab, the score filter and a half-typed answer are still there.
+- 24.37 A quiz has "Previous" and "Skip". "Previous" shows the question
+  before with its answer and grade (it cannot be changed there). "Skip" goes
+  on with no grade; skipped questions are asked again after the last
+  question, before the summary.
+- 24.38 In an answer box, Ctrl+Enter (or Cmd+Enter) sends the answer. Enter
+  alone still makes a new line.
+- 24.39 The phone bottom bar shows the due count on Review, as the top bar
+  does on desktop (no badge when the count is 0).
+- 24.40 A request that cannot reach the server shows "Could not reach the
+  server. Check your connection and try again." A request with no answer
+  after 120 seconds stops and shows "The server took too long. Try again."
+- 24.41 The topic list has a search box when a source has more than 8 topics:
+  typing filters the options (any case, any part of the title); no match
+  shows "No topic matches."; the keys of 23.1 still work on the filtered list.
+Chat, sources, review (page: `ChatPanel.tsx`, `SourcesPanel.tsx`,
+`ReviewView.tsx`):
+- 24.42 If a chat question fails, the typed question stays in the box.
+- 24.43 A new chat message scrolls the chat to the bottom only when the user
+  was within 80 pixels of the bottom.
+- 24.44 The "Add source" menu closes on a click outside it and on Escape
+  (focus anywhere in the page); focus returns to the "Add source" button.
+- 24.45 The file picker takes several files. They upload one after the
+  other; the status line says `Adding 2 of 3: "<name>"`. While uploads run,
+  the user can pick more files (they join the queue) and can delete other
+  sources. A file that fails does not stop the rest; at the end the status
+  line names each file that failed, with its reason.
+- 24.46 The source search also matches topic names (any case).
+- 24.47 The Review tabs follow the standard tab pattern: Arrow Left / Right
+  move between the tabs and select them; only the selected tab is in the Tab
+  order.
+
+Part F – checks:
+- 24.32 Build and every test pass: `npm --prefix frontend run build`,
+  `npm --prefix frontend test`, `uv run pytest -q -p no:cacheprovider`.
+
 ## Not in this version
-Reranking (planned as optional; left out until the hybrid numbers are measured), answer-quality tests, accounts for many users,
+Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).
