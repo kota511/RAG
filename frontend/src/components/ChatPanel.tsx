@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { parseAnswer, type Inline } from "../format";
-import { documentName, useLibrary } from "../library";
+import { documentName, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { Answer, ChatMessage, Citation } from "../types";
 import { ArrowUpIcon, EraserIcon, Logo, LogoTile, SparklesIcon } from "./Icons";
@@ -104,6 +104,7 @@ let nextId = 0;
 
 export function ChatPanel({ hidden }: { hidden: boolean }) {
   const { reload } = useLibrary();
+  const { moduleId } = useModules();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
@@ -148,7 +149,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
     let reply: Entry;
     try {
       // use_chat_history: a follow-up ("explain that simply") is rewritten with the chat first.
-      const answer = await api<Answer>("POST", "/answers", { question: trimmed, limit: 8, use_chat_history: true });
+      const answer = await api<Answer>("POST", "/answers", { question: trimmed, limit: 8, use_chat_history: true, module_id: moduleId ?? undefined });
       reply = { kind: "answer", id: typing, answer };
       reload();  // today's AI usage
     } catch (error) {

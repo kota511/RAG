@@ -20,6 +20,14 @@ export interface DocumentSummary {
   chunk_count: number;
   topics: string[];
   has_file: boolean;
+  module_id?: string | null;
+}
+
+export interface Module {
+  module_id: string;
+  name: string;
+  exam_date: string | null;
+  document_count: number;
 }
 
 export interface Citation {

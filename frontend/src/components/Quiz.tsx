@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
 import { percent } from "../format";
-import { documentName, useLibrary } from "../library";
+import { documentName, inModule, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { QuizDepth, QuizItem, QuizMode, QuizResult, Score } from "../types";
 import { Evidence, GRADE_LOOK, GradingCard, ScoreBadge } from "./GradingCard";
@@ -120,7 +120,9 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
 
 /** The "New practice quiz" dialog. */
 export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: () => void; onStart: (quiz: Quiz) => void }) {
-  const { documents, progress, reload } = useLibrary();
+  const { documents: all, progress, reload } = useLibrary();
+  const { moduleId } = useModules();
+  const documents = inModule(all, moduleId);
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState<string[] | null>(null);  // null: not touched yet, so the first source
   const [mode, setMode] = useState<QuizMode>("spread");
@@ -143,7 +145,8 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   }, [open, task.clear]);
 
   // Keep the chosen sources valid when the list changes (first load, a delete).
-  const chosen = (picked ?? documents.slice(0, 1).map((item) => item.document_id))
+  useEffect(() => setPicked(null), [moduleId]);  // a new module starts with its own sources
+  const chosen = (picked ?? (moduleId ? documents : documents.slice(0, 1)).map((item) => item.document_id))
     .filter((id) => documents.some((item) => item.document_id === id));
   const single = chosen.length === 1 ? documents.find((item) => item.document_id === chosen[0]) : undefined;
   const topics = single?.topics ?? [];

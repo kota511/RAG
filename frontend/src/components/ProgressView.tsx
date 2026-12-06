@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { percent, plural, typeLabel } from "../format";
-import { useLibrary } from "../library";
+import { moduleQuery, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { Calibration, ProgressItem } from "../types";
 import { CONFIDENCE_LABELS } from "./GradingCard";
@@ -109,13 +109,15 @@ function ConfidencePart({ data }: { data: Calibration }) {
 
 export function ProgressView() {
   const { progress, dueCount, loadProgress } = useLibrary();
+  const { modules, moduleId } = useModules();
+  const moduleName = modules.find((item) => item.module_id === moduleId)?.name;
   const task = useTask();
   const load = useCallback(() => task.run("Loading…", loadProgress), [task.run, loadProgress]);
   const [calibration, setCalibration] = useState<Calibration | null>(null);
   // A failed request only hides the Confidence part; the rest of Progress stays.
   const loadCalibration = useCallback(() => {
-    api<Calibration>("GET", "/calibration").then(setCalibration, () => setCalibration(null));
-  }, []);
+    api<Calibration>("GET", `/calibration${moduleQuery(moduleId, true)}`).then(setCalibration, () => setCalibration(null));
+  }, [moduleId]);
   useEffect(() => { load(); loadCalibration(); }, [load, loadCalibration]);  // fresh numbers each time the view opens
   const answered = progress.reduce((sum, row) => sum + row.questions_mastered + row.questions_to_review, 0);
   const correct = progress.reduce((sum, row) => sum + row.questions_mastered, 0);
@@ -128,7 +130,7 @@ export function ProgressView() {
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="progress-title">
       <PageHeader title="Progress"
         actions={<button type="button" className="btn-secondary" onClick={() => { load(); loadCalibration(); }} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
-        Coverage: the parts of a source you were quizzed on. Mastery: how much of it you answered correctly.
+        {moduleName && `Module: ${moduleName}. `}Coverage: the parts of a source you were quizzed on. Mastery: how much of it you answered correctly.
       </PageHeader>
       <div className="max-w-5xl space-y-6 px-6 py-6 sm:px-8">
         <Status status={task.status} />

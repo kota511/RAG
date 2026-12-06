@@ -10,8 +10,10 @@ import { ReviewView } from "./components/ReviewView";
 import { SignIn } from "./components/SignIn";
 import { SourcesPanel } from "./components/SourcesPanel";
 import { TopBar, type View } from "./components/TopBar";
-import { forgetChunks, LibraryContext, type Library, type PdfTarget } from "./library";
-import type { Account, DocumentSummary, DueResponse, ProgressItem, StoredQuiz } from "./types";
+import { forgetChunks, LibraryContext, ModulesContext, moduleQuery, type Library, type PdfTarget } from "./library";
+import type { Account, DocumentSummary, DueResponse, Module, ProgressItem, StoredQuiz } from "./types";
+
+const MODULE_KEY = "shu.module";
 
 // Phones show one view at a time; "sources" is the source list on its own.
 const PHONE_TABS: { id: View | "sources"; label: string; Icon: typeof ChatIcon }[] = [
@@ -52,15 +54,38 @@ export function App() {
   const [quizSetupOpen, setQuizSetupOpen] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
 
+  const [modules, setModules] = useState<Module[]>([]);
+  const [moduleId, setModuleIdState] = useState<string | null>(() => localStorage.getItem(MODULE_KEY));
+  const moduleRef = useRef(moduleId);  // read by loadProgress, so a module change does not rebuild it
+  moduleRef.current = moduleId;
+
   const loadAccount = useCallback(() => api<Account>("GET", "/account").then(setAccount), []);
   const loadProgress = useCallback(async () => {
-    api<DueResponse>("GET", "/due?limit=1").then((due) => setDueCount(due.due_count), () => null);
-    setProgress(await api<ProgressItem[]>("GET", "/progress"));
+    const scope = moduleRef.current;
+    api<DueResponse>("GET", `/due?limit=1${moduleQuery(scope)}`).then((due) => setDueCount(due.due_count), () => null);
+    setProgress(await api<ProgressItem[]>("GET", `/progress${moduleQuery(scope, true)}`));
   }, []);
+  const setModuleId = useCallback((id: string | null) => {
+    if (id) localStorage.setItem(MODULE_KEY, id);
+    else localStorage.removeItem(MODULE_KEY);
+    moduleRef.current = id;
+    setModuleIdState(id);
+    loadProgress().catch(() => null);
+  }, [loadProgress]);
+  // A failed request keeps the old list: the modules only group the page.
+  const loadModules = useCallback(async () => {
+    try {
+      const list = await api<Module[]>("GET", "/modules");
+      if (!Array.isArray(list)) return;
+      setModules(list);
+      if (moduleRef.current && !list.some((item) => item.module_id === moduleRef.current)) setModuleId(null);  // deleted or gone
+    } catch { /* no modules shown */ }
+  }, [setModuleId]);
   const reload = useCallback(async () => {
     // Progress, the due count and usage only decorate the page: if one fails, the rest still shows.
     loadProgress().catch(() => null);
     loadAccount().catch(() => null);
+    loadModules();
     try {
       const documents = await api<DocumentSummary[]>("GET", "/documents");
       setDocuments(documents);
@@ -69,7 +94,7 @@ export function App() {
     } catch (error) {
       setDocumentsError((error as Error).message);
     }
-  }, [loadAccount, loadProgress]);
+  }, [loadAccount, loadProgress, loadModules]);
 
   useEffect(() => {
     forgetChunks();
@@ -117,6 +142,10 @@ export function App() {
     () => ({ documents, progress, dueCount, reload, loadProgress, openPdf: setPdf }),
     [documents, progress, dueCount, reload, loadProgress],
   );
+  const moduleState = useMemo(
+    () => ({ modules, moduleId, setModuleId }),
+    [modules, moduleId, setModuleId],
+  );
 
   if (account === undefined) return <div className="h-full bg-ink-950" />;
   if (account === null) return <SignIn failed={new URLSearchParams(location.search).get("signin") === "failed"} />;
@@ -128,6 +157,7 @@ export function App() {
   };
   return (
     <LibraryContext.Provider value={library}>
+    <ModulesContext.Provider value={moduleState}>
       <div className="flex h-full flex-col overflow-hidden">
         <TopBar account={account} view={workspace ? "workspace" : view} onView={go}
           onProfile={() => { setProfileOpen(true); loadAccount().catch(() => null); }} />
@@ -169,6 +199,7 @@ export function App() {
         onStart={(started) => { setQuiz(started); setQuizSetupOpen(false); location.hash = `#/quiz/${started.quizId}`; }} />
       <ProfileSheet account={account} open={profileOpen} onClose={() => setProfileOpen(false)} />
       {pdf && <PdfViewer target={pdf} onClose={() => setPdf(null)} />}
+    </ModulesContext.Provider>
     </LibraryContext.Provider>
   );
 }
