@@ -310,20 +310,42 @@ exam date are not in the simulation; one seed, no interval.
 | `POST` | `/documents/youtube` | Get a YouTube transcript (`{"url": ...}`) and index it |
 | `GET` | `/documents` | List uploaded documents |
 | `GET` | `/documents/{id}` | Fetch a document and its chunks |
-| `GET` | `/documents/{id}/file` | The original PDF (for the in-page viewer) |
+| `GET` | `/documents/{id}/file` | The original PDF (for the in-page viewer); `Cache-Control: private, no-cache` with an `ETag`, so the browser asks each time and an unchanged file costs one short `304` answer |
 | `GET` | `/chunks/{chunk_id}` | One chunk with its page and topic |
 | `DELETE` | `/documents/{id}` | Delete a document and its vectors |
 | `GET` | `/search` | Lexical chunk search |
 | `GET` | `/semantic-search` | Embedding-based chunk search |
-| `POST` | `/answers` | Grounded answer with citations (hybrid search; `use_chat_history` rewrites follow-ups) |
-| `POST` | `/quiz` | Write a quiz over one or more sources (`document_ids`, `count`: 1 to 30 or `null` = one per part, `mode`: `spread`, `new`, `weak`, `deep`, `topic` + `topic` (one source only), `depth`: `mixed`, `facts`, `why`, `apply`), each question with its source, a checked quote, page and topic |
+| `GET`, `POST` | `/modules` | List the user's modules (name, exam date, source count); make one (at most 20, names differ ignoring case) |
+| `PATCH`, `DELETE` | `/modules/{id}` | Rename a module or set / clear its exam date; delete it (its sources stay) |
+| `PUT` | `/documents/{id}/module` | Put a source into one module (`{"module_id": ...}`, `null` = no module) |
+| `POST` | `/answers` | Grounded answer with citations (hybrid search; `use_chat_history` rewrites follow-ups; optional `module_id` searches only that module's sources) |
+| `POST` | `/quiz` | Write a quiz over one or more sources (`document_ids`, `count`: 1 to 30 or `null` = one per part, `mode`: `spread`, `new`, `weak`, `deep`, `topic` + `topic` (one source only), `depth`: `mixed`, `facts`, `why`, `apply`, `explain` = explain the idea in your own words), each question with its source, a checked quote, page and topic. The quiz is saved and gets a `quiz_id` |
 | `POST` | `/documents/{id}/quiz` | The same quiz for one source |
-| `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`, optional `key_points` from the quiz) against the stored chunk: score 0, 1 or 2, feedback, missing points |
+| `GET` | `/quiz/{quiz_id}` | A saved quiz with its questions and, for each graded one, the latest result (so a quiz link survives a reload) |
+| `POST` | `/quiz/grade` | Grade an answer (`question`, `chunk_id`, `answer`, optional `key_points` and `quiz_id` from the quiz, optional `confidence`: 1 guess, 2 fairly sure, 3 sure) against the stored chunk: score 0, 1 or 2, feedback, missing points |
 | `GET` | `/review` | Questions to study again (`limit` 1 to 100, default 20) |
-| `GET` | `/due` | Spaced repetition: questions due now, and when the next one is due |
+| `GET` | `/history` | Past answers, newest first |
+| `GET` | `/due` | Spaced repetition: questions due now (each with its `ease`), and when the next one is due |
+| `GET` | `/calibration` | Confidence against results: for each level how many answers were correct, partly right or wrong, and the latest "sure, but wrong" answers |
 | `GET` | `/progress` | Per document: coverage, mastery, and the same per topic |
 | `GET` | `/chat` | Saved chat, latest messages oldest first (`limit` 1 to 200, default 50) |
 | `DELETE` | `/chat` | Delete the whole chat (quiz attempts are kept) |
+
+`/review`, `/history`, `/due`, `/calibration` and `/progress` take an optional
+`module_id` and then count only that module's sources. An unknown module, or
+a module of another user, returns 404.
+
+Review schedule: each question has an ease (start 2.5, between 1.3 and 3.0)
+that goes up after a correct answer and down after a wrong or partly right
+one. A wrong answer is due at once, a partly right one after 1 day, the first
+correct one after 3 days, the second after 7, and then the last interval
+times the ease (at most 180 days). A correct answer that was marked as a
+guess counts as partly right. When the source's module has an exam date, an
+interval is at most half of the days that are left.
+
+Front and back matter (foreword, preface, contents, index, references and
+the like, and a topic that only repeats the file name) is not a study topic:
+no quiz question, and not in topics or progress.
 
 A quiz sends at most 20 chunks to the model. A longer document gives 20
 chunks spread evenly from the first to the last, so questions cover the whole
@@ -372,24 +394,35 @@ has Workspace, Review (with the number of questions due) and Progress, today's
 AI requests, and the profile (name, email, join date, usage, sign out, delete
 account, and the privacy and terms pages).
 
-- Knowledge base (left): add a text file, PDF, website link or YouTube link;
-  search; click a PDF to open it; delete a source; mastery per source.
-  "Practice quiz" opens the quiz setup.
+- Knowledge base (left): add text files or PDFs (several at once, one after
+  the other), a website link or a YouTube link; search by file or topic name;
+  click a PDF to open it; delete a source; mastery per source. "Practice
+  quiz" opens the quiz setup.
+- Modules: a source can be in one module (for example one course). The
+  module picker limits the sources list, the chat, the quiz setup, Review and
+  Progress to that module, and the choice is kept in the browser. A module
+  can have an exam date, which shortens the review intervals before it.
 - Workspace: the chat. Each answer shows numbered source passages. The chat
   is saved on the server, so it is still there after a reload or on another
   device. "Clear chat" deletes it. A running quiz takes the chat's place
   until it ends.
 - Quiz: over one or more sources (whole source, new material, weak spots, one
-  topic, or a deep pass in reading order; key facts, why and how, apply it, or
-  mixed; 5, 10 or one question per part), graded "Wrong", "Partly right" or
+  topic, or a deep pass in reading order; key facts, why and how, apply it,
+  explain it back, or mixed; 5, 10 or one question per part), with an optional
+  "How sure are you?" rating for each answer, graded "Wrong", "Partly right" or
   "Correct" with the missing points and the quote and page it came from; after
   a quiz, every answer with its grade and source, and any question (or the
-  whole quiz) can be tried again.
+  whole quiz) can be tried again. A quiz has its own link (`#/quiz/<id>`), so
+  a reload or Back and Forward keep it.
 - Review (spaced repetition) and Progress (coverage and mastery per source
-  and per topic).
+  and per topic, and a "Confidence" part: how often the answers you were sure
+  of were correct, and the ones that were "sure, but wrong").
 - PDF viewer: a quote or a citation of a PDF opens the PDF inside the page at
   that page, with the quote highlighted (Mozilla PDF.js 3.11.174, Apache 2.0,
-  pinned with an integrity hash, loaded only when a PDF is opened).
+  pinned with an integrity hash, loaded only when a PDF is opened). The pages
+  scroll with the wheel, only the pages near the view are drawn, the page
+  number box jumps to a page, the text can be selected and copied, and a
+  click beside the viewer closes it.
 
 The page loads nothing from other sites: PDF.js and the fonts (Manrope and
 Schibsted Grotesk, SIL Open Font License) are kept in
