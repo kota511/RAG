@@ -24,7 +24,13 @@ const PHONE_TABS: { id: View | "sources"; label: string; Icon: typeof ChatIcon }
 /** The view and quiz that an address hash names. An unknown hash is the workspace. */
 function parseHash(hash: string): { view: View | "sources"; quizId?: string } {
   const quiz = /^#\/quiz\/([^/]+)$/.exec(hash);
-  if (quiz) return { view: "workspace", quizId: decodeURIComponent(quiz[1]) };
+  if (quiz) {
+    try {
+      return { view: "workspace", quizId: decodeURIComponent(quiz[1]) };
+    } catch {
+      return { view: "workspace" };  // a link that cannot be decoded
+    }
+  }
   const view = /^#\/(review|progress|sources)$/.exec(hash);
   return { view: view ? (view[1] as View | "sources") : "workspace" };
 }
@@ -77,7 +83,12 @@ export function App() {
   }, [loadAccount, reload]);
 
   useEffect(() => {
-    const onHashChange = () => setHash(location.hash);
+    const onHashChange = () => {
+      setHash(location.hash);
+      // Back to the workspace leaves the quiz; Forward loads it again from the server.
+      const next = parseHash(location.hash);
+      if (next.view === "workspace" && !next.quizId) setQuiz(null);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);

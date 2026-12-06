@@ -100,3 +100,39 @@ describe("24.40 other errors keep their messages (must not change)", () => {
     await expect(api("GET", "/x")).rejects.toThrow("Request failed (status 502)");
   });
 });
+
+describe("24.57 the answer body does not end", () => {
+  /** An answer whose body never ends: json() fails like a browser's when the request is aborted. */
+  function endlessBody(status = 200) {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit = {}) => ({
+      status, ok: status < 400,
+      json: () => new Promise((_resolve, reject) => {
+        options.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
+      }),
+    })));
+  }
+
+  it.each([["GET", undefined], ["POST", { count: 5 }]] as const)(
+    "a %s rejects with the slow message at 120 seconds, not an empty result", async (method, body) => {
+      endlessBody();
+      const outcome = track(api(method, "/documents", body));
+      await vi.advanceTimersByTimeAsync(119_000);
+      expect(outcome.done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(outcome.done).toBe(true);
+      expect(outcome.message).toBe(TOO_SLOW);
+      expect(outcome.value).toBeUndefined();
+    });
+
+  it("an error status with an endless body also gives the slow message", async () => {
+    endlessBody(500);
+    const outcome = track(api("GET", "/x"));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(outcome.message).toBe(TOO_SLOW);
+  });
+
+  it("a body that ends in time is read as before (guard)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 })));
+    await expect(api("GET", "/x")).resolves.toEqual({ ok: 1 });
+  });
+});

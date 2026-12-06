@@ -111,7 +111,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   const clear = useTask();
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const stick = useRef(false);  // set before a change if the user was near the bottom (24.43)
+  const stick = useRef(false);  // set before a change if the user was near the bottom
 
   const nearBottom = () => !thread.current || thread.current.scrollHeight - thread.current.scrollTop - thread.current.clientHeight <= 80;
 

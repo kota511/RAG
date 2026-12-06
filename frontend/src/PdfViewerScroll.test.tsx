@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -560,5 +560,158 @@ describe("24.35 the file does not load", () => {
   it("shows no Try again button when the file loads", async () => {
     await open();
     expect(tryAgain()).toBeNull();
+  });
+});
+
+/** Collects every error the page would show as a crash: console.error, window errors, unhandled rejections. */
+function watchErrors() {
+  const seen: string[] = [];
+  const spy = vi.spyOn(console, "error").mockImplementation((...args) => { seen.push(`console.error: ${args.map(String).join(" ")}`); });
+  const onError = (event: ErrorEvent) => { event.preventDefault(); seen.push(`error: ${event.message}`); };
+  const onRejection = (reason: unknown) => { seen.push(`unhandled rejection: ${String(reason)}`); };
+  window.addEventListener("error", onError);
+  process.on("unhandledRejection", onRejection);
+  return {
+    seen,
+    /** Lets late promises and timers run, so a late error has a chance to show. */
+    async flush() { for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); },
+    stop() {
+      window.removeEventListener("error", onError);
+      process.off("unhandledRejection", onRejection);
+      spy.mockRestore();
+    },
+  };
+}
+
+describe("24.52 no error when drawn pages meet another document or a failed draw", () => {
+  it("another document after pages were drawn: no error, and the new document's pages show", async () => {
+    const view = await open();
+    await visible({ 1: 1, 2: 0.5 });
+    await waitFor(() => expect(drawnPages()).toEqual(expect.arrayContaining([1, 2])));
+    const watch = watchErrors();
+    try {
+      const calls = pdf.getDocumentCalls.length;
+      view.show(target());
+      await waitFor(() => expect(pdf.getDocumentCalls.length).toBe(calls + 1));
+      await waitFor(() => expect(wrapper(1)).not.toBeNull());
+      await visible({ 1: 1 });
+      await waitFor(() => expect(wrapper(1)!.querySelector("canvas")).not.toBeNull());
+      await watch.flush();
+      expect(watch.seen).toEqual([]);
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    } finally { watch.stop(); }
+  });
+
+  it("another document while a page is still being drawn: the late draw ends with no error", async () => {
+    pdf.manual = true;
+    const view = await open();
+    await visible({ 1: 1, 2: 0.5 });
+    await waitFor(() => expect(drawnPages()).toEqual(expect.arrayContaining([1, 2])));
+    const watch = watchErrors();
+    try {
+      view.show(target());
+      await waitFor(() => expect(wrapper(1)).not.toBeNull());
+      for (const render of pdf.renders) render.resolve();  // the old draws end late
+      await watch.flush();
+      expect(watch.seen).toEqual([]);
+      expect(wrapper(1)).not.toBeNull();
+    } finally { watch.stop(); }
+  });
+
+  it("two changes of document in a row: no error", async () => {
+    const view = await open();
+    await visible({ 1: 1, 2: 0.5 });
+    await waitFor(() => expect(drawnPages()).toEqual(expect.arrayContaining([1, 2])));
+    const watch = watchErrors();
+    try {
+      view.show(target());
+      view.show(target());
+      await waitFor(() => expect(wrapper(1)).not.toBeNull());
+      await watch.flush();
+      expect(watch.seen).toEqual([]);
+    } finally { watch.stop(); }
+  });
+
+  it("a page draw that fails after pages were drawn shows the Try again state and throws nothing", async () => {
+    await open();
+    await visible({ 1: 1, 2: 0.5 });
+    await waitFor(() => expect(drawnPages()).toEqual(expect.arrayContaining([1, 2])));
+    const watch = watchErrors();
+    try {
+      pdf.renderFailures = [new Error("The page broke")];
+      await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));  // draws the pages again
+      expect(await screen.findByText(/The page broke/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      await watch.flush();
+      expect(watch.seen).toEqual([]);
+    } finally { watch.stop(); }
+  });
+
+  it("the Try again button after a failed draw loads the file again and shows the pages (guard of 24.35)", async () => {
+    await open();
+    await visible({ 1: 1 });
+    await waitFor(() => expect(drawnPages()).toContain(1));
+    pdf.renderFailures = [new Error("The page broke")];
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(wrapper(1)).not.toBeNull());
+    expect(screen.queryByText(/The page broke/)).toBeNull();
+  });
+});
+
+describe("24.53 the page box keeps its page when it is one of the most visible", () => {
+  const FIVE = () => { pdf.numPages = 5; };
+  const scrollArea = () => wrapper(1)!.parentElement!.parentElement!;
+
+  it.each([
+    ["the End key", async () => { await userEvent.keyboard("{End}"); }],
+    ["the page box and Enter", async () => { await userEvent.clear(pageBox()); await userEvent.type(pageBox(), "5{Enter}"); }],
+  ])("after a jump to page 5 with %s, pages 3, 4 and 5 fully on screen keep the box at 5", async (_name, jump) => {
+    FIVE();
+    await open();
+    await jump();
+    await waitFor(() => expect(pageBox().value).toBe("5"));
+    await visible({ 3: 1, 4: 1, 5: 1 });
+    fireEvent.scroll(scrollArea());
+    expect(pageBox().value).toBe("5");
+  });
+
+  it("a citation of page 5 does the same", async () => {
+    FIVE();
+    await open(target({ page: 5 }));
+    await visible({ 3: 1, 4: 1, 5: 1 });
+    fireEvent.scroll(scrollArea());
+    expect(pageBox().value).toBe("5");
+  });
+
+  it("the box page in the middle of the tied pages is kept as well (page 4 of 3, 4, 5)", async () => {
+    FIVE();
+    await open(target({ page: 4 }));
+    await visible({ 3: 1, 4: 1, 5: 1 });
+    fireEvent.scroll(scrollArea());
+    expect(pageBox().value).toBe("4");
+  });
+
+  it("when the box page is not among the most visible pages, the lowest of the best wins (old rule)", async () => {
+    FIVE();
+    await open(target({ page: 1 }));
+    await visible({ 3: 1, 4: 1, 5: 1 });
+    fireEvent.scroll(scrollArea());
+    expect(pageBox().value).toBe("3");
+  });
+
+  it("a box page that is on screen but less visible than another page gives way to the best one", async () => {
+    FIVE();
+    await open(target({ page: 5 }));
+    await visible({ 3: 1, 4: 0.8, 5: 0.5 });
+    fireEvent.scroll(scrollArea());
+    expect(pageBox().value).toBe("3");
+  });
+
+  it("a clear winner is still shown (guard)", async () => {
+    FIVE();
+    await open(target({ page: 5 }));
+    await visible({ 4: 0.9, 5: 0.1 });
+    await waitFor(() => expect(pageBox().value).toBe("4"));
   });
 });

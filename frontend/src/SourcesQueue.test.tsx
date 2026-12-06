@@ -388,3 +388,67 @@ describe("24.46 the source search also matches topic names", () => {
     expect(within(sources).getByText("No source matches.")).toBeInTheDocument();
   });
 });
+
+describe("24.54 a delete after an upload shows its own status", () => {
+  /** An upload that ends with topics (so the status says "Found…"), and a delete the test ends by hand. */
+  function topicServer(deleteReply: { status: number; body?: unknown }) {
+    let documents = [OLD, summary("other", "Chemistry notes.txt")];
+    let endDelete!: () => void;
+    const deleteGate = new Promise<void>((resolve) => { endDelete = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (path: string, options: RequestInit = {}) => {
+      const route = `${options.method ?? "GET"} ${path}`;
+      let reply: { status?: number; body?: unknown } = { status: 404, body: { detail: "Not found" } };
+      if (route === "GET /account") reply = { body: ACCOUNT };
+      else if (route === "GET /documents") reply = { body: documents };
+      else if (route === "GET /chat" || route === "GET /progress") reply = { body: [] };
+      else if (route.startsWith("GET /due")) reply = { body: EMPTY_DUE };
+      else if (route === "POST /documents") {
+        const name = ((options.body as FormData).get("file") as File).name;
+        const added = summary(`id-${name}`, name, ["Cells", "Energy"]);
+        documents = [...documents, added];
+        reply = { body: { document_id: added.document_id, filename: name, chunk_count: 2 } };
+      } else if (route.startsWith("DELETE /documents/")) {
+        await deleteGate;
+        if (deleteReply.status < 300) {
+          const id = decodeURIComponent(path.slice("/documents/".length));
+          documents = documents.filter((doc) => doc.document_id !== id);
+        }
+        return new Response(deleteReply.body === undefined ? null : JSON.stringify(deleteReply.body), { status: deleteReply.status });
+      }
+      return new Response(JSON.stringify(reply.body ?? null), { status: reply.status ?? 200 });
+    }));
+    return { endDelete };
+  }
+
+  async function afterUpload() {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const sources = await panel();
+    await within(sources).findByText("Chemistry notes.txt");
+    await pick(sources, "Solo.txt");
+    await waitForStatus(sources, 'Found 2 topics in "Solo.txt".');
+    return sources;
+  }
+
+  it("shows Deleting… while the delete runs, instead of the old Found text", async () => {
+    const server = topicServer({ status: 204 });
+    const sources = await afterUpload();
+    await userEvent.click(within(sources).getByRole("button", { name: "Delete Chemistry notes.txt" }));
+    await waitForStatus(sources, "Deleting…");
+    expect(within(sources).queryByText(/Found/)).not.toBeInTheDocument();
+    server.endDelete();
+    await waitFor(() => expect(within(sources).queryByText("Chemistry notes.txt")).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["Source is in use"],
+    ["Could not delete the source"],
+  ])("shows the server's error (%s) and no Found text when the delete fails", async (detail) => {
+    const server = topicServer({ status: 500, body: { detail } });
+    const sources = await afterUpload();
+    await userEvent.click(within(sources).getByRole("button", { name: "Delete Chemistry notes.txt" }));
+    await waitForStatus(sources, "Deleting…");
+    server.endDelete();
+    await waitForStatus(sources, detail);
+    expect(within(sources).queryByText(/Found/)).not.toBeInTheDocument();
+  });
+});

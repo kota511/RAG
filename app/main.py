@@ -766,9 +766,12 @@ def get_document_file(document_id: str, request: Request) -> FileResponse:
         or not path.is_file()
     ):
         raise HTTPException(status_code=404, detail="No PDF file for this document")
-    return FileResponse(
-        path, media_type="application/pdf", headers={"Cache-Control": "private, max-age=3600"}
-    )
+    headers = {"Cache-Control": "private, no-cache"}
+    response = FileResponse(path, media_type="application/pdf", headers=headers)
+    response.set_stat_headers(path.stat())  # FileResponse only sets the ETag when it is sent
+    if request.headers.get("if-none-match") == response.headers["etag"]:
+        return Response(status_code=304, headers=headers | {"ETag": response.headers["etag"]})
+    return response
 
 
 def is_document_id(value: str) -> bool:
@@ -1222,9 +1225,11 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     result = grade_answer(body.question, payloads[0]["text"], body.answer, body.key_points)
     if result is None:
         raise HTTPException(status_code=502, detail="Grading failed")
-    # The document may have been deleted while the model was grading.
+    # The document or quiz may have been deleted while the model was grading.
     if not scroll_payloads(chunk_filter(user_id, body.chunk_id)):
         raise HTTPException(status_code=404, detail="Chunk not found")
+    if body.quiz_id and learning.get_quiz(request.app.state.db_path, user_id, body.quiz_id) is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
     learning.save_attempt(
         request.app.state.db_path, user_id, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback, result.missing_points,

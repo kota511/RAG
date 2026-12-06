@@ -364,6 +364,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
   const [results, setResults] = useState<(QuizResult | undefined)[]>(start.saved);
   const names = quiz.documentIds.map((id) => documentName(documents, id)).join(", ");
   const following = nextOpen(results, index, total);
+  const othersOpen = Array.from({ length: total }, (_, i) => i).some((i) => i !== index && !results[i]);  // Skip needs another open question
 
   function move(to: number) {
     setIndex(to);
@@ -413,7 +414,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
               initial={retried ? undefined : results[index]}
               onGraded={(result) => setResults((list) => Object.assign([...list], { [index]: result }))}
               onPrevious={trail.length ? () => { move(trail[trail.length - 1]); setTrail(trail.slice(0, -1)); } : undefined}
-              onSkip={() => { setTrail([...trail, index]); move(following); }}
+              onSkip={othersOpen ? () => { setTrail([...trail, index]); move(following); } : undefined}
               onRetry={() => { setRetried(true); setVisit(visit + 1); }}
               nextLabel={following === total ? "See results" : "Next question"}
               onNext={() => { setTrail([...trail, index]); move(following); }} />

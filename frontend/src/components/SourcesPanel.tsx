@@ -67,7 +67,10 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
   const menu = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const deleting = task.busy;
-  const linkBusy = queue.busy && !batch.current.running;  // files uploading must not lock the panel (24.45)
+  const linkBusy = queue.busy && !batch.current.running;  // files uploading must not lock the panel
+  // The status line shows the newest message: a new one from either task clears the other.
+  useEffect(() => { if (queue.status) task.clear(); }, [queue.status, task.clear]);
+  useEffect(() => { if (task.status) queue.clear(); }, [task.status, queue.clear]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [linkKind, setLinkKind] = useState<LinkKind | null>(null);
   const [link, setLink] = useState("");
