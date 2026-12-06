@@ -273,6 +273,26 @@ sentence; questions that need tables or figures; a judge from another company
 (the judge and the answer model are both from OpenAI, so they can share
 blind spots); other subjects than NLP research papers.
 
+## Review schedule simulation
+
+The review schedule gives each question its own difficulty ("ease"), worked
+out from the answers to that question. A simulation compares it with the old
+fixed ladder (3, 7, 14, 30 days): `uv run python -m benchmarks.schedule_sim`
+(free, no API calls; report in `benchmark_results/schedule_sim.json`).
+2000 simulated questions, 180 days, seed 0:
+
+| Rule | Reviews per question | Mean chance of recall at review time |
+|---|---|---|
+| Old ladder | 31.5 | 0.563 |
+| New rule (ease per question) | 29.1 | 0.551 |
+
+The new rule needs about 8% fewer reviews at about the same recall. It does
+not make recall better in this model. Limits: the memory model is a guess,
+not real data (a half-life for each question that grows after a correct
+review and goes back to its start after a wrong one; the numbers are in the
+report); answers are only correct or wrong; the confidence rating and the
+exam date are not in the simulation; one seed, no interval.
+
 ## API
 
 | Method | Endpoint | Purpose |
