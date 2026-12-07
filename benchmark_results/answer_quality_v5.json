@@ -1,0 +1,3712 @@
+{
+  "generated_at": "2026-12-07T15:44:38.978138+00:00",
+  "settings": {
+    "dataset": "allenai/qasper@06806e4608976fc2fac0a090ac425d5b2b29caf4/qasper/validation/0000.parquet",
+    "answerable": 200,
+    "unanswerable": 60,
+    "seed": 0,
+    "parts_per_question": 16,
+    "search": "hybrid with re-rank vote, parts with headers",
+    "embedding_model": "text-embedding-3-small",
+    "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2"
+  },
+  "answer_model": "gpt-5.4-mini-2026-03-17",
+  "judge_model": "gpt-5.4-2026-03-05",
+  "calls": {
+    "embedding": 173,
+    "answer": 260,
+    "judge": 219
+  },
+  "summary": {
+    "refusal_on_unanswerable": {
+      "count": 29,
+      "n": 60,
+      "rate": 0.48333333333333334,
+      "low": 0.3617484128577001,
+      "high": 0.6069240514915643
+    },
+    "false_refusal_on_answerable": {
+      "count": 12,
+      "n": 200,
+      "rate": 0.06,
+      "low": 0.0346518499012715,
+      "high": 0.10193263530685089
+    },
+    "correct_on_answerable": {
+      "count": 155,
+      "n": 200,
+      "rate": 0.775,
+      "low": 0.7122575346140798,
+      "high": 0.8273771621308439
+    },
+    "answer_f1": 0.28405433458405616,
+    "faithfulness": 0.9421613394216134
+  },
+  "rows": [
+    {
+      "question_id": "f7ed3b9ed469ed34f46acde86b8a066c52ecf430",
+      "question": "Which matrix factorization methods do they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.08695652173913045,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "They use **LexVec** as the main matrix-factorization method, and they mention **PPMI-SVD** and **GloVe** as other common counting/matrix-factorization models.\n- The paper says they use LexVec as the counting model.\n- It also lists PPMI-SVD and GloVe as popular counting models based on matrix factorization.",
+      "gold_answers": [
+        "weighted factorization of a word-context co-occurrence matrix ",
+        "The LexVec BIBREF7"
+      ]
+    },
+    {
+      "question_id": "747b847d687f703cc20a87877c5b138f26ff137d",
+      "question": "Which parallel corpora are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.42857142857142855,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The paper uses the **EN-DE section of the Europarl corpus** as its parallel corpus.",
+      "gold_answers": [
+        "English (EN) and German (DE) sections of the CoNLL 2009 corpus BIBREF13, EN-DE section of the Europarl corpus BIBREF14",
+        "the English (EN) and German (DE) sections of the CoNLL 2009 corpus BIBREF13 , and EN-DE section of the Europarl corpus BIBREF14 "
+      ]
+    },
+    {
+      "question_id": "455d4ef8611f62b1361be4f6387b222858bb5e56",
+      "question": "How was this data collected?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.29333333333333333,
+      "claims_total": 6,
+      "claims_supported": 5,
+      "answer": "The data was collected through **crowdsourcing on CrowdFlower**, where English-speaking workers used a chat-like interface to help the system with randomly selected questions, providing paraphrases, explanations, and answers; the dialogs were then **annotated by expert annotators** with hand-written rules and keyword spotting.",
+      "gold_answers": [
+        "CrowdFlower",
+        "The crowdsourcing platform CrowdFlower was used to obtain natural dialog data that prompted the user to paraphrase, explain, and/or answer a question from a Simple questions BIBREF7 dataset. The CrowdFlower users were restricted to English-speaking countries to avoid dialogs  with poor English."
+      ]
+    },
+    {
+      "question_id": "483a699563efcb8804e1861b18809279f21c7610",
+      "question": "Was the approach used in this work to detect fake news fully supervised?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.13333333333333333,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Yes — it is a **supervised** classification approach trained on labeled factual vs. non-factual accounts.",
+      "gold_answers": [
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "395b61d368e8766014aa960fde0192e4196bcb85",
+      "question": "What datasets do they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3333333333333333,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They use three sentiment-review datasets: **imdb400**, **yelp50**, and **yelp200**.",
+      "gold_answers": [
+        "three datasets based on IMDB reviews and Yelp reviews",
+        "1 IMDB dataset and 2 Yelp datasets"
+      ]
+    },
+    {
+      "question_id": "6411622cc8b2fbedbfa468859d453596d3bd2f03",
+      "question": "What objective function is used in the GAN?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.07407407407407407,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The GAN uses a **creativity reward from the discriminator** as its objective during GAN training, with the generator updated via **policy gradients**; it is pre-trained with **MLE** first.",
+      "gold_answers": [
+        "language modeling objective"
+      ]
+    },
+    {
+      "question_id": "2439b6b92d73f660fe6af8d24b7bbecf2b3a3d72",
+      "question": "How do they verify generalization ability?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.29411764705882354,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They verify it by training on **Wikipedia hyperlinks** instead of dataset-specific annotations and then testing on **five different benchmarks** to see whether performance holds across datasets.",
+      "gold_answers": [
+        "By calculating Macro F1 metric at the document level.",
+        "by evaluating their model on five different benchmarks"
+      ]
+    },
+    {
+      "question_id": "ff6c9af28f0e2bb4fb6a69f124665f8ceb966fbc",
+      "question": "Which sports clubs are the targets?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5714285714285715,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The targets are **Galatasaray** and **Fenerbahçe**.",
+      "gold_answers": [
+        "Galatasaray, Fenerbahçe",
+        "Galatasaray , Fenerbahçe "
+      ]
+    },
+    {
+      "question_id": "c497e8701060583d91bb64b9f9202d40047effc4",
+      "question": "How do they determine if tweets have been used by journalists?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.43478260869565216,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They check archived news articles and extract the **tweet blocks** embedded in them, so a tweet counts if it was quoted in a journalist-written news article.",
+      "gold_answers": [
+        " we look into the archived snapshots of two major news websites (CNN, NBC), and then extract the tweet blocks that are embedded in the news articles"
+      ]
+    },
+    {
+      "question_id": "d667731ea20605580c398a1224a0094d1155ebbb",
+      "question": "Do they use pretrained models?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.09523809523809523,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "No—they describe training an **MLP** as the base classifier, with no pretrained model mentioned, and they train the s2s-MLP on the proposed data representation.",
+      "gold_answers": [
+        "No"
+      ]
+    },
+    {
+      "question_id": "7e4ef0a4debc048b244b61b4f7dc2518b5b466c0",
+      "question": "what phenomena do they mention is hard to capture?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.14285714285714285,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They say **VP ellipsis** is the hardest phenomenon to capture using monolingual data / round-trip translations.",
+      "gold_answers": [
+        "Four discourse phenomena - deixis, lexical cohesion, VP ellipsis, and ellipsis which affects NP inflection."
+      ]
+    },
+    {
+      "question_id": "a29c071065d26e5ee3c3bcd877e7f215c59d1d33",
+      "question": "What metrics are used for the STS tasks?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4666666666666667,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "For the STS tasks, they use **cosine-similarity** to score sentence pairs and evaluate with **Spearman’s rank correlation** against the gold labels.",
+      "gold_answers": [
+        " Spearman's rank correlation between the cosine-similarity of the sentence embeddings and the gold labels",
+        "Spearman's rank correlation between the cosine-similarity of the sentence embeddings and the gold labels"
+      ]
+    },
+    {
+      "question_id": "fa30a938b58fc05131c3854f12efe376cbad887f",
+      "question": "What was their performance on emotion detection?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.20000000000000004,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Their best emotion-detection model got a **micro-average F-score of 0.368** on the development set, and the paper says it achieved **competitive or state-of-the-art results for some emotion labels**.",
+      "gold_answers": [
+        "Answer with content missing: (Table 3) Best author's model B-M average micro f-score is 0.409, 0.459, 0.411 on Affective, Fairy Tales and ISEAR datasets respectively. "
+      ]
+    },
+    {
+      "question_id": "61652a3da85196564401d616d251084a25ab4596",
+      "question": "What is the size of the real-life dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The real-life dataset contains performance appraisal text from **4,528 employees**.",
+      "gold_answers": [
+        "26972",
+        "26972 sentences"
+      ]
+    },
+    {
+      "question_id": "18942ab8c365955da3fd8fc901dfb1a3b65c1be1",
+      "question": "Where are the hotel reviews from?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They are from **TripAdvisor**.",
+      "gold_answers": [
+        "TripAdvisor",
+        "TripAdvisor"
+      ]
+    },
+    {
+      "question_id": "14b74ad5a6f5b0506511c9b454e9c464371ef8c4",
+      "question": "What are the language pairs explored in this paper?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The paper explores three language pairs: **De-En**, **Ja-En**, and **Ro-En**.",
+      "gold_answers": [
+        "De-En, Ja-En, Ro-En",
+        "De-En, Ja-En, Ro-En"
+      ]
+    },
+    {
+      "question_id": "aa7d327ef98f9f9847b447d4def04889b4508d7a",
+      "question": "How much data samples do they start with before obtaining the initial model labels?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.1,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They start with 100K labeled instances, i.e. about 190 hours of transcribed speech data.",
+      "gold_answers": [
+        "1,700-hour ( INLINEFORM2 1.1M instances) unlabeled dataset",
+        "INLINEFORM2 is queried for the “most informative” instance(s) INLINEFORM3"
+      ]
+    },
+    {
+      "question_id": "a9a532399237b514c1227f2d6be8601474e669be",
+      "question": "What existing dataset is re-examined and corrected for training?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3636363636363636,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The **UM Inventory** dataset is re-examined and corrected for training.",
+      "gold_answers": [
+        " UM Inventory "
+      ]
+    },
+    {
+      "question_id": "2916bbdb95ef31ab26527ba67961cf5ec94d6afe",
+      "question": "How large is the corpus?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7058823529411764,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "It contains **53 documents**, **8,275 sentences**, and **167,739 words** total.",
+      "gold_answers": [
+        "8,275 sentences and 167,739 words in total",
+        "The corpus comprises 8,275 sentences and 167,739 words in total."
+      ]
+    },
+    {
+      "question_id": "51fe4d44887c5cc5fc98b65ca4cb5876f0a56dad",
+      "question": "What type of neural model was used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.2,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "A **CNN** neural encoder was used for answerability prediction.",
+      "gold_answers": [
+        "Bert + Unanswerable",
+        "CNN, BERT"
+      ]
+    },
+    {
+      "question_id": "1522ccedbb1f668958f24cca070f640274bc2549",
+      "question": "What type of evaluation is proposed for this task?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.15,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "The task proposes an **extrinsic summary evaluation** based on scoring summaries by the summed importance of their propositions, and comparing those scores with manual responsiveness, **ROUGE-2**, and **Pyramid** scores.",
+      "gold_answers": [
+        "Answer with content missing: (Evaluation Metrics section) Precision, Recall, F1-scores, Strict match, METEOR, ROUGE-2"
+      ]
+    },
+    {
+      "question_id": "5260cb56b7d127772425583c5c28958c37cb9bea",
+      "question": "How long of dialog history is captured?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.09523809523809525,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "It captures the preceding dialog turns as context, with experiments using a dialog turn size of **3 or 5 turns**.",
+      "gold_answers": [
+        "two previous turns",
+        "160"
+      ]
+    },
+    {
+      "question_id": "935d6a6187e6a0c9c0da8e53a42697f853f5c248",
+      "question": "What do they mean by a person's industry?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5714285714285715,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "A person’s **industry** means the broad field they work in — the aggregate of enterprises in a particular field.",
+      "gold_answers": [
+        "the aggregate of enterprises in a particular field",
+        "the aggregate of enterprises in a particular field"
+      ]
+    },
+    {
+      "question_id": "2c7e94a65f5f532aa31d3e538dcab0468a43b264",
+      "question": "How was the dataset annotated?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.21052631578947367,
+      "claims_total": 6,
+      "claims_supported": 6,
+      "answer": "The dataset was annotated by **manually grouping** crowdsourced scoping queries into intents, then adding more examples with rephrase and scenario tasks; out-of-scope queries were carefully checked so they did not match any intent. - In-scope data: intents were defined from scoping-task queries and **manually grouped** into intents. - Out-of-scope data: collected from worker mistakes and special prompts, with careful review to ensure queries were truly **out-of-scope**.",
+      "gold_answers": [
+        "intents are annotated manually with guidance from queries collected using a scoping crowdsourcing task",
+        "manually "
+      ]
+    },
+    {
+      "question_id": "5e324846a99a5573cd2e843d1657e87f4eb22fa6",
+      "question": "How do they deal with unknown distribution senses?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.23809523809523808,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They modify the **naive Bayesian classifier** to remove the bias toward senses that have more training data, and when no context features are observed they treat all senses as equally probable.",
+      "gold_answers": [
+        "The Näive-Bayes classifier is corrected so it is not biased to most frequent classes",
+        "Bayesian classifier has been modified, removing the bias towards frequent labels in the training data"
+      ]
+    },
+    {
+      "question_id": "26e2d4d0e482e6963a76760323b8e1c26b6eee91",
+      "question": "What TIMIT datasets are used for testing?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.5,
+      "claims_total": 2,
+      "claims_supported": 0,
+      "answer": "The testing uses the TIMIT **test set** split into blocks **D+H**.",
+      "gold_answers": [
+        "Once split into 8 subsets (A-H), the test set used are blocks D+H and blocks F+H",
+        " this paper makes use of the official training and test sets, covering in total 630 speakers with 8 utterances each"
+      ]
+    },
+    {
+      "question_id": "e374169ee10f835f660ab8403a5701114586f167",
+      "question": "What profile metadata is used for this analysis?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.761904761904762,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The analysis uses five **profile attributes**: **username**, **display name**, **profile image**, **location**, and **description**.",
+      "gold_answers": [
+        "username, display name, profile image, location, description",
+        "username, display name, profile image, location and description"
+      ]
+    },
+    {
+      "question_id": "348886b4762db063711ef8b7a10952375fbdcb57",
+      "question": "Do they report results only on English dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "No—they report results for **English→German** and **English→French** datasets, not just English alone.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "27de1d499348e17fec324d0ef00361a490659988",
+      "question": "What is the size of this dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5714285714285714,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The dataset has **23,700 queries** in total, including **22,500 in-scope** queries and **1,200 out-of-scope** queries.",
+      "gold_answers": [
+        "23,700 ",
+        " 23,700 queries, including 22,500 in-scope queries covering 150 intents, which can be grouped into 10 general domains and 1,200 out-of-scope queries."
+      ]
+    },
+    {
+      "question_id": "dd53baf26dad3d74872f2d8956c9119a27269bd5",
+      "question": "How do they select instances to their hold-out test set?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "1264 instances from simulated data, 1280 instances by adding two out-of-distribution symptoms and 944 instances manually delineated from the symptom checking portions of real-word dialogues",
+        "held out from the simulated data"
+      ]
+    },
+    {
+      "question_id": "7697baf8d8d582c1f664a614f6332121061f87db",
+      "question": "Which machine learning methods are used in experiments?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.07692307692307693,
+      "claims_total": 8,
+      "claims_supported": 2,
+      "answer": "The experiments used **supervised and semi-supervised** machine learning, including **SVMhmm**, **maximum entropy**, **CRFs**, **multinomial Naive Bayes**, **C4.5 decision trees**, **convolution kernel methods**, and some **graphical models**.",
+      "gold_answers": [
+        "Structural Support Vector Machine",
+        "SVMhmm "
+      ]
+    },
+    {
+      "question_id": "012b8a89aea27485797373adbcda32f16f9d7b54",
+      "question": "What is the approach of previous work?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.23529411764705882,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "Previous work on short-text LID mostly uses **shallow classifiers** such as **naive Bayes** and **SVMs** with **character n-grams** and other engineered features, sometimes in **hierarchical/stacked** setups; deeper models like RNNs and data augmentation have also been explored. [0][1][2]",
+      "gold_answers": [
+        "'shallow' naive Bayes, SVM, hierarchical stacked classifiers, bidirectional recurrent neural networks",
+        "BIBREF11 that uses a character level n-gram language model, 'shallow' naive Bayes classifiers BIBREF12, BIBREF8, BIBREF13, BIBREF14, SVMs BIBREF15, BIBREF16 used an SVM with character n-gram, parts of speech tag features and some other engineered features, The winning approach for DSL 2015 used an ensemble naive Bayes classifier, The fasttext classifier BIBREF17, hierarchical stacked classifiers (including lexicons), bidirectional recurrent neural networks BIBREF23 or ensembles of recurrent neural networks BIBREF24"
+      ]
+    },
+    {
+      "question_id": "f85ca6135b101736f5c16c5b5d40895280016023",
+      "question": "what are the baselines?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The baseline is the **Transformer** NMT model.",
+      "gold_answers": [
+        "the baseline transformer BIBREF8",
+        "baseline transformer BIBREF8"
+      ]
+    },
+    {
+      "question_id": "dca86fbe1d57b44986055b282a03c15ef7882e51",
+      "question": "How is the ground truth for fake news established?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.16,
+      "claims_total": 5,
+      "claims_supported": 4,
+      "answer": "The ground truth is built by **manual annotation**: an expert/single annotator inspected the viral tweets’ text and labeled them as fake news or not using the **Rubin et al.** categories. The authors also note this is imperfect and say they do not claim the dataset is true ground truth.",
+      "gold_answers": [
+        "Ground truth is not established in the paper"
+      ]
+    },
+    {
+      "question_id": "f0b2289cb887740f9255909018f400f028b1ef26",
+      "question": "What types of online harassment are studied?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7499999999999999,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The study focuses on **indirect harassment**, **sexual harassment**, and **physical harassment**.",
+      "gold_answers": [
+        "indirect harassment, sexual and physical harassment",
+        "indirect, physical, sexual"
+      ]
+    },
+    {
+      "question_id": "48bd71477d5f89333fa7ce5c4556e4d950fb16ed",
+      "question": "what surface-level features are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5531914893617021,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "The surface-level features include **affixes**, **leading and trailing characters** in words and stems, and **named entities**; in the experiments, surface features also included **word surface forms**, **stems**, **prefixes**, and **suffixes**.",
+      "gold_answers": [
+        "affixes, leading and trailing characters in words and stems, and the presence of words in large gazetteers of named entities"
+      ]
+    },
+    {
+      "question_id": "d1ec42b2b5a3c956ff528543636e024bfde5e5ba",
+      "question": "Which baselines are used for evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.33333333333333337,
+      "claims_total": 7,
+      "claims_supported": 7,
+      "answer": "The evaluation uses **Pointer-Gen** and its variants as baselines: **Pointer-Gen+Pos**, **Pointer-Gen+Same-FT**, **Pointer-Gen+Pos-FT**, **Pointer-Gen+RL-ROUGE**, and **Pointer-Gen+RL-SEN**; the paper also notes a text style transfer baseline was tried but was too poor to compare well.",
+      "gold_answers": [
+        "Pointer-Gen, Pointer-Gen+Pos, Pointer-Gen+Same-FT, Pointer-Gen+Pos-FT, Pointer-Gen+RL-ROUGE, Pointer-Gen+RL-SEN"
+      ]
+    },
+    {
+      "question_id": "9658b5ffb5c56e5a48a3fea0342ad8fc99741908",
+      "question": "Is this dataset publicly available for commercial use?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "No",
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "30eacb4595014c9c0e5ee9669103d003cfdfe1e5",
+      "question": "Which dataset do they train their models on?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7000000000000001,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They train their models on the **SemEval 2010 Task 8** relation classification dataset.",
+      "gold_answers": [
+        "relation classification dataset of the SemEval 2010 task 8",
+        "SemEval 2010 task 8 BIBREF8"
+      ]
+    },
+    {
+      "question_id": "d3ff2986ca8cb85a9a5cec039c266df756947b43",
+      "question": "Based on this paper, what is the more predictive set of features to detect fake news?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.35714285714285715,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The paper says **word embeddings**, **style**, and **morality** features are the most predictive for detecting fake news, with emotion and sentiment being less important.",
+      "gold_answers": [
+        "words embeddings, style, and morality features",
+        "words embeddings, style, and morality features"
+      ]
+    },
+    {
+      "question_id": "0c234db3b380c27c4c70579a5d6948e1e3b24ff1",
+      "question": "What architecture does the decoder have?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.18181818181818182,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The decoder is an **LSTM decoder** with an **attention mechanism** over the encoder states.",
+      "gold_answers": [
+        "LSTM",
+        "LSTM"
+      ]
+    },
+    {
+      "question_id": "f7d0fa52017a642a9f70091a252857fccca31f12",
+      "question": "What were the baselines?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.27450980392156865,
+      "claims_total": 4,
+      "claims_supported": 1,
+      "answer": "The baseline was the **plain stacked LSTM** model, and it was compared against variants with different **forget gates**, without **cell states**, and with **peephole connections** for lower-context integration.",
+      "gold_answers": [
+        "(i) models that use plain stacked LSTMs, (ii) models with different INLINEFORM0, (iii) models without INLINEFORM1, (iv) models that integrate lower contexts via peephole connections"
+      ]
+    },
+    {
+      "question_id": "c0e341c4d2253eb42c8840381b082aae274eddad",
+      "question": "What is te core component for KBQA?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.125,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The core component is **relation detection** (KB relation detection).",
+      "gold_answers": [
+        "answer questions by obtaining information from KB tuples ",
+        "hierarchical matching between questions and relations with residual learning"
+      ]
+    },
+    {
+      "question_id": "91e326fde8b0a538bc34d419541b5990d8aae14b",
+      "question": "What datasets are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5555555555555556,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They use the **WMT15 German-to-English training data** and the **RWTH German-English dataset** for human/manual alignments.",
+      "gold_answers": [
+        "WMT15 German-to-English, RWTH German-English dataset",
+        "RWTH German-English dataset"
+      ]
+    },
+    {
+      "question_id": "a3bb9a936f61bafb509fa12ac0a61f91abcc5106",
+      "question": "Which datasets are used for evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4444444444444445,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "The evaluation uses **ARC** plus benchmark datasets **TREC**, **GARD** consumer-health questions, and **MLBioMedLAT** biomedical questions.",
+      "gold_answers": [
+        "ARC , TREC, GARD , MLBioMedLAT ",
+        "ARC, TREC, GARD, MLBioMedLAT"
+      ]
+    },
+    {
+      "question_id": "2da4c3679111dd92a1d0869dae353ebe5989dfd2",
+      "question": "What are four major corpora of French broadcast?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5333333333333333,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The four major French broadcast corpora are **ESTER1**, **ESTER2**, **ETAPE**, and **REPERE**.",
+      "gold_answers": [
+        "ESTER1, ESTER2, ETAPE, REPERE"
+      ]
+    },
+    {
+      "question_id": "f5e6f43454332e0521a778db0b769481e23e7682",
+      "question": "what are the pivot-based baselines?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2222222222222222,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The pivot-based baselines are **pivoting** and **pivot-synthetic**.",
+      "gold_answers": [
+        "pivoting, pivoting$_{\\rm m}$",
+        "firstly translates a source language into the pivot language which is later translated to the target language"
+      ]
+    },
+    {
+      "question_id": "d98847340e46ffe381992f1a594e75d3fb8d385e",
+      "question": "What machine learning and deep learning methods are used for RQE?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.1875,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "RQE uses two methods: a **Logistic Regression** classifier as the machine-learning approach, and a **deep learning** neural model adapted from Bowman et al. with **GloVe** word embeddings and stacked ReLU layers.",
+      "gold_answers": [
+        "Logistic Regression, neural networks"
+      ]
+    },
+    {
+      "question_id": "74b4779de437c697fe702e51f23e2b0538b0f631",
+      "question": "How do they score phrasal compositionality?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.13953488372093023,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They score **phrasal compositionality** by computing how likely the surrounding **context words** are given a learned **phrase representation**—higher likelihood means more compositional, and they report the **average log-likelihood** (or perplexity) over the context words.",
+      "gold_answers": [
+        "Spearman's INLINEFORM0 between phrasal similarities derived from our compositional functions and the human annotators"
+      ]
+    },
+    {
+      "question_id": "1d197cbcac7b3f4015416f0152a6692e881ada6c",
+      "question": "How they extract \"structured answer-relevant relation\"?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.23076923076923075,
+      "claims_total": 6,
+      "claims_supported": 6,
+      "answer": "They use an off-the-shelf **OpenIE** tool to extract multiple relations from a sentence, then pick the answer-relevant one with heuristic criteria: most token overlap with the answer, highest OpenIE confidence, and then most non-stop words. If OpenIE finds no relation, they use the sentence itself.",
+      "gold_answers": [
+        "Using the OpenIE toolbox and applying heuristic rules to select the most relevant relation.",
+        "off-the-shelf toolbox of OpenIE"
+      ]
+    },
+    {
+      "question_id": "68df324e5fa697baed25c761d0be4c528f7f5cf7",
+      "question": "What are the different modules in Macaw?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.33333333333333337,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "Macaw’s main modules include the **user interface** and multiple **actions** such as **retrieval** and **question answering**; within retrieval/QA, it also has **co-reference resolution**, **query generation**, **retrieval model**, and **result generation**. It also supports interfaces like **File IO**, **Standard IO**, and **Telegram**.",
+      "gold_answers": [
+        "Co-Reference Resolution, Query Generation, Retrieval Model, Result Generation",
+        "Co-Reference Resolution, Query Generation, Retrieval Model, Result Generation"
+      ]
+    },
+    {
+      "question_id": "b49598b05358117ab1471b8ebd0b042d2f04b2a4",
+      "question": "What neural models are used to encode the text?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4444444444444445,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The text is encoded with three neural models: **NBOW** (neural bag-of-words), **LSTM**, and **attentive LSTM**.",
+      "gold_answers": [
+        "NBOW, LSTM, attentive LSTM",
+        "neural bag-of-words (NBOW) model, bidirectional long short-term memory network (LSTM), attention-based encoder"
+      ]
+    },
+    {
+      "question_id": "fa527becb8e2551f4fd2ae840dbd4a68971349e0",
+      "question": "What architecture does the encoder have?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.08695652173913045,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The encoder uses an **LSTM** architecture; in the modified system, the context is encoded with a **forward LSTM** for past context and a **backward LSTM** for future context.",
+      "gold_answers": [
+        "LSTM",
+        "LSTM"
+      ]
+    },
+    {
+      "question_id": "54830abe73fef4e629a36866ceeeca10214bd2c8",
+      "question": "How they utilize LDA and Gibbs sampling to evaluate ISWC and WWW publications?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4225352112676056,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "They extracted ISWC and WWW papers from DBLP (2013–2017), used the papers’ titles and abstracts to train an **LDA** topic model, and applied **Gibbs sampling** for parameter estimation/inference to uncover topic trends and the relationship between topics and paper features.",
+      "gold_answers": [
+        "the LDA approaches to recommendation systems and given the importance of research, we have studied recent impressive articles on this subject and presented a taxonomy of recommendation systems based on LDA of the recent research, we evaluated ISWC and WWW conferences articles from DBLP website and used the Gibbs sampling algorithm as an evaluation parameter",
+        "discover the trends of the topics and find relationship between LDA topics and paper features and generate trust tags,  learn a LDA model with 100 topics; $\\alpha =0.01$, $\\beta = 0.01$ and using Gibbs sampling as a parameter estimation"
+      ]
+    },
+    {
+      "question_id": "9b4dc790e4ff49562992aae4fad3a38621fadd8b",
+      "question": "what are the existing approaches?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.02173913043478261,
+      "claims_total": 6,
+      "claims_supported": 5,
+      "answer": "Existing approaches include **urban-environment modeling** with Flickr, **POI/location embeddings** from visit sequences, and other methods that learn geographic representations from non-textual data or coordinates.\n- Flickr has been used for **urban regions**, **points of interest**, and **itineraries**.\n- Some methods learn **location embeddings** by treating locations as words and user visit sequences as context, often with **Skip-gram**, **CBOW**, or **GloVe**.\n- Others use **PCA/stacked autoencoders** on census data to embed neighborhoods.\n- Some combine embeddings with geography, e.g. learning word vectors from **shared geographic locations** or using **geographic coordinates** to inform embeddings.",
+      "gold_answers": [
+        "BOW-Tags, BOW-KL(Tags), BOW-All, GloVe"
+      ]
+    },
+    {
+      "question_id": "955de9f7412ba98a0c91998919fa048d339b1d48",
+      "question": "Which shallow approaches did they experiment with?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3529411764705882,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They used a **Bag-of-Words** model with a **linear-kernel SVM** as the shallow baseline.",
+      "gold_answers": [
+        "SVM",
+        "SVM with linear kernel using bag-of-words features"
+      ]
+    },
+    {
+      "question_id": "58ef2442450c392bfc55c4dc35f216542f5f2dbb",
+      "question": "Does the paper provide any case studies to illustrate how one can use Macaw for CIS research?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "No—the paper describes Macaw’s features and gives examples of research uses, but it does not present explicit case studies in the supplied text.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "5c88d601e8fca96bffebfa9ef22331ecf31c6d75",
+      "question": "Have they made any attempt to correct MRC gold standards according to their findings? ",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "No—based on these sources, they analyzed the gold standards and reported issues, but the only corrective action mentioned is **future research** (e.g., studying how to introduce missing modifiers), not an actual correction attempt.",
+      "gold_answers": [
+        "Yes",
+        "No"
+      ]
+    },
+    {
+      "question_id": "23e2971c962bb6486bc0a66ff04242170dd22a1d",
+      "question": "Which is more useful, visual or textual features?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.27777777777777773,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "Neither is clearly more useful; the paper says **visual** and **textual** features are **equally discriminative** and work best **in combination**.",
+      "gold_answers": [
+        "It depends on the dataset. Experimental results over two datasets reveal that textual and visual features are complementary. "
+      ]
+    },
+    {
+      "question_id": "5913930ce597513299e4b630df5e5153f3618038",
+      "question": "How does their model improve interpretability compared to softmax transformers?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.1702127659574468,
+      "claims_total": 9,
+      "claims_supported": 9,
+      "answer": "Their model makes attention **sparse and adaptive**, so heads can put zero weight on irrelevant tokens and specialize more clearly than in softmax Transformers. - Sparse attention gives a better basis for analysis because important words get more weight and irrelevant ones can be ignored. - This makes head behavior **crisper** and more confident, e.g., positional heads can assign almost all probability to a single token. - The learned per-head **α** can vary between softmax-like and sparse behavior, revealing different sparsity patterns and new head roles. ",
+      "gold_answers": [
+        "the attention heads in the proposed adaptively sparse Transformer can specialize more and with higher confidence",
+        "We introduce sparse attention into the Transformer architecture"
+      ]
+    },
+    {
+      "question_id": "ed2eb4e54b641b7670ab5a7060c7b16c628699ab",
+      "question": "Which of the three pretraining tasks is the most helpful?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2222222222222222,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "Sentence Reordering (**SR**) is the most helpful pretraining task.",
+      "gold_answers": [
+        "SR",
+        "SR"
+      ]
+    },
+    {
+      "question_id": "63a1cbe66fd58ff0ead895a8bac1198c38c008aa",
+      "question": "Which existing models are evaluated?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The evaluated existing models are **Show&Tell** and **LRCN1u**.",
+      "gold_answers": [
+        "Show&Tell and LRCN1u",
+        "Show&Tell model, LRCN1u"
+      ]
+    },
+    {
+      "question_id": "c8541ff10c4e0c8e9eb37d9d7ea408d1914019a9",
+      "question": "Which datasets are employed for South African languages LID?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.5384615384615384,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The South African languages LID work uses the **NCHLT text corpora** and the **DSL 2015** and **DSL 2017** datasets.",
+      "gold_answers": [
+        "DSL 2015, DSL 2017, JW300 parallel corpus , NCHLT text corpora"
+      ]
+    },
+    {
+      "question_id": "a1645d0ba50e4c29f0feb806521093e7b1459081",
+      "question": "What is the benchmark dataset and is its quality high?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "Social Honeypot dataset (public) and Weibo dataset (self-collected); yes",
+        "Social Honeypot, which is not of high quality"
+      ]
+    },
+    {
+      "question_id": "c77359fb9d3ef96965a9af0396b101f82a0a9de6",
+      "question": "How did they obtain the interactions?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2857142857142857,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They obtained the interactions by scraping **user-recipe reviews** from **Food.com** over 18 years.",
+      "gold_answers": [
+        "from Food.com"
+      ]
+    },
+    {
+      "question_id": "a130306c6662ff489df13fb3f8faa7cba8c52a21",
+      "question": "What pooling function is used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3076923076923077,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The QRNN uses an elementwise **gated pooling** function, with three variants: **f-pooling**, **fo-pooling**, and **ifo-pooling**; the simplest is **dynamic average pooling** with just a forget gate.",
+      "gold_answers": [
+        "dynamic average pooling",
+        " f-pooling, fo-pooling, and ifo-pooling "
+      ]
+    },
+    {
+      "question_id": "05887a8466e0a2f0df4d6a5ffc5815acd7d9066a",
+      "question": "Which SVM approach resulted in the best performance?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The **unigram-based SVM** performed best overall, and adding **hashtags** gave the best result for **Target-2** with a small F-Measure increase.",
+      "gold_answers": [
+        "Target-1"
+      ]
+    },
+    {
+      "question_id": "db72a78a7102b5f0e75a4d9e1a06a3c2e7aabb21",
+      "question": "what are the previous state of the art?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.27999999999999997,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The previous state-of-the-art systems mentioned were **Farasa**, **RDI**, **MADAMIRA**, **MIT**, and **Microsoft ATKS**; for case endings, **Farasa** and **RDI** are specifically cited as prior SOTA with CEERs of 10.7% and 14.4% on the same dataset.",
+      "gold_answers": [
+        "Farasa, RDI",
+        "Farasa BIBREF31, MADAMIRA BIBREF29, RDI (Rashwan et al., 2015), MIT (Belinkow and Glass, 2015), Microsoft ATKS BIBREF28"
+      ]
+    },
+    {
+      "question_id": "55507f066073b29c1736b684c09c045064053ba9",
+      "question": "What are the distinctive characteristics of how Arabic speakers use offensive language?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.22058823529411764,
+      "claims_total": 8,
+      "claims_supported": 8,
+      "answer": "Arabic offensive language is often **animal-based**, **metaphorical/indirect**, and strongly **culture- and dialect-specific**. It also commonly targets **mental ability**, **family**, **morals**, **sexual behavior**, or **groups** through insults, threats, and damnation. - Frequent forms include calling people **dogs, donkeys, beasts**, or other animals, plus words like **stupid** or **idiot**. - Speakers also use **similes, metaphors, sarcasm, and indirect speech** (for example, comparing someone to an animal or using implied insults). - Some insults are **group-targeted** hate speech, aimed at race, ethnicity, religion, politics, or even sports clubs. - Offensiveness varies by **dialect** and **context**; some animal terms are praise in other contexts, and the vocative pattern **\"ya ... ya\"** is a common cue in offensive tweets.",
+      "gold_answers": [
+        "Frequent use of direct animal name calling, using simile and metaphors, through indirect speech like sarcasm, wishing evil to others, name alteration, societal stratification, immoral behavior and sexually related uses.",
+        "Direct name calling, Simile and metaphor, Indirect speech, Wishing Evil, Name alteration, Societal stratification, Immoral behavior, Sexually related"
+      ]
+    },
+    {
+      "question_id": "1c997c268c68149ae6fb43d83ffcd53f0e7fe57e",
+      "question": "How do they combine a deep learning model with a knowledge base?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2040816326530612,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They use a deep neural NER model with **ELMo + LSTM** for context, then connect its entity mentions to **Wikidata** through entity linking to refine and expand the predicted labels into finer-grained types.",
+      "gold_answers": [
+        "Entities from a deep learning model are linked to the related entities from a knowledge base by a lookup.",
+        "ELMo embeddings are then used with a residual LSTM to learn informative morphological representations from the character sequence of each token"
+      ]
+    },
+    {
+      "question_id": "c2eb743c9d0baf1781c3c0df9533fab588250af3",
+      "question": "Which models did they experiment with?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.10526315789473684,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "They experimented with **plain stacked LSTMs** and several **CAS-LSTM variants**: models with different **forget gates**, models without an extra **forget gate**, and models that integrate lower contexts via **peephole connections**.",
+      "gold_answers": [
+        "Stacked LSTMs, Cell-aware Stacked LSTMs, Sentence Encoders, Top-layer Classifiers"
+      ]
+    },
+    {
+      "question_id": "38e4aaeabf06a63a067b272f8950116733a7895c",
+      "question": "What is the tagging scheme employed?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2222222222222222,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They use a **sequence labeling** scheme with either 2 tags for detection or 3 tags for joint detection/location: **before-pun**, **pun**, and **after-pun**.",
+      "gold_answers": [
+        "A new tagging scheme that tags the words before and after the pun as well as the pun words.",
+        "a new tagging scheme consisting of three tags, namely { INLINEFORM0 }"
+      ]
+    },
+    {
+      "question_id": "c5b0ed5db65051eebd858beaf303809aa815e8e5",
+      "question": "Do they use large or small BERT?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 2,
+      "answer": "They use **BERT_BASE** (the smaller model), not **BERT_LARGE**, because **BERT_LARGE** performed slightly worse on this task.",
+      "gold_answers": [
+        "small BERT",
+        "small BERT"
+      ]
+    },
+    {
+      "question_id": "21548433abd21346659505296fb0576e78287a74",
+      "question": "What dataset is used for this work?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.43243243243243246,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They use the **Twitter dataset** from the **First Workshop on Categorizing Different Types of Online Harassment Languages in Social Media** competition, with train, validation, and test splits.",
+      "gold_answers": [
+        "Twitter dataset provided by the organizers",
+        "The dataset from the SociaL Media And Harassment Competition of the ECML PKDD 2019 Conference."
+      ]
+    },
+    {
+      "question_id": "97466a37525536086ed5d6e5ed143df085682318",
+      "question": "What baseline system is proposed?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "Answer with content missing: (Baseline Method section) We implemented a simple approach inspired by previous work on concept map generation and keyphrase extraction."
+      ]
+    },
+    {
+      "question_id": "a8f51b4e334a917702422782329d97304a2fe139",
+      "question": "What is the threshold for determining that a tweet has gone viral?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.15384615384615385,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "A tweet was considered **viral** if it was retweeted **more than 1,000 times**.",
+      "gold_answers": [
+        "1000"
+      ]
+    },
+    {
+      "question_id": "72e4e26d0dd79c590c28b10938952a9f9497ff1e",
+      "question": "What models are used for painting embedding and what for language style transfer?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0816326530612245,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "For the painting side, they use an **image-to-poem actor-critic model** with 3 parallel CNNs plus a seq2seq generator; for language style transfer, they use a **seq2seq model with attention** (especially **global attention**) and also test a **pointer-network** variant.",
+      "gold_answers": [
+        "generating a poem from images we use an existing actor-critic architecture, various types of sequence to sequence models"
+      ]
+    },
+    {
+      "question_id": "f651cd144b7749e82aa1374779700812f64c8799",
+      "question": "what evaluation metrics did they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "They used **BLEU**, **FKGL**, and **SARI**, plus a human evaluation metric called **Simplicity**.",
+      "gold_answers": [
+        "BLEU , FKGL , SARI ",
+        "BLEU, FKGL, SARI, Simplicity"
+      ]
+    },
+    {
+      "question_id": "fabf6fdcfb4c4c7affaa1e4336658c1e6635b1bf",
+      "question": "Which benchmark datasets are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3050847457627119,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "They use the **SemEval 2014 Twitter Sentiment Analysis Dataset**, a **2,400-essay personality corpus** for OCEAN traits, and sarcasm tweet datasets from **BIBREF8**: one balanced set with **50,000 sarcastic / 50,000 non-sarcastic** tweets and one imbalanced set with **25,000 sarcastic / 75,000 non-sarcastic** tweets.",
+      "gold_answers": [
+        "Semeval 2014 BIBREF34 Twitter Sentiment Analysis Dataset ,  dataset was created by BIBREF8,  English dataset from BIBREF8,  dataset from The Sarcasm Detector",
+        "This dataset was created by BIBREF8, another English dataset from BIBREF8 ,  dataset from The Sarcasm Detector"
+      ]
+    },
+    {
+      "question_id": "e4a315e9c190cf96493eefe04ce4ba6ae6894550",
+      "question": "How does PolyResponse architecture look like?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 7,
+      "claims_supported": 7,
+      "answer": "PolyResponse is a **rank-based retrieval** architecture with a shared **text encoder** for context and replies, plus a separate **photo encoder** for images. It encodes the user context into **h_c**, candidate text replies into **h_r**, and photos into **h_p**, then scores them with **scaled cosine similarity** and retrieves the highest-scoring responses. The text side uses a transformer-based encoder over unigram/bigram features, and the image side uses a pretrained CNN/MobileNet with a small feed-forward head.",
+      "gold_answers": [
+        "Henderson:2017, MobileNet model"
+      ]
+    },
+    {
+      "question_id": "c85b6f9bafc4c64fc538108ab40a0590a2f5768e",
+      "question": "What were the scores of their system?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "column Ens Test in Table TABREF19"
+      ]
+    },
+    {
+      "question_id": "b970f48d30775d3468952795bc72976baab3438e",
+      "question": "What kind of issues (that are not on the forefront of computational text analysis) do they tackle?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 5,
+      "claims_supported": 4,
+      "answer": "They tackle **thorny social and cultural issues** like **contested concepts**, **ambiguity and interpretation**, **conceptual validity**, and **bias/fairness in data and operationalization**.",
+      "gold_answers": [
+        "identifying the questions we wish to explore, Can text analysis provide a new perspective on a “big question” that has been attracting interest for years?, How can we explain what we observe?, hope to connect to multiple disciplines"
+      ]
+    },
+    {
+      "question_id": "c598028815066089cc1e131b96d6966d2610467a",
+      "question": "Is the lexicon the same for all languages?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 4,
+      "claims_supported": 3,
+      "answer": "No; the lexicon is built over the data and used within language groups, and for South African languages it is done separately for the **Nguni** and **Sotho** groups.",
+      "gold_answers": [
+        "Yes",
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "dcc1115aeaf87118736e86f3e3eb85bf5541281c",
+      "question": "What classifier did they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3076923076923077,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They used a **random forest classifier**—specifically, a **100-estimator entropy-based splitting random forest** model.",
+      "gold_answers": [
+        "Random Forest"
+      ]
+    },
+    {
+      "question_id": "05c49b9f84772e6df41f530d86c1f7a1da6aa489",
+      "question": "What interface does Macaw currently have?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4324324324324324,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "Macaw currently has a **command line interface** and **mobile, desktop, and web app** interfaces, including a **Telegram bot** and **Standard IO** command-line interface.",
+      "gold_answers": [
+        "File IO, Standard IO, Telegram",
+        "The current implementation of Macaw supports a command line interface as well as mobile, desktop, and web apps."
+      ]
+    },
+    {
+      "question_id": "ebf0d9f9260ed61cbfd79b962df3899d05f9ebfb",
+      "question": "what are the sizes of both datasets?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6956521739130435,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "WikiSmall has 89,042 training sentence pairs and 100 test pairs; WikiLarge has 296,402 training sentence pairs, with 2,000 development and 359 test sentences.",
+      "gold_answers": [
+        "training set has 89,042 sentence pairs, and the test set has 100 pairs, training set contains 296,402, 2,000 for development and 359 for testing",
+        "WikiSmall  89 142 sentence pair and  WikiLarge 298 761 sentence pairs. "
+      ]
+    },
+    {
+      "question_id": "7b4fb6da74e6bd1baea556788a02969134cf0800",
+      "question": "Do they train their model starting from a checkpoint?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "051df74dc643498e95d16e58851701628fdfd43e",
+      "question": "How did they obtain the OSG dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.42857142857142855,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They obtained the OSG dataset by **crawling and pre-processing an online support groups web forum**, then extracting conversation threads from the multi-threaded posts and comments.",
+      "gold_answers": [
+        "crawling and pre-processing an OSG web forum",
+        "data has been developed by crawling and pre-processing an OSG web forum"
+      ]
+    },
+    {
+      "question_id": "f8da63df16c4c42093e5778c01a8e7e9b270142e",
+      "question": "How is segmentation quality evaluated?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4888888888888889,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Segmentation quality is evaluated by comparing **word-pair borders** in the automatic output against a human **reference segmentation**, then computing **precision**, **recall**, and **F-score**.",
+      "gold_answers": [
+        "Segmentation quality is evaluated by calculating the precision, recall, and F-score of the automatic segmentations in comparison to the segmentations made by expert annotators from the ANNODIS subcorpus.",
+        "we compare the Annodis segmentation with the automatically produced segmentation"
+      ]
+    },
+    {
+      "question_id": "d27438b11bc70e706431dda0af2b1c0b0d209f96",
+      "question": "Were any of these tasks evaluated in any previous work?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "Yes—these tasks were adapted from and previously evaluated in earlier work on **subject-verb agreement** and related syntax tasks. The sources say the evaluation uses stimuli from prior papers (BIBREF1, BIBREF2, BIBREF3), and that those earlier works already tested similar setups on LSTMs and language models. [2][3][4][9]",
+      "gold_answers": [
+        "Yes",
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "7006c66a15477b917656f435d66f63760d33a304",
+      "question": "by how much did nus outperform abus?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.33333333333333326,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "NUS beat ABUS by 3.4 percentage points in success rate and 0.5 in average reward (93.4% vs 90.0%, 13.8 vs 13.3).",
+      "gold_answers": [
+        "Average success rate is higher by 2.6 percent points."
+      ]
+    },
+    {
+      "question_id": "219af68afeaecabdfd279f439f10ba7c231736e4",
+      "question": "what japanese-vietnamese dataset do they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.10526315789473684,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They use a **Japanese-Vietnamese parallel dataset from TED talks** extracted from the **WIT3 corpus**; it contains **106,758 sentence pairs**.",
+      "gold_answers": [
+        "WIT3's corpus"
+      ]
+    },
+    {
+      "question_id": "869feb7f47606105005efdb6bea1c549824baea0",
+      "question": "What is the size of this dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.8421052631578948,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The dataset has **10,898 articles**, **17,794 tweets**, and **13,757 question-answer pairs**.",
+      "gold_answers": [
+        "13,757",
+        "10,898 articles, 17,794 tweets, and 13,757 crowdsourced question-answer pairs"
+      ]
+    },
+    {
+      "question_id": "a7d020120a45c39bee624f65443e09b895c10533",
+      "question": "In what way does LiLi imitate how humans acquire knowledge and perform inference during an interactive conversation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.325,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "LiLi imitates humans by **interleaving inference with asking questions**: it first uses its existing knowledge to reason, and when that is not enough, it asks the user for missing facts or clues, then uses the newly acquired knowledge to continue inference and keep it for future conversations.",
+      "gold_answers": [
+        "newly acquired facts are retained in the KB and used in inference for future queries, and that the accumulated knowledge in addition to the updated KB including past inference performances are leveraged to guide future interaction and learning",
+        "Whenever we encounter an unknown concept or relation while answering a query, we perform inference using our existing knowledge. If our knowledge does not allow us to draw a conclusion, we typically ask questions to others to acquire related knowledge and use it in inference. "
+      ]
+    },
+    {
+      "question_id": "1591068b747c94f45b948e12edafe74b5e721047",
+      "question": "How large is their MNER SnapCaptions dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.35294117647058826,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Their **SnapCaptions** MNER dataset has **10K** user-generated image-caption pairs.",
+      "gold_answers": [
+        "10K user-generated image (snap) and textual caption pairs",
+        "10000"
+      ]
+    },
+    {
+      "question_id": "72755c2d79210857cfff60bfbcb55f83c71ada51",
+      "question": "what is the size of the speech corpus?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7000000000000001,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The speech corpus has **104 telephone calls** totaling **11 hours of audio**.",
+      "gold_answers": [
+        "104 telephone calls, transcripts contain 168,195 Spanish word tokens,  translations contain 159,777 English word tokens",
+        "104 telephone calls, which pair 11 hours of audio"
+      ]
+    },
+    {
+      "question_id": "ef3567ce7301b28e34377e7b62c4ec9b496f00bf",
+      "question": "What Named Entity Recognition dataset is used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6153846153846153,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The **Groningen Meaning Bank (GMB)** dataset is used for **NER**.",
+      "gold_answers": [
+        "Groningen Meaning Bank",
+        "Groningen Meaning Bank (GMB)"
+      ]
+    },
+    {
+      "question_id": "12c50dea84f9a8845795fa8b8c1679328bd66246",
+      "question": "What datasets did they use for evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4444444444444445,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They evaluated on three datasets: **CSAT**, **20 Newsgroups**, and **Fisher**.",
+      "gold_answers": [
+        "CSAT dataset, 20 newsgroups, Fisher Phase 1 corpus",
+        "CSAT dataset , 20 newsgroups, Fisher Phase 1 corpus"
+      ]
+    },
+    {
+      "question_id": "ad08b215dca538930ef1f50b4e49cd25527028ad",
+      "question": "Was PolyReponse evaluated against some baseline?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "968b7c3553a668ba88da105eff067d57f393c63f",
+      "question": "What is their definition of tweets going viral?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4999999999999999,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They defined a tweet as **viral** if it was retweeted more than **1,000 times**.",
+      "gold_answers": [
+        "Viral tweets are the ones that are retweeted more than 1000 times",
+        "those that contain a high number of retweets"
+      ]
+    },
+    {
+      "question_id": "8d074aabf4f51c8455618c5bf7689d3f62c4da1d",
+      "question": "What are the limitations of existing Vietnamese word segmentation systems?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.02816901408450704,
+      "claims_total": 8,
+      "claims_supported": 7,
+      "answer": "Existing Vietnamese word segmentation systems are limited by **inconsistent corpora**, **small training data**, and difficulty handling **unknown/proper names**.\n- Available annotated corpora are still inconsistent.\n- Supervised methods need very large Vietnamese corpora to improve accuracy.\n- Not all meaningful proper names are in dictionaries, so unknown-word/name detection is a problem.\n- The current tools are not enough for large-scale Vietnamese big-data processing and need better incremental learning/feedback handling.",
+      "gold_answers": [
+        " ambiguous words, unknown words",
+        "lacks of complete review approaches, datasets and toolkits "
+      ]
+    },
+    {
+      "question_id": "612c3675b6c55b60ae6d24265ed8e20f62cb117e",
+      "question": "Did they pefrorm any cross-lingual vs single language evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "Yes—they evaluated **cross-lingual** transfer and compared it to a **supervised** setting, with the cross-lingual scores reported separately and lower than supervised by about 6–8 points.",
+      "gold_answers": [
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "74e866137b3452ec50fb6feaf5753c8637459e62",
+      "question": "What manual Pyramid scores are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.10256410256410256,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They use the **semi-manual Pyramid evaluation scores** from the **TAC 2014** dataset, where candidate summaries are scored by weighted **nuggets** across pyramid tiers; the paper then correlates metrics with these manual Pyramid scores using **Pearson**, **Spearman**, and **Kendall**.",
+      "gold_answers": [
+        " higher tiers of the pyramid",
+        "following the pyramid framework, we design an annotation scheme"
+      ]
+    },
+    {
+      "question_id": "0f7867f888109b9e000ef68965df4dde2511a55f",
+      "question": "How does their simple voting scheme work?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5172413793103449,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They run several CNN and RNN models on each test sentence, then choose the class with the most votes; if there’s a tie, they pick one of the tied classes randomly.",
+      "gold_answers": [
+        "we apply several CNN and RNN models presented in Tables TABREF12 and TABREF14 and predict the class with the most votes, In case of a tie, we pick one of the most frequent classes randomly",
+        "Among all the classes predicted by several models, for each test sentence, class with most votes are picked. In case of a tie, one of the most frequent classes are picked randomly."
+      ]
+    },
+    {
+      "question_id": "67e9e147b2cab5ba43572ce8a17fc863690172f0",
+      "question": "How are the interpretability merits of the approach demonstrated?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2926829268292683,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The approach is shown to be more interpretable because it produces **human-understandable explanations** through informative keywords and helps reveal **how the model learns** for specific event-detection tasks.",
+      "gold_answers": [
+        "By involving humans for post-hoc evaluation of model's interpretability",
+        "directly solicits informative keywords from the crowd for model training, thereby providing human-understandable explanations for the improved model"
+      ]
+    },
+    {
+      "question_id": "e330e162ec29722f5ec9f83853d129c9e0693d65",
+      "question": "Did they collected the two datasets?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They used two datasets, but the sources only clearly say **CreateDebate was collected**; **FBFans** is described as a privately-owned dataset from Facebook fan groups.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "f71b52e00e0be80c926f153b9fe0a06dd93af11e",
+      "question": "How does final model rate on Likert scale?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.34285714285714286,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "It was rated around **3.7–3.9 out of 5** on the Likert scale: **content 3.7**, **creativity 3.9**, and **style 3.9**.",
+      "gold_answers": [
+        "average content score across the paintings is 3.7, average creativity score is 3.9, average style score is 3.9 ",
+        "average content score across the paintings is 3.7, average creativity score is 3.9, average style score is 3.9"
+      ]
+    },
+    {
+      "question_id": "4986f420884f917d1f60d3cea04dc8e64d3b5bf1",
+      "question": "Which additional latent variables are used in the model?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The model uses **crosslingual latent variables (CLVs)** to couple aligned roles across languages.",
+      "gold_answers": [
+        "CLV as a parent of the two corresponding role variables",
+        "crosslingual latent variables"
+      ]
+    },
+    {
+      "question_id": "a2015f02dfb376bf9b218d1c897018f4e70424d7",
+      "question": "How large is the collection of COVID-19 literature?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5217391304347826,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "It is the **CORD-19** collection, with **over 45,000 scholarly articles** and **over 33,000 full-text articles**.",
+      "gold_answers": [
+        "45,000 scholarly articles, including over 33,000 with full text"
+      ]
+    },
+    {
+      "question_id": "3f856097be2246bde8244add838e83a2c793bd17",
+      "question": "In the proposed metric, how is content relevance measured?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3529411764705882,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "Content relevance is measured indirectly with **information retrieval**: the candidate and gold summaries are used as queries, their retrieved article rankings are compared, and more overlap/similar rankings mean higher relevance. Terms that are not lexically identical but are semantically related can also be rewarded. [3][13][12]",
+      "gold_answers": [
+        "The content relevance between the candidate summary and the human summary is evaluated using information retrieval - using the summaries as search queries and compare the overlaps of the retrieved results. ",
+        "On high level, we indirectly evaluate the content relevance between the candidate summary and the human summary using information retrieval."
+      ]
+    },
+    {
+      "question_id": "2a564b092916f2fabbfe893cf13de169945ef2e1",
+      "question": "What details are given about the movie domain dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3389830508474576,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "The movie domain dataset is a Turkish review corpus from a popular website with **20,244 reviews** averaging **39 words** each; ratings run from **0.5 to 5** in 0.5 steps, and the study used **7,020 negative** and **7,020 positive** reviews after filtering by rating.",
+      "gold_answers": [
+        "there are 20,244 reviews divided into positive and negative with an average 39 words per review, each one having a star-rating score",
+        "The number of reviews in this movie corpus is 20,244 and the average number of words in reviews is 39. Each of these reviews has a star-rating score which is indicative of sentiment."
+      ]
+    },
+    {
+      "question_id": "22b740cc3c8598247ee102279f96575bdb10d53f",
+      "question": "Do they study numerical properties of their obtained vectors (such as orthogonality)?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "352bc6de5c5068c6c19062bad1b8f644919b1145",
+      "question": "Up to how many samples do they experiment with?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.06451612903225808,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They experiment with up to **198 samples** in the Anger/Happy task (127 anger + 71 happy).",
+      "gold_answers": [
+        "535",
+        "we considered 4 different proportions i.e., INLINEFORM0 , INLINEFORM1 , INLINEFORM2 and INLINEFORM3 of the training data to train the classifier"
+      ]
+    },
+    {
+      "question_id": "23e16c1173b7def2c5cb56053b57047c9971e3bb",
+      "question": "What state-of-the-art deep neural network is used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The paper uses an **LSTM**-based deep neural network, combined with a **CRF** for NER.",
+      "gold_answers": [
+        "LSTM model",
+        "BIBREF15, BIBREF19, BIBREF20 "
+      ]
+    },
+    {
+      "question_id": "7793805982354947ea9fc742411bec314a6998f6",
+      "question": "Are the annotations automatic or manually created?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.10000000000000002,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They were **automatically created** using NLP tools, not manually annotated.",
+      "gold_answers": [
+        "Automatic",
+        "We performed the annotation with freely available tools for the Portuguese language."
+      ]
+    },
+    {
+      "question_id": "6bfba3ddca5101ed15256fca75fcdc95a53cece7",
+      "question": "What are the 18 propaganda techniques?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "The 18 propaganda techniques are: **Loaded Language**, **Name Calling/Labeling**, **Repetition**, **Exaggeration/Minimisation**, **Doubt**, **Appeal to fear/prejudice**, **Flag-Waving**, **Causal Oversimplification**, **Slogans**, **Appeal to authority**, **Black-and-White Fallacy**, **Thought-terminating Cliché**, **Whataboutism**, **Red Herring**, **Bandwagon**, **Obfuscation/Intentional Vagueness/Confusion**, **Straw Man**, and **(the remaining technique in the task’s 18-technique inventory)**.",
+      "gold_answers": [
+        "Loaded language, Name calling or labeling, Repetition, Exaggeration or minimization, Doubt, Appeal to fear/prejudice, Flag-waving, Causal oversimplification, Slogans,  Appeal to authority, Black-and-white fallacy, dictatorship, Thought-terminating cliché, Whataboutism, Reductio ad Hitlerum, Red herring, Bandwagon, Obfuscation, intentional vagueness, confusion, Straw man",
+        "1. Loaded language, 2. Name calling or labeling, 3. Repetition, 4. Exaggeration or minimization, 5. Doubt, 6. Appeal to fear/prejudice, 7. Flag-waving, 8. Causal oversimplification, 9. Slogans, 10. Appeal to authority, 11. Black-and-white fallacy, dictatorship, 12. Thought-terminating cliché, 13. Whataboutism, 14. Reductio ad Hitlerum, 15. Red herring, 16. Bandwagon, 17. Obfuscation, intentional vagueness, confusion, 18. Straw man"
+      ]
+    },
+    {
+      "question_id": "fc77d70c305fa80447b191248aba93da63ac3704",
+      "question": "Which datasets are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.48979591836734687,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The study uses three creative English datasets: **740 poems**, **14,950 metaphor sentences**, and **1,500 song lyrics**; it also pretrains on the **Gutenberg** dataset.",
+      "gold_answers": [
+        "A corpus of 740 classical and contemporary English poems,  a corpus of 14950 metaphor sentences retrieved from a metaphor database website , a corpus of 1500 song lyrics ranging across genres, Gutenberg dataset ",
+        "(1) A corpus of 740 classical and contemporary English poems, (2) a corpus of 14950 metaphor sentences retrieved from a metaphor database website, (3) a corpus of 1500 song lyrics ranging across genres, Gutenberg dataset BIBREF24"
+      ]
+    },
+    {
+      "question_id": "63bb2040fa107c5296351c2b5f0312336dad2863",
+      "question": "How were the cluster extracted? ",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.25,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "They were extracted by clustering **word embeddings** with **k-means**: the clusters were initialized with **k-means++**, run for **300 iterations**, and repeated **10 times** with different seeds, keeping the run with the lowest **cluster inertia**.",
+      "gold_answers": [
+        "Word clusters are extracted using k-means on word embeddings"
+      ]
+    },
+    {
+      "question_id": "f225a9f923e4cdd836dd8fe097848da06ec3e0cc",
+      "question": "On what datasets are experiments performed?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.16666666666666669,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Experiments are performed on the **SQuAD** dataset, using two different data splits.",
+      "gold_answers": [
+        "SQuAD",
+        "SQuAD"
+      ]
+    },
+    {
+      "question_id": "33554065284110859a8ea3ca7346474ab2cab100",
+      "question": "How large is the Twitter dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7058823529411764,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The Twitter dataset has **1,873 conversation threads**, or roughly **14,000 tweets**.",
+      "gold_answers": [
+        "1,873 Twitter conversation threads, roughly 14k tweets",
+        "1,873 Twitter conversation threads, roughly 14k tweets"
+      ]
+    },
+    {
+      "question_id": "6ecb69360449bb9915ac73c0a816c8ac479cbbfc",
+      "question": "What modalities are supported by Macaw?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.38095238095238093,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "Macaw supports **multi-modal** interactions, including **text, speech, image, and click**; it can also support **speech-only** interactions.",
+      "gold_answers": [
+        "text, speech, image, click, etc"
+      ]
+    },
+    {
+      "question_id": "6b53e1f46ae4ba9b75117fc6e593abded89366be",
+      "question": "What are the other algorithms tested?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.33333333333333337,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The other tested algorithms were a **rule-based baseline** (regular expressions and dictionary look-ups), a **CRF classifier**, and a **spaCy entity tagger**.",
+      "gold_answers": [
+        "NER model, CRF classifier trained with sklearn-crfsuite, classifier has been developed that consists of regular-expressions and dictionary look-up",
+        "As the simplest baseline, a sensitive data recogniser and classifier, Conditional Random Fields (CRF), spaCy "
+      ]
+    },
+    {
+      "question_id": "55bd59076a49b19d3283af41c5e3ccb875f3eb0c",
+      "question": "What is the best performing model?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.33333333333333337,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The **CNN** was the best performing model.",
+      "gold_answers": [
+        "CNN "
+      ]
+    },
+    {
+      "question_id": "df5a4505edccc0ee11349ed6e7958cf6b84c9ed4",
+      "question": "What dataset was used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5142857142857143,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The task used a **news-article corpus** of free-text articles from **36 propagandist** and **12 non-propagandist** news outlets, professionally annotated for propaganda detection.",
+      "gold_answers": [
+        " news articles in free-text format",
+        "collected from 36 propagandist and 12 non-propagandist news outlets and then annotated by professional annotators"
+      ]
+    },
+    {
+      "question_id": "ed67359889cf61fa11ee291d6c378cccf83d599d",
+      "question": "Which pretrained word vectors did they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6875,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They used publicly available **GloVe** word vectors pre-trained on **Wikipedia 2014 + Gigaword5** and **Common Crawl**.",
+      "gold_answers": [
+        " pre-trained GloVe word vectors ",
+        "GloVe word vectors BIBREF16 pre-trained on two datasets: Wikipedia 2014 with Gigaword5 (W+G5) and Common Crawl (CC)"
+      ]
+    },
+    {
+      "question_id": "8a1c0ef69b6022a0642ca131a8eacb5c97016640",
+      "question": "What additional features and context are proposed?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2553191489361702,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "They propose using **context tweets**—the tweet a post replied to or quoted—and adding them as extra input by concatenating their vector representations with the labeled tweet; they also explore **character-level features** and hashtag segmentation as additional information.",
+      "gold_answers": [
+        "using tweets that one has replied or quoted to as contextual information",
+        "text sequences of context tweets"
+      ]
+    },
+    {
+      "question_id": "c37f65c9f0d543a35c784263b79236ccf1c44fac",
+      "question": "What model is used to encode the images?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.125,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The images are encoded using **Inception v3** (as the image representation, within a CNN encoder).",
+      "gold_answers": [
+        "a Convolutional Neural Network (CNN)",
+        "LSTM"
+      ]
+    },
+    {
+      "question_id": "f03df5d99b753dc4833ef27b32bb95ba53d790ee",
+      "question": "What are the characteristics of the accounts that spread fake news?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4390243902439025,
+      "claims_total": 6,
+      "claims_supported": 5,
+      "answer": "Accounts spreading fake news are more often **unverified**, have a **higher friends/followers ratio** (more friends but fewer followers), and are sometimes **newer** or even **deleted/suspended**.",
+      "gold_answers": [
+        "Accounts that spread fake news are mostly unverified, recently created and have on average high friends/followers ratio",
+        "have a larger proportion of friends/followers (i.e. they have, on average, the same number of friends but a smaller number of followers) than those spreading viral content only"
+      ]
+    },
+    {
+      "question_id": "b4f881331b975e6e4cab1868267211ed729d782d",
+      "question": "how large is the vocabulary?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.8,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The vocabulary is **33,663 distinct review keywords**.",
+      "gold_answers": [
+        "33,663",
+        "33,663 distinct review keywords "
+      ]
+    },
+    {
+      "question_id": "b9ea841b817ba23281c95c7a769873b840dee8d5",
+      "question": "did they collect their own data?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0909090909090909,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "No — they used existing corpora: Japanese-Vietnamese parallel data from TED talks in WIT3, plus Vietnamese monolingual data from DongDu’s **VNESEcorpus**.",
+      "gold_answers": [
+        "No"
+      ]
+    },
+    {
+      "question_id": "0737954caf66f2b4c898b356d2a3c43748b9706b",
+      "question": "Do they recommend translating the premise and hypothesis together?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 2,
+      "answer": "No—they suggest that translating the **premise** and **hypothesis** separately can create artifacts, and they recommend translating at the **document level** when possible to reduce inconsistencies.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "022c365a14fdec406c7a945a1a18e7e79df37f08",
+      "question": "What is the attention module pretrained on?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.4,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The attention module is pretrained on the **MT (machine translation)** task, using the MT data/model.",
+      "gold_answers": [
+        "the model is pre-trained on CTC-based ASR task and MT task in the pre-training stage."
+      ]
+    },
+    {
+      "question_id": "7f207549c75f5c4388efc15ed28822672b845663",
+      "question": "How much time takes its training?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3636363636363636,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "It can be tuned in **less than 20 minutes**.",
+      "gold_answers": [
+        "20 minutes"
+      ]
+    },
+    {
+      "question_id": "ee417fea65f9b1029455797671da0840c8c1abbe",
+      "question": "Do they use off-the-shelf NLP systems to build their assitant?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 6,
+      "claims_supported": 6,
+      "answer": "No—not as the main approach; they built mostly **custom, domain-specific** components and later re-trained parts with deep learning/pre-trained models.\n- The system uses **Elasticsearch** and **RegEx** for entity extraction, plus rule-based dialogue modules.\n- They say they re-implemented key components with **deep learning** and trained a **domain-specific NER** model from their own data.\n- Their conclusion says the trained components could **substitute or extend** the existing rule-based modules, not simply use an off-the-shelf NLP stack.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "bdf93053b1b9b0a21f77ed370cf4d5a10df70e3e",
+      "question": "What was their system's performance?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.34285714285714286,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Their classifier performed well: on the holdout set it reached **89.6% accuracy** and **89.2% F1-score**, and on high-confidence samples it achieved **over 95% precision** and **over 85% recall**.",
+      "gold_answers": [
+        "accuracy and F1-score of 89.6% and 89.2%, respectively",
+        "accuracy and F1-score of 89.6% and 89.2%, respectively"
+      ]
+    },
+    {
+      "question_id": "b85fc420eb2f77f6f14f375cc1fcc5155eb5c0a8",
+      "question": "Does the paper clearly establish that the challenges listed here exist in this dataset and task?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 7,
+      "claims_supported": 7,
+      "answer": "Yes—the paper explicitly says Twitter posts in this task are noisy, with **slang**, **misspellings**, **emojis**, and many **rare/OOV words**, and it gives dataset evidence like 2 million tweets with about 0.92 million unique word types.",
+      "gold_answers": [
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "12d7055baf5bffb6e9e95e977c000ef2e77a4362",
+      "question": "How much higher quality is the resulting annotated data?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.22950819672131145,
+      "claims_total": 2,
+      "claims_supported": 1,
+      "answer": "Expert-labeled data appears higher quality, with models trained on it getting about **2 F1 points** better than crowd-labeled data on the difficult set, and the random-vs-difficult gap under expert labels is **less than 1 point**.",
+      "gold_answers": [
+        "improvement when the difficult subset with expert annotations is mixed with the remaining crowd annotation is 3.5 F1 score, much larger than when a random set of expert annotations are added"
+      ]
+    },
+    {
+      "question_id": "d087539e6a38c42f0a521ff2173ef42c0733878e",
+      "question": "Why are prior knowledge distillation techniques models are ineffective in producing student models with vocabularies different from the original teacher models?  ",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2830188679245283,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "Prior **knowledge distillation** methods are ineffective here because they assume the teacher and student share the same **vocabulary** and **output space**; with different vocabularies, the same text can be tokenized differently, so their predictions and intermediate outputs no longer align. The student also has to learn a new embedding matrix and even different embedding dimensions, which breaks standard distillation methods that depend on matching output distributions or hidden states.",
+      "gold_answers": [
+        "While there has been existing work on reducing NLP model vocabulary sizes BIBREF15, distillation techniques cannot utilize these, since they require the student and teacher models to share the same vocabulary and output space. This profoundly limits their potential to further reduce model sizes.",
+        "distillation techniques cannot utilize these, since they require the student and teacher models to share the same vocabulary and output space. This profoundly limits their potential to further reduce model sizes."
+      ]
+    },
+    {
+      "question_id": "ef396a34436072cb3c40b0c9bc9179fee4a168ae",
+      "question": "What tasks do they experiment with?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.47619047619047616,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They experiment with **text classification** tasks and a **semantic matching** task, across six datasets in total.",
+      "gold_answers": [
+        "text classification and text semantic matching",
+        "text classification and text semantic matching"
+      ]
+    },
+    {
+      "question_id": "a253749e3b4c4f340778235f640ce694642a4555",
+      "question": "Which corpora does this paper analyse?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5333333333333333,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "It analyses four French broadcast corpora: **ESTER1**, **ESTER2**, **ETAPE**, and **REPERE**.",
+      "gold_answers": [
+        "ESTER1, ESTER2, ETAPE, REPERE",
+        "ESTER1, ESTER2, ETAPE, REPERE"
+      ]
+    },
+    {
+      "question_id": "784ce5a983c5f2cc95a2c60ce66f2a8a50f3636f",
+      "question": "Do the authors also try the model on other datasets?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "No—the paper reports experiments on the **SimpleQuestions** dataset only, not on other datasets for their model.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "5529f26f72ce47440c2a64248063a6d5892b9fde",
+      "question": "what quantitative analysis is done?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.13725490196078433,
+      "claims_total": 8,
+      "claims_supported": 7,
+      "answer": "The paper does quantitative analysis with **balance** scores for generated translation terms, plus **precision**, **recall**, and **MAP** for retrieval effectiveness.\n- It computes how likely each translation term is in the **translation corpus (TC)** vs the **retrieval corpus (RC)**, and plots balance values for 20 validation and 20 test queries.\n- It reports average **precision** and **recall** for transformer vs. the proposed model.\n- It also evaluates ranking effectiveness with **MAP** on Italian and Finnish query translation test sets.",
+      "gold_answers": [
+        "Answer with content missing: (Evaluation section) Given that in CLIR the primary goal is to get a better ranked list of documents against a translated query, we only report Mean Average Precision (MAP)."
+      ]
+    },
+    {
+      "question_id": "662870a90890c620a964720b2ca122a1139410ea",
+      "question": "What language do they explore?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.4761904761904762,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They explore **French**, along with other languages like **German, Spanish, Italian, Arabic, and Hebrew**.",
+      "gold_answers": [
+        "English, French, German ",
+        "French, English, Spanish, Italian, Portuguese, Hebrew, Arabic"
+      ]
+    },
+    {
+      "question_id": "186b7978ee33b563a37139adff1da7d51a60f581",
+      "question": "What is meant by closed test setting?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4571428571428571,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "Closed test setting means you may use only the given training data for learning, with no external data or resources beyond it.",
+      "gold_answers": [
+        "closed test limits all the data for learning should not be beyond the given training set, while open test does not take this limitation",
+        "closed test limits all the data for learning should not be beyond the given training set"
+      ]
+    },
+    {
+      "question_id": "e1ab11885f72b4658263a60751d956ba661c1d61",
+      "question": "What subtasks did they participate in?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4705882352941176,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They participated in four Spanish subtasks: **EI-Reg**, **EI-Oc**, **V-Reg**, and **V-Oc**.",
+      "gold_answers": [
+        "Answer with content missing: (Subscript 1: \"We did not participate in subtask 5 (E-c)\") Authors participated in EI-Reg, EI-Oc, V-Reg and V-Oc subtasks."
+      ]
+    },
+    {
+      "question_id": "861187338c5ad445b9acddba8f2c7688785667b1",
+      "question": "Is the data de-identified?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.18181818181818182,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Yes — the dataset’s **audio** and **transcripts** are described as de-identified.",
+      "gold_answers": [
+        "Yes",
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "4eaf9787f51cd7cdc45eb85cf223d752328c6ee4",
+      "question": "what datasets did they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "They mainly used a multilingual pronunciation corpus from **Wiktionary**: spelling–pronunciation pairs for 311 languages, with cleaned IPA transcriptions and train/test splits. They also used **Phoible** and **URIEL** for distance/feature information, and the baseline wFST system used Wiktionary data plus g2p rules extracted from **Wikipedia IPA Help pages**.",
+      "gold_answers": [
+        "the Carnegie Mellon Pronouncing Dictionary BIBREF12, the multilingual pronunciation corpus collected by deri2016grapheme , ranscriptions extracted from Wiktionary",
+        "multilingual pronunciation corpus collected by deri2016grapheme"
+      ]
+    },
+    {
+      "question_id": "d8627ba08b7342e473b8a2b560baa8cdbae3c7fd",
+      "question": "Do the authors train a Naive Bayes classifier on their dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "No—the paper describes training **neural models** (BiLSTM variants, CNN/CRF) and a **Stanford CRF** baseline, not a Naive Bayes classifier.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "bc31a3d2f7c608df8c019a64d64cb0ccc5669210",
+      "question": "What BERT model do they test?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.14285714285714288,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They test **BERTBase**: a 12-layer BERT with 12 attention heads and hidden size 768.",
+      "gold_answers": [
+        "BERTbase",
+        "BERTbase"
+      ]
+    },
+    {
+      "question_id": "729694a9fe1e05d329b7a4078a596fe606bc5a95",
+      "question": "What results do they achieve using their proposed approach?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5714285714285714,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They report a **total F-1 score of 88% on OntoNotes** and a **cross-validation F-1 score of 53% on the 112-class Wiki(gold) dataset**; for some OntoNotes categories, F-1 is **80–90%** (except **time**, at **65%**).",
+      "gold_answers": [
+        "F-1 score on the OntoNotes is 88%, and it is 53% on Wiki (gold).",
+        " total F-1 score on the OntoNotes dataset is 88%, total F-1 cross-validation score on the 112 class Wiki(gold) dataset is 53%"
+      ]
+    },
+    {
+      "question_id": "9de2f73a3db0c695e5e0f5a3d791fdc370b1df6e",
+      "question": "Do they use datasets with transcribed text or do they determine text from the audio?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2608695652173913,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They use **transcribed text** from the dataset, and they also generate transcripts from the audio using an **ASR** system for additional experiments.",
+      "gold_answers": [
+        "They use text transcription.",
+        "both"
+      ]
+    },
+    {
+      "question_id": "6bf93968110c6e3e3640360440607744007a5228",
+      "question": "How does car speak pertains to a car's physical attributes?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Car-speak is **abstract language** that refers to a car’s **physical attributes**. For example, words like “fast” can map to things like **horsepower** or **form factor** (how the car looks).",
+      "gold_answers": [
+        "we do not know exactly"
+      ]
+    },
+    {
+      "question_id": "b9d168da5321a7d7b812c52bb102a05210fe45bd",
+      "question": "Does the model have attention?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.19999999999999998,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Yes — the baseline model uses an **attention mechanism** in the decoder.",
+      "gold_answers": [
+        "Yes",
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "31735ec3d83c40b79d11df5c34154849aeb3fb47",
+      "question": "Who were the human evaluators used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7407407407407408,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They were 20 evaluators recruited from the authors’ institution, and each did 20 annotations.",
+      "gold_answers": [
+        "20 evaluators were recruited from our institution and asked to each perform 20 annotations",
+        "20 annotatos from author's institution"
+      ]
+    },
+    {
+      "question_id": "c9bc6f53b941863e801280343afa14248521ce43",
+      "question": "Which languages do they use?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "English",
+        "English"
+      ]
+    },
+    {
+      "question_id": "249c805ee6f2ebe4dbc972126b3d82fb09fa3556",
+      "question": "how is diversity measured?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7096774193548387,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Diversity is measured as the **average dissimilarity** of all pairs of tags in the recommended list, using a distance function between tags.",
+      "gold_answers": [
+        "average dissimilarity of all pairs of tags in the list of recommended tags",
+        " the average dissimilarity of all pairs of tags in the list of recommended tags"
+      ]
+    },
+    {
+      "question_id": "f697d00a82750b14376fe20a5a2b249e98bebe9b",
+      "question": "Which deep learning architecture do they use for sentence segmentation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.13333333333333333,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They use a **Bi-LSTM-CRF** architecture, enhanced with **local n-gram embeddings** and **self-attention** for distant context.",
+      "gold_answers": [
+        "Bi-LSTM-CRF",
+        "Bi-LSTM-CRF"
+      ]
+    },
+    {
+      "question_id": "58c6737070ef559e9220a8d08adc481fdcd53a24",
+      "question": "What measures are used for evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2666666666666667,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They use **correct classification rate (CCR)**: for sentiment, the share of correctly predicted sentiments over groundtruth sentiments; for NER, the share of correctly predicted entities over groundtruth entities.",
+      "gold_answers": [
+        "correct classification rate (CCR)"
+      ]
+    },
+    {
+      "question_id": "585626d18a20d304ae7df228c2128da542d248ff",
+      "question": "What metrics are used to establish that this makes chatbots more knowledgeable and better at learning and conversation? ",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5098039215686274,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They evaluate it with **Coverage** for strategy formulation, and **Avg. MCC** plus **avg. +ve F1** for predictive performance; they also report paired t-tests on +ve F1 to show improvement. ",
+      "gold_answers": [
+        "Coverage, Avg. MCC and avg. +ve F1 score",
+        "strategy formulation ability, we introduce a measure called Coverage( INLINEFORM0 ), To evaluate the predictive performance, we use Avg. MCC and avg. +ve F1 score"
+      ]
+    },
+    {
+      "question_id": "425bd2ccfd95ead91d8f2b1b1c8ab9fc3446cb82",
+      "question": "What evaluation metrics are used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.1904761904761905,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The paper uses **accuracy** as the evaluation metric, defined as the ratio of correctly classified test samples to all test samples.",
+      "gold_answers": [
+        "standard accuracy metric",
+        "accuracy"
+      ]
+    },
+    {
+      "question_id": "b46c0015a122ee5fb95c2a45691cb97f80de1bb6",
+      "question": "What is the architecture of the model?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.125,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "The model uses a **one-layer CNN encoder** to map documents into a shared feature space, followed by a **fully connected softmax classifier** for sentiment prediction; it is trained with feature adaptation plus semi-supervised regularization.",
+      "gold_answers": [
+        "one-layer CNN structure from previous works BIBREF22 , BIBREF4",
+        " one-layer CNN"
+      ]
+    },
+    {
+      "question_id": "b9d07757e2d2c4be41823dd1ea3b9c7f115b5f72",
+      "question": "Where does the ancient Chinese dataset come from?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6046511627906976,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "It comes from **1.7K bilingual ancient-modern Chinese articles** collected from the internet, especially ancient Chinese **history records** from several dynasties and writings by **celebrities** of that era.",
+      "gold_answers": [
+        "ancient Chinese history records in several dynasties (about 1000BC-200BC) and articles written by celebrities of that era",
+        "Ancient Chinese history records in several dynasties and articles written by celebrities during 1000BC-200BC collected from the internet "
+      ]
+    },
+    {
+      "question_id": "60ce4868af45753c9e124e64e518c32376f12694",
+      "question": "How is the dataset of hashtags sourced?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6774193548387096,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The hashtag dataset is sourced from the **Stanford Sentiment Analysis Dataset**: one set was built from **1,268 randomly selected tweets** and another was created as an **expert-curated** dataset from the same Stanford data, covering all **12,594 unique English hashtags** and their associated tweets.",
+      "gold_answers": [
+        "1,268 randomly selected tweets in the Stanford Sentiment Analysis Dataset BIBREF36, all 12,594 unique English hashtags and their associated tweets from the same Stanford dataset",
+        "Stanford Sentiment Analysis Dataset BIBREF36"
+      ]
+    },
+    {
+      "question_id": "d6401cece55a14d2a35ba797a0878dfe2deabedc",
+      "question": "What challenges do different registers and domains pose to this task?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.05063291139240507,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "Different **registers** and **domains** make the task harder because argumentation varies a lot across contexts, so models and annotators cannot rely on one uniform pattern. - The data show strong **linguistic variability** across topics/domains, which is described as a challenge for NLP. - Some registers are much harder to annotate than others: comments/forums had much higher agreement than articles/blogs. - Cross-domain performance is often poor, though **embeddings** help generalize better. - The authors also frame this as a need for **register independence** across user-generated and professional text.",
+      "gold_answers": [
+        "linguistic variability"
+      ]
+    },
+    {
+      "question_id": "cc354c952b5aaed2d4d1e932175e008ff2d801dd",
+      "question": "Which race and gender are given higher sentiment intensity predictions?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4854368932038835,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "It depends on the task: **African American names** were often given higher scores for anger, fear, and sadness, while **European American names** were higher for joy and valence; for gender, **female noun phrases** were higher for anger, joy, and valence, while **male noun phrases** were higher for fear (and sadness was about mixed).",
+      "gold_answers": [
+        "Females are given higher sentiment intensity when predicting anger, joy or valence, but males are given higher sentiment intensity when predicting  fear.\nAfrican American names are given higher score on the tasks of anger, fear, and sadness intensity prediction,  but European American names are given higher scores on joy and valence task.",
+        " the number of systems consistently giving higher scores to sentences with female noun phrases, higher scores to sentences with African American names on the tasks of anger, fear, and sadness,  joy and valence tasks, most submissions tended to assign higher scores to sentences with European American names"
+      ]
+    },
+    {
+      "question_id": "81dbe9a9ddaa5d02b02e01a306d898015a56ffb6",
+      "question": "What type of latent context is used to predict instructor intervention?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.47619047619047616,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The model uses a latent **series of posts**—specifically, a **contiguous subsequence of student posts** that likely triggered the intervention.",
+      "gold_answers": [
+        "the series of posts that trigger an intervention"
+      ]
+    },
+    {
+      "question_id": "53014cfb506f6fffb22577bf580ae6f4d5317ce5",
+      "question": "What are the datasets used for evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.6363636363636364,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The evaluation used three datasets: **CNN/DailyMail**, **NYT** (New York Times Annotated Corpus), and **XSum**.",
+      "gold_answers": [
+        "CNN/DailyMail news highlights, New York Times Annotated Corpus, XSum",
+        "the CNN/DailyMail news highlights dataset BIBREF24, the New York Times Annotated Corpus (NYT; BIBREF25), XSum BIBREF22"
+      ]
+    },
+    {
+      "question_id": "565189b672efee01d22f4fc6b73cd5287b2ee72c",
+      "question": "what dataset is used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3404255319148936,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "They use the **Europarl** corpus as the in-domain parallel data, plus **English monolingual data from the WMT 2017 shared tasks** for back-translation; evaluation uses Europarl test sets and **WMT newstest 2014** for out-of-domain testing.",
+      "gold_answers": [
+        "Europarl corpus , WMT newstest 2014, News-Commentary-11, Wikipedia from WMT 2014, Multi-UN, EU-Bookshop, Rapid, Common-Crawl (WMT 2017)",
+        "Europarl tests from 2006, 2007, 2008; WMT newstest 2014."
+      ]
+    },
+    {
+      "question_id": "0810b43404686ddfe4ca84783477ae300fdd2ea4",
+      "question": "On top of BERT does the RNN layer work better or the transformer layer?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.15789473684210525,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The **transformer layer** works better on top of BERT in this paper: **ToBERT** outperforms **RoBERT** on their reported tasks, with RoBERT only doing slightly better on one small dataset where the difference was not statistically significant.",
+      "gold_answers": [
+        "Transformer over BERT (ToBERT)",
+        "The transformer layer"
+      ]
+    },
+    {
+      "question_id": "154a721ccc1d425688942e22e75af711b423e086",
+      "question": "what crowdsourcing platform was used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.8571428571428571,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "Amazon Mechanical Turk (MTurk).",
+      "gold_answers": [
+        "Amazon Mechanical Turk",
+        "Amazon Mechanical Turk"
+      ]
+    },
+    {
+      "question_id": "1e4dbfc556cf237accb8b370de2f164fa723687b",
+      "question": "How is keyphrase diversity measured?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.186046511627907,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "Keyphrase diversity is measured in two ways: the average number of **unique predictions** and a qualitative **t-SNE clustering** of decoder hidden states sampled after delimiter tokens.",
+      "gold_answers": [
+        "average unique predictions, illustrate the difference of predictions between our proposed models, we show an example chosen from the KP20k validation set"
+      ]
+    },
+    {
+      "question_id": "1e775cf30784e6b1c2b573294a82e145a3f959bb",
+      "question": "What language(s) is/are represented in the dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.11764705882352941,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The dataset is **English tweets**, and the paper also uses **German, French, and Greek** only for back-translation augmentation.",
+      "gold_answers": [
+        "english",
+        "english"
+      ]
+    },
+    {
+      "question_id": "2eb9280d72cde9de3aabbed993009a98a5fe0990",
+      "question": "what is the size of their dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.15384615384615385,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Their dataset has about **2,100 texts** and **13,939 questions** (roughly 14,000 questions).",
+      "gold_answers": [
+        "13,939"
+      ]
+    },
+    {
+      "question_id": "b0dbe75047310fec4d4ce787be5c32935fc4e37b",
+      "question": "How do the authors examine whether a model is robust to noise or not?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2631578947368421,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They test the model on **adversarial sets** with injected misleading sentences—specifically **AddSent** and **AddOneSent**—and compare its EM/F1 on these noisy examples against normal development/test performance and other MRC models.",
+      "gold_answers": [
+        "By evaluating their model on adversarial sets containing misleading sentences",
+        "we also use two of its adversarial sets, namely AddSent and AddOneSent BIBREF6 , to evaluate the robustness to noise"
+      ]
+    },
+    {
+      "question_id": "4e1a67f8dc68b55a5ce18e6cd385ae9ab90d891f",
+      "question": "Does the experiments focus on a specific domain?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Yes — the experiments focus on the **Quora Q&A** domain, analyzing questions, topics, and answerability on Quora.",
+      "gold_answers": [
+        "No",
+        "No"
+      ]
+    },
+    {
+      "question_id": "fd0a3e9c210163a55d3ed791e95ae3875184b8f8",
+      "question": "Which dataset do they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3076923076923077,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They use the **Wall Street Journal (WSJ)** dataset, specifically **WSJ-SI84** and **WSJ-SI284**.",
+      "gold_answers": [
+        "WSJ",
+        "WSJ-SI84, WSJ-SI284"
+      ]
+    },
+    {
+      "question_id": "56a8826cbee49560592b2d4b47b18ada236a12b9",
+      "question": "How did they determine fake news tweets?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0655737704918033,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "They first kept only **viral** tweets (retweeted more than 1,000 times), removed duplicates, and then an expert manually inspected each tweet’s text and labeled it as fake news if it fit Rubin et al.’s categories: **serious fabrication, large-scale hoaxes, jokes taken at face value, slanted reporting of real facts, or contentious-truth stories**. [1][5]",
+      "gold_answers": [
+        "an expert annotator determined if the tweet fell under a specific category",
+        "Exposure, Characterization, Polarization"
+      ]
+    },
+    {
+      "question_id": "8de9f14c7c4f37ab103bc8a639d6d80ade1bc27b",
+      "question": "After how many hops does accuracy decrease?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.06896551724137931,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Accuracy decreases when moving from **1 hop to 2 hops**, and it continues to drop as hops increase further (for example, from **1 to 4 hops**).",
+      "gold_answers": [
+        "1-hop links to 2-hops",
+        "one additional hop"
+      ]
+    },
+    {
+      "question_id": "493e971ee3f57a821ef1f67ef3cd47ade154e7c4",
+      "question": "What word embeddings do they test?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.45161290322580644,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They test **Bernoulli embeddings (b-emb)**, **CBOW**, **PV-DM**, and **GloVe**.",
+      "gold_answers": [
+        "Bernoulli embeddings (b-emb) BIBREF1 , continuous bag-of-words (CBOW) BIBREF5 , Distributed Memory version of Paragraph Vector (PV-DM) BIBREF11 and the Global Vectors (GloVe) BIBREF6 model",
+        "Bernoulli embeddings, continuous bag-of-words, Distributed Memory version of Paragraph Vector, Global Vectors, equation embeddings, equation unit embeddings"
+      ]
+    },
+    {
+      "question_id": "00c57e45ac6afbdfa67350a57e81b4fad0ed2885",
+      "question": "Do they evaluate only on English datasets?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "Yes",
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "6c91d44d5334a4ac80100eead4e105d34e99a284",
+      "question": "Which model architectures do they test their word importance approach on?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They test the word importance approach on two NMT architectures: **Transformer** and **RNN-Search**.",
+      "gold_answers": [
+        " Transformer BIBREF1 model and the conventional RNN-Search model BIBREF0",
+        "Transformer, RNN-Search model"
+      ]
+    },
+    {
+      "question_id": "3c3807f226ba72fc41f59f0338f12a49a0c35605",
+      "question": "Are the experts comparable to real-world users?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 2,
+      "claims_supported": 1,
+      "answer": "No—these annotators are **legal experts**, while privacy policies are intended for the **general public**, so they are not directly comparable to real-world users. The paper also notes that real users pose more natural, sometimes unanswerable or ambiguous questions, which is different from expert annotations.",
+      "gold_answers": [
+        "No"
+      ]
+    },
+    {
+      "question_id": "1329280df5ee9e902b2742bde4a97bc3e6573ff3",
+      "question": "Is datasets for sentiment analysis balanced?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "No—the sentiment labels are imbalanced: there are 210 positive, 521 neutral, and 305 negative sentiments. The authors only say they will make future training data balanced among classes.",
+      "gold_answers": [
+        "No"
+      ]
+    },
+    {
+      "question_id": "fd753ab5177d7bd27db0e0afc12411876ee607df",
+      "question": "What was the baseline for this task?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4166666666666667,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The baseline was a very simple **logistic regression** model using only **sentence length** for the sentence-level task, and a **random** span-and-technique selector for the fragment-level task.",
+      "gold_answers": [
+        "The baseline system for the SLC task is a very simple logistic regression classifier with default parameters. The baseline for the FLC task generates spans and selects one of the 18 techniques randomly.",
+        "SLC task is a very simple logistic regression classifier, FLC task generates spans and selects one of the 18 techniques randomly"
+      ]
+    },
+    {
+      "question_id": "2a3e36c220e7b47c1b652511a4fdd7238a74a68f",
+      "question": "how many articles are in the dataset?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.33333333333333337,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The dataset contains **244 scientific articles**.",
+      "gold_answers": [
+        "244",
+        "244 "
+      ]
+    },
+    {
+      "question_id": "fd8e23947095fe2230ffe1a478945829b09c8c95",
+      "question": "How are meaningful chains in the graph selected?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.043478260869565216,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "Meaningful chains are selected by doing **random walks** on the knowledge graph, specifically **2nd-order node2vec-style walks** controlled by parameters **p** and **q** to bias the paths. These walks generate the entity-relation chains used as the model’s input.",
+      "gold_answers": [
+        "No",
+        "utilize the machinery of language modeling using deep neural networks to learn Dolores embeddings."
+      ]
+    },
+    {
+      "question_id": "cfbec1ef032ac968560a7c76dec70faf1269b27c",
+      "question": "What does KBQA abbreviate for",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.7272727272727273,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "KBQA stands for **Knowledge Base Question Answering**.",
+      "gold_answers": [
+        "Knowledge Base Question Answering",
+        "Knowledge Base Question Answering "
+      ]
+    },
+    {
+      "question_id": "9af3142630b350c93875441e1e1767312df76d17",
+      "question": "Do the answered questions measure for the usefulness of the answer?",
+      "answerable": true,
+      "refused": true,
+      "judge_correct": null,
+      "f1": 0.0,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": [
+        "No"
+      ]
+    },
+    {
+      "question_id": "c2e475adeddcdc4d637ef0d4f5065b6a9b299827",
+      "question": "What metrics are used for evaluation?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.5454545454545454,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They used **BLEU-4**, **NIST-4**, and **ROUGE-4** for evaluation.",
+      "gold_answers": [
+        "BLEU-4, NIST-4, ROUGE-4",
+        "BLEU-4, NIST-4, ROUGE-4"
+      ]
+    },
+    {
+      "question_id": "f0b1d8c0a44dbe8d444a5dbe2d9c3d51e048a6f6",
+      "question": "How big is the difference in performance between proposed model and baselines?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.039999999999999994,
+      "claims_total": 2,
+      "claims_supported": 1,
+      "answer": "The difference is described as a **noticeable improvement** over the baselines across all five folds, but the supplied text does not give one single overall numeric gap.",
+      "gold_answers": [
+        "Metric difference between Aloha and best baseline score:\nHits@1/20: +0.061 (0.3642 vs 0.3032)\nMRR: +0.0572(0.5114 vs 0.4542)\nF1: -0.0484 (0.3901 vs 0.4385)\nBLEU: +0.0474 (0.2867 vs 0.2393)"
+      ]
+    },
+    {
+      "question_id": "3b77b4defc8a139992bd0b07b5cf718382cb1a5f",
+      "question": "What model did they use for their system?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3478260869565218,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They used a **multinomial Naive Bayes** model for the system.",
+      "gold_answers": [
+        "AllWords model by counting the frequencies of all the remaining words and training a multinomial Naive Bayes classifier"
+      ]
+    },
+    {
+      "question_id": "0f6216b9e4e59252b0c1adfd1a848635437dfcdc",
+      "question": "What dataset did they use?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.43478260869565216,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They used the **SemEval-2018 Task 1** training data for Spanish tweets, plus the **Affect in Tweets Distant Supervision Corpus (DISC)** and an additional set of **4.1 million tweets from 2015**.",
+      "gold_answers": [
+        " Selection of tweets with for each tweet a label describing the intensity of the emotion or sentiment provided by organizers and  tweets translated form English to Spanish.",
+        "Spanish tweets were scraped between November 8, 2017 and January 12, 2018, Affect in Tweets Distant Supervision Corpus (DISC)"
+      ]
+    },
+    {
+      "question_id": "32d99dcd8d46e2cda04a9a9fa0e6693d2349a7a9",
+      "question": "What is the additive modification to the objective function?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2631578947368421,
+      "claims_total": 4,
+      "claims_supported": 2,
+      "answer": "The objective gets an added **regularization term** that boosts the relevant concept dimension for words in a concept word-group, weighted by **k** (lambda), while leaving other words unchanged.",
+      "gold_answers": [
+        "The cost function for any one of the words of concept word-groups is modified by the introduction of an additive term to the cost function. . Each embedding vector dimension is first associated with a concept. For a word belonging to any one of the word-groups representing these concepts, the modified cost term favors an increase for the value of this word's embedding vector dimension corresponding to the concept that the particular word belongs to,",
+        "An additive term added to the cost function for any one of the words of concept word-groups"
+      ]
+    },
+    {
+      "question_id": "c70bafc35e27be9d1efae60596bc0dd390c124c0",
+      "question": "Are the answers double (and not triple) annotated?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "No — the test-set questions are annotated by **at least three experts** total: one expert answers each question, plus **two additional experts** for reliability.",
+      "gold_answers": [
+        "Yes"
+      ]
+    },
+    {
+      "question_id": "ababb79dd3c301f4541beafa181f6a6726839a10",
+      "question": "what debates dataset was used?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.2727272727272727,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The dataset used was the **Intelligence Squared (IQ2)** U.S. Oxford-style debates transcript dataset, covering debates from September 2006 to September 2015.",
+      "gold_answers": [
+        "Intelligence Squared Debates",
+        "“Intelligence Squared Debates” (IQ2 for short)"
+      ]
+    },
+    {
+      "question_id": "d3aa0449708cc861a51551b128d73e11d62207d2",
+      "question": "What they use in their propsoed framework?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3614457831325302,
+      "claims_total": 6,
+      "claims_supported": 6,
+      "answer": "They use a **Hierarchical Residual BiLSTM (HR-BiLSTM)** framework: **deep BiLSTMs**, **hierarchical matching** between question and relation representations, and **residual learning**. In the KBQA pipeline, they also use an existing **entity linker** plus a two-step **relation detection** process to re-rank entities and then generate the final query.",
+      "gold_answers": [
+        "break the relation names into word sequences,  relation-level and word-level relation representations, bidirectional LSTMs (BiLSTMs),  residual learning method",
+        "break the relation names into word sequences for question-relation matching, build both relation-level and word-level relation representations, use deep bidirectional LSTMs (BiLSTMs) to learn different levels of question representations, residual learning method for sequence matching, a simple KBQA implementation composed of two-step relation detection"
+      ]
+    },
+    {
+      "question_id": "dd76130ec5fac477123fe8880472d03fbafddef6",
+      "question": "What is the state of the art described in the paper?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": false,
+      "f1": 0.0,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "The paper says the **state of the art** in multi-party conversational systems is still mostly **rule-based**, with newer **data-oriented** methods like **RNNs**, **LSTMs**, **Memory Networks**, and other neural approaches used for context and response generation. It also notes that existing work is weak on **goal-oriented** and **multi-party** settings, and that most approaches for context reasoning rely on **rules, logic, and knowledge bases**.",
+      "gold_answers": [
+        "ELIZA,  PARRY, A.L.I.C.E., Cleverbot"
+      ]
+    },
+    {
+      "question_id": "d859cc37799a508bbbe4270ed291ca6394afce2c",
+      "question": "How are prominent topics idenified in Dabiq and Rumiyah?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.39999999999999997,
+      "claims_total": 4,
+      "claims_supported": 4,
+      "answer": "Prominent topics are identified by applying **topic modeling** to the women-related articles in Dabiq and Rumiyah, then choosing the topics with the best **coherence**; in this study, the authors present only the **NMF** results because LDA performed worse.",
+      "gold_answers": [
+        "LDA, non-negative matrix factorization (NMF)",
+        "Using NMF based topic modeling and their coherence prominent topics are identified"
+      ]
+    },
+    {
+      "question_id": "2c947447d81252397839d58c75ebcc71b34379b5",
+      "question": "On what Text-Based Games are experiments performed?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.3636363636363636,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "The experiments are performed on **CoinCollector** and **CookingWorld** text-based games.",
+      "gold_answers": [
+        "CoinCollector , CookingWorld ",
+        "CoinCollector, CookingWorld"
+      ]
+    },
+    {
+      "question_id": "88e5d37617e14d6976cc602a168332fc23644f19",
+      "question": "What are two datasets model is applied to?",
+      "answerable": true,
+      "refused": false,
+      "judge_correct": true,
+      "f1": 0.4,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The model is applied to the **Wikipedia** conversations dataset and the **Reddit ChangeMyView (CMV)** dataset.",
+      "gold_answers": [
+        " `Conversations Gone Awry' dataset, subreddit ChangeMyView",
+        "An expanded version of the existing 'Conversations Gone Awry' dataset and the ChangeMyView dataset, a subreddit whose only annotation is whether the conversation required action by the Reddit moderators. "
+      ]
+    },
+    {
+      "question_id": "ffde866b1203a01580eb33237a0bb9da71c75ecf",
+      "question": "How big is Augmented LibriSpeech dataset?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "2e37e681942e28b5b05639baaff4cd5129adb5fb",
+      "question": "How large are the textual descriptions of entities?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They are **variable-length** text descriptions, which the model encodes into a fixed-length vector.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "ceb4bac1f6c506b5dab37607354530faee02ccac",
+      "question": "What is the performance reported for the best models in the VLSP 2018 and VLSP 2019 challenges?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "The best reported results were **4.85% WER** for **VLSP 2018** and **15.09% WER** for **VLSP 2019**.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "6415f38a06c2f99e8627e8ba6251aa4b364ade2d",
+      "question": "What are the languages represented in the DSL datasets? ",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "c34e80fbbfda0f1786d3b00e06cef5ada78a3f3c",
+      "question": "Can their indexing-based method be applied to create other QA datasets in other domains, and not just Wikipedia?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "1eef2d2c296fdd10b08bf7b4ff7792cccf177d3b",
+      "question": "What features are used?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 10,
+      "claims_supported": 10,
+      "answer": "The study uses **TF-IDF features** as the main feature representation, with some reports also analyzed using **LDA** for topic grouping of extracted keywords.\n- Reports are preprocessed: lowercased, non-alphanumeric characters removed, stopwords removed, common bigrams joined, and very rare/very common words filtered out.\n- Each report is turned into a sparse **TF-IDF vector** from the vocabulary of preprocessed training reports.\n- For keyword highlighting, the top **50** words by TF-IDF weight are extracted and then grouped with **LDA**.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "ee2ad0ab64579cffb60853db6a8c0f971d7cf0ff",
+      "question": "who transcribed the corpus?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 1,
+      "claims_supported": 0,
+      "answer": "The corpus was transcribed automatically using a trained **Grapheme-to-Phoneme (G2P)** system.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "27cf16bc9ef71761b9df6217f00f39f21130ce15",
+      "question": "Are humans and machine learning systems fooled by the same kinds of illusions?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "Not exactly: they can be vulnerable in similar ways, but the sources say human illusions are not the same as ML adversarial examples. The paper explicitly notes that **illusionable instances for humans are similar to adversarial examples for ML systems**, but also that McGurk-style human illusions are **not the human analog** of ML adversarial examples because they arise from different perceptual mechanisms.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "b80a3fbeb49a8968e149955bdcf199556478eeff",
+      "question": "How does this approach compares to the state-of-the-art results on these tasks?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "b7c3f3942a07c118e57130bc4c3ec4adc431d725",
+      "question": "What did the best systems use for their model?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They used a **pre-trained language model** based on **ULMFiT**, specifically an **AWD_LSTM** with **QRNN** units.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "bfbd6040cb95b179118557352e8e3899ef25c525",
+      "question": "Are there elements, other than pitch, that can potentially result in out of key converted singing?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "ce6a3ca102a5ee62e86fc7def3b20b1f10d1eb25",
+      "question": "Do they report results only on English data?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "627b8d7b5b985394428c974aca5ba0c1bbbba377",
+      "question": "how many humans evaluated the results?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "04bde1d2b445f971e97bb46ade2d0290981c7a32",
+      "question": "What is the meta knowledge specifically?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The **meta knowledge** is the shared **general compositional knowledge** the meta network learns across samples, such as common **syntactic/semantic patterns** and rules for composing phrases.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "4e748cb2b5e74d905d9b24b53be6cfdf326e8054",
+      "question": "What traditional linguistics features did they use?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 9,
+      "claims_supported": 9,
+      "answer": "They used traditional **textual/linguistic features** like **unigrams**, **pragmatic features**, **stylistic patterns**, **situational disparity patterns**, **hashtag interpretations**, and features for **lexical**, **implicit incongruity**, and **explicit incongruity**; they also added **readability** and **word count**. ",
+      "gold_answers": []
+    },
+    {
+      "question_id": "4d7ff4e5d06902de85b0e9a364dc455196d06a7d",
+      "question": "Which representation learning architecture do they adopt?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They do not adopt one single architecture; they survey models using **average-of-word-vectors**, **convolutional**, and **recurrent** architectures.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "d93c0e78a3fe890cd534a11276e934be68583f4b",
+      "question": "what age range is in the data?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "902b3123aec0f3a39319ffa9d05ab8e08a2eb567",
+      "question": "What is the algorithm used to create word embeddings?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 1,
+      "claims_supported": 0,
+      "answer": "The word embeddings are learned with **skip-gram with negative sampling (SGNS)**.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "63b92dcc701ec77fdb3355ede5d37d2fbf057bcc",
+      "question": "What applicability of their approach is demonstrated by the authors?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They demonstrate that their approach can generate **Shakespeare-style prose for a given painting** by combining an image-to-poem model with a text style-transfer model.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "44497509fdf5e87cff05cdcbe254fbd288d857ad",
+      "question": "By how much do they improve the efficacy of the attention mechanism?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "fb2b536dc8e442dffab408db992b971e86548158",
+      "question": "What is the interannotator agreement for the human evaluation?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "b2ecfd5480a2a4be98730e2d646dfb84daedab17",
+      "question": "What does the TextWorld ACG dataset contain?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "8e12b5c459fa963b3e549deadb864c244879fe82",
+      "question": "How many layers does their model have?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "Their model has 3 main layers: an **LSTM** layer, an **attention** layer, and a **softmax** layer.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "206739417251064b910ae9e5ff096e867ee10fb8",
+      "question": "What argumentation phenomena encounter in actual data are now accounted for by this work?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 7,
+      "claims_supported": 5,
+      "answer": "It accounts for real-data phenomena like **implicit claims**, **rarely repeated explicit claims**, **purely pathos-based reasons**, and other nonstandard forms such as **fallacious argumentation**, **narratives**, and **direct/indirect speech** that occur in user-generated Web discourse.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "596aede2b311deb8cb0a82d2e7de314ef6e83e4e",
+      "question": "How many GPUs are used for the training of SBERT?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "22732cb9476e521452bf0538f3fdb94cf3867651",
+      "question": "What kind of stylistic features are obtained?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 1,
+      "claims_supported": 1,
+      "answer": "They are **stylistic/pragmatic features** like **emoticons** and **laughter expressions** such as “lol.”",
+      "gold_answers": []
+    },
+    {
+      "question_id": "f3c204723da53c7c8ef4dc1018ffbee545e81056",
+      "question": "Do they report results only on English data?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "312e9cc11b9036a6324bdcb64eca6814053ffa17",
+      "question": "What is the reported agreement for the annotation?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "a32c792a0cef03218bf66322245677fc2d5e5a31",
+      "question": "How does their parallel data differ in terms of style?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "Their parallel data spans **different styles**: OpenSubtitles is more **informal**, while Europarl and JRC-Acquis are more **formal**; the paper says these corpora should have enough stylistic difference for training.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "a66a275a817f980c36e0b67d2e00bd823f63abf8",
+      "question": "How do they measure style transfer success?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "They measured it with human evaluation: evaluators judged whether the output was more formal, more informal, or unchanged, and the results were summarized with an average score and RMSE against the desired direction. They also checked fluency, meaning preservation, and whether the sentence actually changed.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "45be665a4504f0c7f458cf3f75a95d5a75eefd42",
+      "question": "What is the size of bioScope corpus?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The paper gives **BioScope Abstracts** as 11,871 sentences and **BioScope Full Papers** as 2,670 sentences, for a total of **14,541 sentences** across those two subcorpora.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "e438445cf823893c841b2bc26cdce32ccc3f5cbe",
+      "question": "Which fonts are the best indicators of high quality?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "0101ebfbaba75fd47868ad0c796ac44ebc19c566",
+      "question": "How do they split text to obtain sentence levels?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "0767ca8ff1424f7a811222ca108a33b6411aaa8a",
+      "question": "What is the performance of their method?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 2,
+      "answer": "Their method performs well: on the proxy report section, all of their methods outperform the previous AMR-based method, and their best model beats the **Lead-1-AMR** baseline by **0.3 ROUGE-1** points.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "71e4ba4e87e6596aeca187127c0d088df6570c57",
+      "question": "What evaluations methods do they take?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 6,
+      "claims_supported": 6,
+      "answer": "They use mostly **manual analysis** plus a few simple text-structure checks: they inspect images/descriptions in a browser tool, tag descriptions with **part-of-speech** info, build a **coreference graph** from Flickr30K Entities, cluster it with **Louvain** to study referring expressions, and manually count/compare how often markers like **black/white/asian** appear in baby descriptions.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "7d483077ed7f2f504d59f4fc2f162741fa5ac23b",
+      "question": "How do co-purchase patterns vary across seasons?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "89497e93980ab6d8c34a6d95ebf8c1e1d98ba43f",
+      "question": "What kind of out-of-domain data?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "6c96e910bd98c9fd58ba2050f99b9c9bac69840a",
+      "question": "how many training samples do you have for training?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 1,
+      "claims_supported": 0,
+      "answer": "They had **822,040 unique questions** available as training data.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "8db6f8714bda7f3781b4fbde5ebb3794f2a60cfe",
+      "question": "How big is English poem description of the painting dataset?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "c262d3d1c5a8b6fef6b594d5eee86bc2b09e3baf",
+      "question": "Is the discriminator's reward made available at each step to the generator?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "No. In ARAML, the generator is trained on samples from a stationary distribution and these samples are weighted by the discriminator’s rewards, rather than getting reward leaked at every generation step.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "63488da6c7aff9e374561a24ba224e9ce7f65e40",
+      "question": "When is this paper published?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "5152b78f5dfee26f1b13f221c1405ffa9b9ba3a4",
+      "question": "What is their ROUGE score?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The second, third, and fourth ranked summaries have average ROUGE scores of **57.5%**, **57.2%**, and **57.1%**, respectively.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "de0b650022ad8693465242ded169313419eed7d9",
+      "question": "Does their framework automatically optimize for hyperparameters?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "No—these sources say their framework reduces the need for multiple separate systems and different hyperparameters, but they do not say it automatically optimizes hyperparameters.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "6f024d4c952fbb53b6f8cf27020659aa4d9a6590",
+      "question": "What was the baseline?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The baseline was a **late fusion encoder** with **frozen GloVe embeddings** and concatenated history.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "7784d321ccc64db5141113b6783e4ba92fdd4b20",
+      "question": "what are the state of the art methods?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 7,
+      "claims_supported": 3,
+      "answer": "The sources point to **neural grammar-induction methods** as the state of the art, especially **neural PCFG / compound PCFG**, which outperforms prior baselines, plus recent methods like **PRPN**, **ON**, **recursive autoencoders with inside-outside**, and **unsupervised RNNG / URNNG**.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "3fff37b9f68697d080dbd9d9008a63907137644e",
+      "question": "How do their results compare to state-of-the-art?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 5,
+      "claims_supported": 5,
+      "answer": "Their **RKS** results outperform the reported state-of-the-art in the paper: the best shared-task team had an **F1-score of 82.9%**, while the proposed method reports **90.58% accuracy** with Google USE features and **99.53% accuracy** with FastText features, which the authors call a benchmarking result.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "007b13f05d234d37966d1aa7d85b5fd78564ff45",
+      "question": "Do the errors of the model reflect linguistic similarity between different L1s?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "b1a068c1050e2bed12d5c9550c73e59cd5b1f78d",
+      "question": "what accents are present in the corpus?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 3,
+      "answer": "The corpus contains **Persian** and **English** speech; the sources also mention **dialects**, but they do not list specific accents.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "1c0ba6958da09411deded4a14dfea5be55687619",
+      "question": "How many annotators participated?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "63c3550c6fb42f41a0c93133e9fca12ac00df9b3",
+      "question": "Is it possible to convert a cloze-style questions to a naturally-looking questions?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "31101dc9937f108e27e08a5f34be44f0090b8b6b",
+      "question": "What metric is used to evaluate PolyReponse system?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "PolyResponse uses a **scaled cosine similarity** score, computed as the similarity between the context and a candidate reply/photo.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "a8c862d8c5da3f060eedf3395a3d0a97fd8a12d8",
+      "question": "Which languages do they evaluate on?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "e86130c5b9ab28f0ec539c2bed1b1ae9efb99b7d",
+      "question": "What is the size of SFU Review corpus?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "f903396d943541a8cc65edefb04ca37814ed30dd",
+      "question": "What dataset do they use for analysis?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 3,
+      "claims_supported": 1,
+      "answer": "They use **born-digital social media data**, especially **Twitter** and, in one example, **Reddit**.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "003d6f9722ddc2ee13e879fefafc315fb8e87cb9",
+      "question": "What does a node in the network approach repesent?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "A node represents a **state** (more precisely, a state’s **vertex-layer** in the multilayer network).",
+      "gold_answers": []
+    },
+    {
+      "question_id": "c9b8d3858c112859eabee54248b874331c48f71b",
+      "question": "What type of inflections are considered?",
+      "answerable": false,
+      "refused": false,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 2,
+      "claims_supported": 2,
+      "answer": "They consider **morphological reinflection**—generating the correct inflected word form from a lemma and its context.",
+      "gold_answers": []
+    },
+    {
+      "question_id": "252a645af9876241fb166e5822992ce17fec6eb6",
+      "question": "What is the average length of the title text?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "67ec8ef85844e01746c13627090dc2706bb2a4f3",
+      "question": "Why do they experiment with RNNs instead of transformers for this task?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "cb196725edc9cdb2c54b72364f3bbf7c76471490",
+      "question": "Do they report results only on English data?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    },
+    {
+      "question_id": "975e60535724f4149c7488699a199ba2920a062c",
+      "question": "What background do they have?",
+      "answerable": false,
+      "refused": true,
+      "judge_correct": null,
+      "f1": null,
+      "claims_total": 0,
+      "claims_supported": 0,
+      "answer": "",
+      "gold_answers": []
+    }
+  ]
+}

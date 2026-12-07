@@ -1,0 +1,53 @@
+{
+  "note": "Search only, QASPER validation, 892 questions, parts with headers, hybrid search with re-rank vote. '+next'/'+both': each found part is followed by the part after it / before and after it in the paper. all_evidence: share of questions where the parts hold every evidence paragraph of one annotator.",
+  "summary": {
+    "top8": {
+      "questions": 892,
+      "hit": 0.898,
+      "evidence_recall": 0.857,
+      "all_evidence": 0.813,
+      "mean_parts": 8.0,
+      "mean_chars": 7726
+    },
+    "top12": {
+      "questions": 892,
+      "hit": 0.95,
+      "evidence_recall": 0.919,
+      "all_evidence": 0.885,
+      "mean_parts": 11.92,
+      "mean_chars": 11491
+    },
+    "top16": {
+      "questions": 892,
+      "hit": 0.975,
+      "evidence_recall": 0.953,
+      "all_evidence": 0.924,
+      "mean_parts": 15.61,
+      "mean_chars": 15022
+    },
+    "top8+next": {
+      "questions": 892,
+      "hit": 0.939,
+      "evidence_recall": 0.909,
+      "all_evidence": 0.871,
+      "mean_parts": 12.18,
+      "mean_chars": 11617
+    },
+    "top8+both": {
+      "questions": 892,
+      "hit": 0.962,
+      "evidence_recall": 0.938,
+      "all_evidence": 0.906,
+      "mean_parts": 15.28,
+      "mean_chars": 14589
+    },
+    "top5+both": {
+      "questions": 892,
+      "hit": 0.901,
+      "evidence_recall": 0.869,
+      "all_evidence": 0.83,
+      "mean_parts": 10.94,
+      "mean_chars": 10449
+    }
+  }
+}

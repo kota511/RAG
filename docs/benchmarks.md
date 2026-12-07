@@ -191,6 +191,28 @@ sources are sufficient, then answers from the quotes.
   `docs/research/answer_prompt_test.patch` (A, B) and
   `docs/research/answer_quote_first_test.patch` (C).
 
+**More parts test (2026-12-07).** Does the model get more evidence with more
+parts, or with the parts next to each found part? Search only, 892 questions:
+
+| Parts for the model | Mean parts | Questions with all the evidence |
+|---|---|---|
+| Top 8 (the app) | 8.0 | 81.3% |
+| Top 12 | 11.9 | 88.5% |
+| Top 8, each with the next part | 12.2 | 87.1% |
+| Top 16 | 15.6 | 92.4% |
+| Top 8, each with the part before and after | 15.3 | 90.6% |
+
+- More parts by rank beat neighbour parts at the same size.
+- Answers with 16 parts, same 260 questions: judged correct 77.5% (155; 15
+  better, 10 worse than 8 parts, sign test p = 0.42), faithfulness 94.2% (619
+  of 657), unanswerable refused 48.3% (29), refused by mistake 6.0% (12).
+- The gain is inside the noise, faithfulness falls, and each answer reads
+  twice the text. The rule set before the run asked for 8 or more answers
+  better and faithfulness of 95% or more, so the app keeps 8 parts.
+- Limit: these papers are short, so 16 parts is a large share of one paper.
+  Reports: `benchmark_results/qasper_more_parts.json` and
+  `answer_quality_v5.json`.
+
 Not measured: if each citation points to the part that supports it; tables
 and figures; a judge from another company (both models are OpenAI); subjects
 other than NLP papers.
