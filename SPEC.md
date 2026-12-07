@@ -565,7 +565,9 @@ tested with no API calls in `tests/test_answer_quality.py`):
   `ANSWER_MODEL`. `--answerable` (200), `--unanswerable` (100), `--seed`,
   `--output`, `--labels`. The saved report has the settings, both model
   names, the summary and every row. Paid run: ask the owner first.
-- 24.31 After the paid run the README has an "Answer quality" part with each
+- 24.31 After the paid run `docs/benchmarks.md` (linked from the README, which
+  shows the main numbers; moved there on 2026-12-07, the owner asked for a
+  short README) has an "Answer quality" part with each
   number, its interval, n, both model names, the judge agreement with the
   owner's marks, and what is not measured (citation support; tables and
   figures; a judge of the same company as the answer model).
@@ -741,7 +743,7 @@ nothing new stored):
   on simulated questions (a stated memory model with a difficulty for each
   question, fixed seed, no API calls) and prints and saves, for each rule:
   reviews per question over 180 days and the mean chance of recall at review
-  time. Its pure parts have tests. The README reports the numbers as they
+  time. Its pure parts have tests. `docs/benchmarks.md` reports the numbers as they
   come out, with the model's assumptions, also when the new rule is not better.
   Interface: `recall(days, half_life)` = 0.5 ** (days / half_life) (1.0 at
   0 days, 0.5 after one half-life). `old_ladder_days(scores)` is the removed

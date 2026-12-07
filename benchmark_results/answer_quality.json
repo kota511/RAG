@@ -3708,5 +3708,13 @@
       "answer": "They are **political scientists**.",
       "gold_answers": []
     }
-  ]
+  ],
+  "judge_agreement": {
+    "count": 53,
+    "n": 60,
+    "rate": 0.8833333333333333,
+    "low": 0.7782097940014187,
+    "high": 0.9423235259654995,
+    "agree": 53
+  }
 }
