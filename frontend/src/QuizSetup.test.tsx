@@ -39,7 +39,7 @@ function fakeServer(routes: Record<string, Reply | ((body: unknown) => Reply)>) 
 async function openSetup(documents: unknown[], progressRows: unknown[] = []) {
   const calls = fakeServer({
     "GET /account": { body: ACCOUNT }, "GET /documents": { body: documents }, "GET /chat": { body: [] }, "GET /progress": { body: progressRows },
-    "POST /quiz": { body: { questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
+    "POST /quiz": { body: { quiz_id: "quiz-1", questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Practice quiz" }));

@@ -1,0 +1,29 @@
+diff --git a/app/answers.py b/app/answers.py
+index 1b165d7..68e0141 100644
+--- a/app/answers.py
++++ b/app/answers.py
+@@ -15,6 +15,9 @@ If the sources do not support an answer, set has_sufficient_context to false,
+ return an empty answer, and return no cited chunk IDs.
+ If the sources support an answer, set has_sufficient_context to true, answer
+ concisely, and cite only the chunk IDs that directly support the answer.
++Every statement in the answer must be stated in the sources.
++Do not add a fact from your own knowledge, even when it is true.
++Do not conclude more than the sources say.
+ Format for a student reading on a phone: start with a one-sentence answer;
+ use a short "-" list or a "1." list for several points; mark a few key terms
+ with **bold**; no headings, no tables, no other Markdown.
+diff --git a/tests/test_answers.py b/tests/test_answers.py
+index 936f282..69ee210 100644
+--- a/tests/test_answers.py
++++ b/tests/test_answers.py
+@@ -73,3 +73,10 @@ def test_returns_none_without_parsed_output(
+     )
+ 
+     assert result is None
++
++
++def test_prompt_forbids_a_statement_that_the_sources_do_not_state() -> None:
++    """A true fact from the model's own knowledge is still not allowed in an answer."""
++    assert "Every statement in the answer must be stated in the sources" in ANSWER_INSTRUCTIONS
++    assert "even when it is true" in ANSWER_INSTRUCTIONS
++    assert "Do not conclude more than the sources say" in ANSWER_INSTRUCTIONS

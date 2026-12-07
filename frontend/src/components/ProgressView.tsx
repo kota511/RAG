@@ -1,8 +1,10 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api";
 import { percent, plural, typeLabel } from "../format";
-import { useLibrary } from "../library";
+import { moduleQuery, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
-import type { ProgressItem } from "../types";
+import type { Calibration, ProgressItem } from "../types";
+import { CONFIDENCE_LABELS } from "./GradingCard";
 import { RefreshIcon } from "./Icons";
 import { PageHeader } from "./PageHeader";
 
@@ -77,11 +79,50 @@ function SourceProgress({ row }: { row: ProgressItem }) {
   );
 }
 
+function ConfidencePart({ data }: { data: Calibration }) {
+  const rated = data.levels.filter((level) => level.count > 0);
+  return (
+    <section className="panel-card p-6" aria-labelledby="confidence-title">
+      <h2 id="confidence-title" className="font-display text-xl font-bold text-white">Confidence</h2>
+      {!rated.length ? (
+        <p className="mt-3 text-sm text-slate-300">Rate how sure you are when you answer, and your results show here.</p>
+      ) : (
+        <>
+          <ul className="mt-3 space-y-1 text-sm text-slate-200">
+            {rated.map((level) => (
+              <li key={level.confidence}>
+                {CONFIDENCE_LABELS[level.confidence]}: {Math.round(level.correct / level.count * 100)}% correct ({level.correct} of {level.count})
+              </li>
+            ))}
+          </ul>
+          <h3 className="caps mt-5">Sure, but wrong</h3>
+          {data.sure_but_wrong.length ? (
+            <ul className="mt-2 space-y-1.5 text-sm text-slate-200">
+              {data.sure_but_wrong.map((item, i) => <li key={i}>{item.question}</li>)}
+            </ul>
+          ) : <p className="mt-2 text-sm text-slate-300">No such answers.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ProgressView() {
   const { progress, dueCount, loadProgress } = useLibrary();
+  const { modules, moduleId } = useModules();
+  const moduleName = modules.find((item) => item.module_id === moduleId)?.name;
   const task = useTask();
   const load = useCallback(() => task.run("Loading…", loadProgress), [task.run, loadProgress]);
-  useEffect(() => { load(); }, [load]);  // fresh numbers each time the view opens
+  const [calibration, setCalibration] = useState<Calibration | null>(null);
+  // A failed request only hides the Confidence part; the rest of Progress stays.
+  const requests = useRef(0);  // a reply to an older request must not replace a newer one
+  const loadCalibration = useCallback(() => {
+    const mine = ++requests.current;
+    api<Calibration>("GET", `/calibration${moduleQuery(moduleId, true)}`).then(
+      (reply) => { if (mine === requests.current) setCalibration(reply); },
+      () => { if (mine === requests.current) setCalibration(null); });
+  }, [moduleId]);
+  useEffect(() => { load(); loadCalibration(); }, [load, loadCalibration]);  // fresh numbers each time the view opens
   const answered = progress.reduce((sum, row) => sum + row.questions_mastered + row.questions_to_review, 0);
   const correct = progress.reduce((sum, row) => sum + row.questions_mastered, 0);
   const tiles: [string, number | string, string][] = [
@@ -92,8 +133,8 @@ export function ProgressView() {
   return (
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="progress-title">
       <PageHeader title="Progress"
-        actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
-        Coverage: the parts of a source you were quizzed on. Mastery: how much of it you answered correctly.
+        actions={<button type="button" className="btn-secondary" onClick={() => { load(); loadCalibration(); }} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
+        {moduleName && `Module: ${moduleName}. `}Coverage: the parts of a source you were quizzed on. Mastery: how much of it you answered correctly.
       </PageHeader>
       <div className="max-w-5xl space-y-6 px-6 py-6 sm:px-8">
         <Status status={task.status} />
@@ -105,6 +146,7 @@ export function ProgressView() {
             </div>
           ))}
         </div>
+        {calibration && <ConfidencePart data={calibration} />}
         {progress.map((row) => <SourceProgress key={row.document_id} row={row} />)}
         {!progress.length && !task.status && <p className="panel-card px-5 py-4 text-sm text-slate-300">No quiz answers yet. Start a practice quiz from the knowledge base.</p>}
       </div>

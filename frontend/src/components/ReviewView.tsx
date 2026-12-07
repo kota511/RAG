@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { GRADE_LABELS, inDays, plural } from "../format";
-import { documentName, useLibrary } from "../library";
+import { documentName, moduleQuery, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { DueResponse, ReviewItem, Score } from "../types";
 import { GradingCard, PointList, ScoreBadge } from "./GradingCard";
@@ -45,16 +45,19 @@ function DueCard({ item }: { item: ReviewItem }) {
 const HISTORY_LIMIT = 200;  // the most the server gives
 const cardKey = (item: ReviewItem) => `${item.chunk_id}-${item.question}-${item.attempted_at}`;
 const FILTERS: [string, Score | null][] = [["All", null], [GRADE_LABELS[2], 2], [GRADE_LABELS[1], 1], [GRADE_LABELS[0], 0]];
+const TABS = [["due", "Due now"], ["all", "All answered"]] as const;
 const toggleClass = (on: boolean) =>
   `rounded-lg px-3 py-1.5 text-sm font-semibold ${on ? "bg-ink-700 text-white" : "text-slate-400 hover:text-white"}`;
 
 /** Spaced repetition: questions whose next review time has come. */
-export function ReviewView() {
+export function ReviewView({ active }: { active: boolean }) {
   const [due, setDue] = useState<DueResponse | null>(null);
   const [tab, setTab] = useState<"due" | "all">("due");
   const [score, setScore] = useState<Score | null>(null);
   const [history, setHistory] = useState<ReviewItem[] | null>(null);
   const { dueCount, loadProgress } = useLibrary();
+  const { modules, moduleId } = useModules();
+  const moduleName = modules.find((item) => item.module_id === moduleId)?.name;
   const task = useTask();
   const requests = useRef(0);  // a reply to an older request must not replace a newer list
   const load = useCallback(
@@ -62,22 +65,28 @@ export function ReviewView() {
       const mine = ++requests.current;
       loadProgress().catch(() => null);  // keeps the header and nav count current
       if (tab === "due") {
-        const reply = await api<DueResponse>("GET", "/due?limit=50");
+        const reply = await api<DueResponse>("GET", `/due?limit=50${moduleQuery(moduleId)}`);
         if (mine === requests.current) setDue(reply);
       } else {
-        const reply = await api<ReviewItem[]>("GET", `/history?limit=${HISTORY_LIMIT}${score === null ? "" : `&score=${score}`}`);
+        const reply = await api<ReviewItem[]>("GET", `/history?limit=${HISTORY_LIMIT}${score === null ? "" : `&score=${score}`}${moduleQuery(moduleId)}`);
         if (mine === requests.current) setHistory(reply);
       }
     }),
-    [task.run, loadProgress, tab, score],
+    [task.run, loadProgress, tab, score, moduleId],
   );
   useEffect(() => { load(); }, [load]);
+  // Back from another view (the view stays mounted, hidden): load again, so a quiz done meanwhile shows.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) load();
+    wasActive.current = active;
+  }, [active, load]);
 
   return (
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="review-title">
       <PageHeader title="Review"
         actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
-        {tab === "all" ? "Every question you answered, newest first."
+        {moduleName && `Module: ${moduleName}. `}{tab === "all" ? "Every question you answered, newest first."
           : dueCount === null ? "Questions due for another try."
           : dueCount ? `${plural(dueCount, "question")} due now. Correct answers come back later, wrong ones sooner.`
           : "Nothing due now."}
@@ -85,9 +94,17 @@ export function ReviewView() {
       <div className="max-w-4xl space-y-3 px-6 py-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="tablist" aria-label="Review lists" className="flex gap-1 rounded-xl border border-ink-600 bg-ink-800 p-1">
-            {([["due", "Due now"], ["all", "All answered"]] as const).map(([value, label]) => (
-              <button key={value} type="button" role="tab" aria-selected={tab === value}
-                className={toggleClass(tab === value)} onClick={() => setTab(value)}>{label}</button>
+            {TABS.map(([value, label], index) => (
+              <button key={value} type="button" role="tab" aria-selected={tab === value} tabIndex={tab === value ? 0 : -1}
+                className={toggleClass(tab === value)} onClick={() => setTab(value)}
+                onKeyDown={(event) => {
+                  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  const next = (index + step + TABS.length) % TABS.length;
+                  setTab(TABS[next][0]);
+                  (event.currentTarget.parentElement?.children[next] as HTMLElement).focus();
+                }}>{label}</button>
             ))}
           </div>
           {tab === "all" && (

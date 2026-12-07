@@ -38,14 +38,15 @@ export const ChatIcon = icon(["M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21
 export const ChartIcon = icon(["M3 3v18h18", "M18 17V9", "M13 17V5", "M8 17v-3"]);
 export const UploadIcon = icon(["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m17 8-5-5-5 5", "M12 3v12"]);
 
-/** 習 (to learn) = 羽, two wings with their ticks, over a base line: a young bird practising flight. */
 export function Logo({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#00D1FF" strokeWidth={2}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 4h7v8.5c0 1.4-.8 2.2-2.2 2.2" /><path d="M5 7.5l2 1.3" /><path d="M5 10.8l2 1.3" />
-      <path d="M14 4h7v8.5c0 1.4-.8 2.2-2.2 2.2" /><path d="M16 7.5l2 1.3" /><path d="M16 10.8l2 1.3" />
-      <path d="M4 19.5h16" stroke="#33DAFF" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <g transform="translate(0 -1.4)">
+        <path fill="#00D1FF" d="M11.2 19.6C6.4 19.3 3.3 16.2 3 10.8c3.5.2 6.1 1.6 8.2 4.2z" />
+        <path fill="#33DAFF" d="M12.8 19.6c4.8-.3 7.9-3.4 8.2-8.8-3.5.2-6.1 1.6-8.2 4.2z" />
+        <path fill="#00D1FF" opacity={0.55} d="M11.2 13.2C9.9 10.3 8 8.4 5.6 7.2c.2 1.2.5 2.2.9 3.1 1.7.6 3.3 1.5 4.7 2.9z" />
+        <path fill="#33DAFF" opacity={0.55} d="M12.8 13.2c1.3-2.9 3.2-4.8 5.6-6-.2 1.2-.5 2.2-.9 3.1-1.7.6-3.3 1.5-4.7 2.9z" />
+      </g>
     </svg>
   );
 }

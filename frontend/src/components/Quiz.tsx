@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
 import { percent } from "../format";
-import { documentName, useLibrary } from "../library";
+import { documentName, inModule, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
-import type { QuizDepth, QuizItem, QuizMode, Score } from "../types";
+import type { QuizDepth, QuizItem, QuizMode, QuizResult, Score } from "../types";
 import { Evidence, GRADE_LOOK, GradingCard, ScoreBadge } from "./GradingCard";
 import { CloseIcon, PlayIcon, RetryIcon } from "./Icons";
 
@@ -19,11 +19,12 @@ const WHY_OFF = {
   weak: "No wrong or partly right answers yet.",
 } as const;
 
-const DEPTHS: { value: QuizDepth; label: string }[] = [
+const DEPTHS: { value: QuizDepth; label: string; hint?: string }[] = [
   { value: "mixed", label: "Mixed" },
   { value: "facts", label: "Key facts" },
   { value: "why", label: "Why and how" },
   { value: "apply", label: "Apply it" },
+  { value: "explain", label: "Explain it back", hint: "Explain the idea in your own words. Longer answers." },
 ];
 
 // "full": one question per part the quiz uses (the server stops at 20 parts).
@@ -33,6 +34,9 @@ const MAX_QUIZ_SOURCES = 20;
 // The running quiz's answer box: the setup dialog focuses it after a quiz starts.
 const ANSWER_ID = "quiz-answer";
 
+// A topic list longer than this gets a search box.
+const MAX_UNSEARCHED_TOPICS = 8;
+
 const SIZES = [
   { value: "5", label: "Quick", count: "5 questions" },
   { value: "10", label: "Standard", count: "10 questions" },
@@ -40,13 +44,11 @@ const SIZES = [
 ];
 
 export interface Quiz {
-  id: number;
+  quizId: string;  // the server's id, also in the page address
   documentIds: string[];
   about: string;
   questions: QuizItem[];
 }
-
-let nextQuizId = 0;
 
 /** One choice in a grid of radio buttons, drawn as a tile. */
 function Choice({ name, checked, disabled = false, bare = false, onChange, children }: {
@@ -62,38 +64,55 @@ function Choice({ name, checked, disabled = false, bare = false, onChange, child
   );
 }
 
-/** A styled topic list (not a native select). Keys work on the button and on the list. */
+/** A styled topic list (not a native select), with a search box for a long list. Keys work on the button and on the list. */
 function TopicPicker({ topics, value, onPick }: { topics: string[]; value: string; onPick: (topic: string) => void }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [query, setQuery] = useState("");
+  const toggle = useRef<HTMLButtonElement>(null);
+  const withSearch = topics.length > MAX_UNSEARCHED_TOPICS;
+  const shown = topics.filter((title) => title.toLowerCase().includes(query.toLowerCase()));
+  function close() {
+    setOpen(false);
+    setQuery("");
+    toggle.current?.focus();  // the search box that had the focus is gone
+  }
   function pick(topic: string) {
     onPick(topic);
-    setOpen(false);
+    close();
   }
   function onKeyDown(event: KeyboardEvent) {
     if (!open) return;  // closed: the button opens with a normal click
     const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (move) setActive((active + move + topics.length) % topics.length);
-    else if (event.key === "Enter" || event.key === " ") pick(topics[active]);
-    else if (event.key === "Escape") setOpen(false);  // the cancelled key keeps the modal dialog open
+    if (move) setActive(shown.length ? (active + move + shown.length) % shown.length : 0);
+    else if (event.key === "Enter" || (event.key === " " && !withSearch)) { if (shown.length) pick(shown[active]); }  // Enter must not submit the form
+    else if (event.key === "Escape") close();  // the cancelled key keeps the modal dialog open
     else return;
     event.preventDefault();
   }
   return (
     <div className="relative mt-2" onKeyDown={onKeyDown}>
-      <button type="button" className="field flex items-center justify-between text-left" aria-haspopup="listbox" aria-expanded={open}
-        onClick={() => { setActive(Math.max(0, topics.indexOf(value))); setOpen(!open); }}>
+      <button ref={toggle} type="button" className="field flex items-center justify-between text-left" aria-haspopup="listbox" aria-expanded={open}
+        onClick={() => { setActive(Math.max(0, topics.indexOf(value))); setQuery(""); setOpen(!open); }}>
         <span className="truncate">{value}</span><span aria-hidden="true">▾</span>
       </button>
       {open && (
-        <ul role="listbox" aria-label="Topic" className="panel-card absolute z-10 mt-1 max-h-48 w-full overflow-y-auto p-1">
-          {topics.map((title, i) => (
-            <li key={title} role="option" aria-selected={title === value} onClick={() => pick(title)}
-              className={`flex min-h-11 cursor-pointer items-center rounded-md px-3 py-2.5 text-sm text-slate-200 ${i === active ? "bg-ink-700" : ""} ${title === value ? "font-semibold text-white" : ""}`}>
-              {title}
-            </li>
-          ))}
-        </ul>
+        <div className="panel-card absolute z-10 mt-1 w-full p-1">
+          {withSearch && (
+            <input type="search" autoFocus aria-label="Search topics" placeholder="Search topics" className="field mb-1" value={query}
+              onChange={(event) => { setQuery(event.target.value); setActive(0); }} />
+          )}
+          {shown.length ? (
+            <ul role="listbox" aria-label="Topic" className="max-h-48 overflow-y-auto">
+              {shown.map((title, i) => (
+                <li key={title} role="option" aria-selected={title === value} onClick={() => pick(title)}
+                  className={`flex min-h-11 cursor-pointer items-center rounded-md px-3 py-2.5 text-sm text-slate-200 ${i === active ? "bg-ink-700" : ""} ${title === value ? "font-semibold text-white" : ""}`}>
+                  {title}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-3 py-2.5 text-sm text-slate-400">No topic matches.</p>}
+        </div>
       )}
     </div>
   );
@@ -101,7 +120,9 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
 
 /** The "New practice quiz" dialog. */
 export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: () => void; onStart: (quiz: Quiz) => void }) {
-  const { documents, progress, reload } = useLibrary();
+  const { documents: all, progress, reload } = useLibrary();
+  const { moduleId } = useModules();
+  const documents = inModule(all, moduleId);
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState<string[] | null>(null);  // null: not touched yet, so the first source
   const [mode, setMode] = useState<QuizMode>("spread");
@@ -124,7 +145,8 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
   }, [open, task.clear]);
 
   // Keep the chosen sources valid when the list changes (first load, a delete).
-  const chosen = (picked ?? documents.slice(0, 1).map((item) => item.document_id))
+  useEffect(() => setPicked(null), [moduleId]);  // a new module starts with its own sources
+  const chosen = (picked ?? (moduleId ? documents : documents.slice(0, 1)).map((item) => item.document_id))
     .filter((id) => documents.some((item) => item.document_id === id));
   const single = chosen.length === 1 ? documents.find((item) => item.document_id === chosen[0]) : undefined;
   const topics = single?.topics ?? [];
@@ -147,7 +169,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
     if (!chosen.length || tooMany || task.busy) return;
     const startedAt = closes.current;
     task.run("Writing quiz questions…", async () => {
-      const result = await api<{ questions: QuizItem[] }>("POST", "/quiz", {
+      const result = await api<{ quiz_id: string; questions: QuizItem[] }>("POST", "/quiz", {
         document_ids: chosen,
         count: size === "full" ? null : Number(size),
         mode: effectiveMode,
@@ -157,7 +179,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
       if (startedAt !== closes.current) return;  // closed meanwhile: no quiz, no view change
       const about = topicMode ? shownTopic : MODES.find((item) => item.value === effectiveMode)!.label.toLowerCase();
       focusAnswer.current = true;
-      onStart({ id: nextQuizId++, documentIds: chosen, about, questions: result.questions });
+      onStart({ quizId: result.quiz_id, documentIds: chosen, about, questions: result.questions });
       reload();  // today's AI usage
     });
   }
@@ -217,6 +239,9 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
                 <Choice key={item.value} name="quiz-depth" checked={depth === item.value} onChange={() => setDepth(item.value)}>{item.label}</Choice>
               ))}
             </div>
+            {DEPTHS.find((item) => item.value === depth)!.hint && (
+              <p className="mt-2 text-xs text-slate-400">{DEPTHS.find((item) => item.value === depth)!.hint}</p>
+            )}
           </fieldset>
           <fieldset>
             <legend className="caps">Length</legend>
@@ -317,16 +342,38 @@ function ReviewedQuestion({ item, index, score, answer }: { item: QuizItem; inde
   );
 }
 
+/** The first question after `from` with no result; then the first one with none (a skipped one); `total` when all have one. */
+function nextOpen(results: (QuizResult | undefined)[], from: number, total: number) {
+  const open = (i: number) => !results[i];
+  for (let i = from + 1; i < total; i++) if (open(i)) return i;
+  for (let i = 0; i < total; i++) if (open(i)) return i;
+  return total;
+}
+
 /** A running quiz in the workspace: one question at a time, then the summary. */
 export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void; onNew: () => void }) {
   const { documents } = useLibrary();
-  const [round, setRound] = useState(0);  // "Retry the whole quiz" starts a new round
-  const [index, setIndex] = useState(0);
-  const [attempt, setAttempt] = useState(0);  // "Try again" on one question
-  const [scores, setScores] = useState<Score[]>([]);
-  const [answers, setAnswers] = useState<string[]>([]);
   const total = quiz.questions.length;
+  // A stored quiz brings its saved answers: it goes on at the first question with none.
+  const [start] = useState(() => {
+    const saved = quiz.questions.map((item) => item.result ?? undefined);
+    return { saved, first: nextOpen(saved, -1, total) };
+  });
+  const [round, setRound] = useState(0);  // "Retry the whole quiz" starts a new round
+  const [visit, setVisit] = useState(0);  // counts moves between questions: each move starts a fresh card
+  const [index, setIndex] = useState(start.first);
+  const [trail, setTrail] = useState<number[]>(() => Array.from({ length: start.first }, (_, i) => i));  // the questions "Previous" goes back through
+  const [retried, setRetried] = useState(false);  // "Try again" on one question
+  const [results, setResults] = useState<(QuizResult | undefined)[]>(start.saved);
   const names = quiz.documentIds.map((id) => documentName(documents, id)).join(", ");
+  const following = nextOpen(results, index, total);
+  const othersOpen = Array.from({ length: total }, (_, i) => i).some((i) => i !== index && !results[i]);  // Skip needs another open question
+
+  function move(to: number) {
+    setIndex(to);
+    setVisit(visit + 1);
+    setRetried(false);
+  }
 
   function end() {
     if (index < total && !confirm("End this quiz? The answers you checked are saved.")) return;
@@ -351,8 +398,8 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
         </button>
       </div>
       {index === total ? (
-        <Summary quiz={quiz} scores={scores} answers={answers} onNew={onNew}
-          onRetryAll={() => { setRound(round + 1); setIndex(0); setScores([]); setAnswers([]); }} />
+        <Summary quiz={quiz} scores={results.map((result) => result?.score ?? 0)} answers={results.map((result) => result?.answer ?? "")} onNew={onNew}
+          onRetryAll={() => { setRound(round + 1); setIndex(0); setTrail([]); setRetried(false); setResults([]); }} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-6 py-8">
@@ -363,17 +410,17 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
             <div className="mt-2 flex gap-1.5" aria-hidden="true">
               {quiz.questions.map((_, i) => (
                 <span key={i} className={`h-1.5 flex-1 rounded-full ${i === index ? "bg-accent-500"
-                  : scores[i] !== undefined ? GRADE_LOOK[scores[i]].bar : "bg-ink-600"}`} />
+                  : results[i] ? GRADE_LOOK[results[i].score].bar : "bg-ink-600"}`} />
               ))}
             </div>
-            <GradingCard key={`${round}-${index}-${attempt}`} item={item} documentId={item.document_id} big answerId={ANSWER_ID}
-              onGraded={(score, answer) => {
-                setScores((list) => Object.assign([...list], { [index]: score }));
-                setAnswers((list) => Object.assign([...list], { [index]: answer }));
-              }}
-              onRetry={() => setAttempt(attempt + 1)}
-              nextLabel={index + 1 === total ? "See results" : "Next question"}
-              onNext={() => { setIndex(index + 1); setAttempt(0); }} />
+            <GradingCard key={`${round}-${visit}`} item={item} documentId={item.document_id} big answerId={ANSWER_ID} quizId={quiz.quizId}
+              initial={retried ? undefined : results[index]}
+              onGraded={(result) => setResults((list) => Object.assign([...list], { [index]: result }))}
+              onPrevious={trail.length ? () => { move(trail[trail.length - 1]); setTrail(trail.slice(0, -1)); } : undefined}
+              onSkip={othersOpen ? () => { setTrail([...trail, index]); move(following); } : undefined}
+              onRetry={() => { setRetried(true); setVisit(visit + 1); }}
+              nextLabel={following === total ? "See results" : "Next question"}
+              onNext={() => { setTrail([...trail, index]); move(following); }} />
           </div>
         </div>
       )}

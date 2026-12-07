@@ -60,7 +60,7 @@ function setupRoutes(documents: unknown[], progressRows: unknown[]): Record<stri
   return {
     "GET /account": { body: ACCOUNT }, "GET /documents": { body: documents }, "GET /chat": { body: [] },
     "GET /progress": { body: progressRows }, "GET /due": { body: EMPTY_DUE },
-    "POST /quiz": { body: { questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
+    "POST /quiz": { body: { quiz_id: "quiz-1", questions: [{ question: "Q?", chunk_id: "x:0", document_id: "doc1" }] } },
   };
 }
 
@@ -575,16 +575,17 @@ describe("F4 Delete is disabled while another sources action runs", () => {
     expect(del(sources, "Chemistry.pdf")).toBeEnabled();
   });
 
-  it("disables every Delete button while a file is being uploaded", async () => {
+  it("keeps the other sources' Delete buttons enabled while a file is being uploaded", async () => {
     const upload = held({ body: { document_id: "n", filename: "n", chunk_count: 1 } });
-    const sources = await panel({ "POST /documents": () => upload.promise });
+    let started = false;
+    const sources = await panel({ "POST /documents": () => { started = true; return upload.promise; } });
     await within(sources).findByText("Biology notes.txt");
     const input = sources.querySelector('input[type="file"]') as HTMLInputElement;
     await userEvent.upload(input, new File(["hello"], "New.txt", { type: "text/plain" }));
-    await waitFor(() => expect(del(sources, "Biology notes.txt")).toBeDisabled());
-    expect(del(sources, "Chemistry.pdf")).toBeDisabled();
+    await waitFor(() => expect(started).toBe(true));
+    expect(del(sources, "Biology notes.txt")).toBeEnabled();
+    expect(del(sources, "Chemistry.pdf")).toBeEnabled();
     upload.release();
-    await waitFor(() => expect(del(sources, "Chemistry.pdf")).toBeEnabled());
   });
 
   it("disables the other Delete buttons while one delete runs", async () => {

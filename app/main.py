@@ -1,8 +1,8 @@
 import os
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from email.message import Message
 from pathlib import Path
 from typing import Annotated, Literal
@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, Response, Uplo
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import openai
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from qdrant_client import models
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -33,6 +33,7 @@ from app.documents import (
 from app import learning
 from app.embeddings import create_embeddings
 from app.hybrid import document_vector, fuse_with_rerank, query_vector, reciprocal_rank_fusion
+from app.topics import study_topics
 from app.quiz import GradeResult, QuizDepth, generate_quiz, generate_topics, grade_answer
 from app.rerank import RERANK_CANDIDATES, rerank_scores
 from app.sources import fetch_page, fetch_youtube_transcript
@@ -201,6 +202,28 @@ class DocumentUploadResponse(BaseModel):
     document_id: str
 
 
+class DocumentDetail(DocumentUploadResponse):
+    topics: list[str]
+    module_id: str | None = None
+
+
+ModuleName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class ModuleCreate(BaseModel):
+    name: ModuleName
+    exam_date: date | None = None
+
+
+class ModuleUpdate(BaseModel):
+    name: ModuleName | None = None
+    exam_date: date | None = None
+
+
+class DocumentModule(BaseModel):
+    module_id: str | None
+
+
 class LinkRequest(BaseModel):
     url: str = Field(min_length=1)
 
@@ -225,6 +248,7 @@ class DocumentSummary(BaseModel):
     chunk_count: int
     topics: list[str] = []
     has_file: bool = False
+    module_id: str | None = None
 
 
 class ChunkDetail(BaseModel):
@@ -242,6 +266,8 @@ class AnswerRequest(BaseModel):
     # The page sends true so a follow-up ("explain that simply") is rewritten
     # with the last chat messages before the search.
     use_chat_history: bool = False
+    # Searches only the sources of this module.
+    module_id: str | None = None
 
 
 class AnswerResponse(BaseModel):
@@ -281,6 +307,7 @@ class QuizItem(BaseModel):
 
 
 class QuizResponse(BaseModel):
+    quiz_id: str
     questions: list[QuizItem]
 
 
@@ -291,6 +318,9 @@ class GradeRequest(BaseModel):
     # The page sends back the key points the quiz gave, so the grader knows what a full answer has.
     key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
     quote: str | None = Field(default=None, max_length=1000)
+    quiz_id: str | None = Field(default=None, max_length=100)
+    # 1 guess, 2 fairly sure, 3 sure. Strict: "2" and 2.5 are refused.
+    confidence: Annotated[int, Field(strict=True, ge=1, le=3)] | None = None
 
 
 class ReviewItem(BaseModel):
@@ -305,9 +335,11 @@ class ReviewItem(BaseModel):
     missing_points: list[str] = []
     quote: str | None = None
     key_points: list[str] = []
+    confidence: int | None = None
 
 
 class DueItem(ReviewItem):
+    ease: float
     due_at: datetime
 
 
@@ -639,13 +671,18 @@ def index_document(
 
 
 def document_filter(
-    user_id: str, document_id: str | None = None, first_chunk: bool = False
+    user_id: str, document_id: str | None = None, first_chunk: bool = False,
+    document_ids: Collection[str] | None = None,
 ) -> models.Filter:
     # Every read of the vector store goes through this filter: one user never sees another's.
     conditions = [models.FieldCondition(key="user_id", match=models.MatchValue(value=user_id))]
     if document_id is not None:
         conditions.append(
             models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))
+        )
+    if document_ids is not None:
+        conditions.append(
+            models.FieldCondition(key="document_id", match=models.MatchAny(any=list(document_ids)))
         )
     if first_chunk:
         conditions.append(
@@ -678,12 +715,25 @@ def document_payloads(user_id: str, document_id: str) -> list[dict]:
     return sorted(payloads, key=lambda payload: payload["chunk_index"])
 
 
+def study_payloads(payloads: list[dict]) -> list[dict]:
+    """The parts of one source that count as study parts (not front or back matter)."""
+    titles = list(dict.fromkeys(p["topic"] for p in payloads if p.get("topic")))
+    kept = set(study_topics(titles, payloads[0]["filename"])) if payloads else set()
+    return [p for p in payloads if not p.get("topic") or p["topic"] in kept]
+
+
 @app.get("/documents")
 def list_documents(request: Request) -> list[DocumentSummary]:
+    user_id = user_id_of(request)
+    modules = learning.document_modules(request.app.state.db_path, user_id)
     # Documents added before topics existed have no "topics" or "has_file".
     return [
         DocumentSummary(**{key: payload[key] for key in DocumentSummary.model_fields if key in payload})
-        for payload in scroll_payloads(document_filter(user_id_of(request), first_chunk=True))
+        .model_copy(update={
+            "topics": study_topics(payload.get("topics", []), payload["filename"]),
+            "module_id": modules.get(payload["document_id"]),
+        })
+        for payload in scroll_payloads(document_filter(user_id, first_chunk=True))
     ]
 
 
@@ -700,6 +750,8 @@ def delete_document(document_id: str, request: Request) -> Response:
             wait=True,
         )
     learning.delete_document_attempts(request.app.state.db_path, user_id, document_id)
+    learning.delete_document_quizzes(request.app.state.db_path, user_id, document_id)
+    learning.set_document_module(request.app.state.db_path, user_id, document_id, None)
     pdf_path(document_id).unlink(missing_ok=True)
     return Response(status_code=204)
 
@@ -714,7 +766,12 @@ def get_document_file(document_id: str, request: Request) -> FileResponse:
         or not path.is_file()
     ):
         raise HTTPException(status_code=404, detail="No PDF file for this document")
-    return FileResponse(path, media_type="application/pdf")
+    headers = {"Cache-Control": "private, no-cache"}
+    response = FileResponse(path, media_type="application/pdf", headers=headers)
+    response.set_stat_headers(path.stat())  # FileResponse only sets the ETag when it is sent
+    if request.headers.get("if-none-match") == response.headers["etag"]:
+        return Response(status_code=304, headers=headers | {"ETag": response.headers["etag"]})
+    return response
 
 
 def is_document_id(value: str) -> bool:
@@ -742,10 +799,11 @@ def chunk_filter(user_id: str, chunk_id: str) -> models.Filter:
 
 
 @app.get("/documents/{document_id}")
-def get_document(document_id: str, request: Request) -> DocumentUploadResponse:
-    payloads = document_payloads(user_id_of(request), document_id)
+def get_document(document_id: str, request: Request) -> DocumentDetail:
+    user_id = user_id_of(request)
+    payloads = document_payloads(user_id, document_id)
     first = payloads[0]
-    return DocumentUploadResponse(
+    return DocumentDetail(
         document_id=document_id,
         filename=first["filename"],
         content_type=first["content_type"],
@@ -753,6 +811,8 @@ def get_document(document_id: str, request: Request) -> DocumentUploadResponse:
         text=first["document_text"],
         character_count=first["character_count"],
         chunk_count=first["chunk_count"],
+        topics=study_topics(first.get("topics", []), first["filename"]),
+        module_id=learning.document_modules(request.app.state.db_path, user_id).get(document_id),
         chunks=[
             DocumentChunk(
                 chunk_index=payload["chunk_index"],
@@ -762,6 +822,81 @@ def get_document(document_id: str, request: Request) -> DocumentUploadResponse:
             for payload in payloads
         ],
     )
+
+
+MAX_MODULES_PER_USER = 20
+
+
+def user_module(request: Request, module_id: str) -> dict:
+    """The signed-in user's module, or 404 (also for another user's module)."""
+    for module in learning.list_modules(request.app.state.db_path, user_id_of(request)):
+        if module["module_id"] == module_id:
+            return module
+    raise HTTPException(status_code=404, detail="Module not found")
+
+
+def module_document_ids(request: Request, module_id: str | None) -> set[str] | None:
+    """The user's sources in the module; None (no filter) without a module_id; 404 for an unknown one."""
+    if module_id is None:
+        return None
+    user_module(request, module_id)
+    modules = learning.document_modules(request.app.state.db_path, user_id_of(request))
+    return {document_id for document_id, module in modules.items() if module == module_id}
+
+
+def check_module_name(request: Request, name: str, module_id: str | None = None) -> None:
+    for module in learning.list_modules(request.app.state.db_path, user_id_of(request)):
+        if module["module_id"] != module_id and module["name"].casefold() == name.casefold():
+            raise HTTPException(status_code=409, detail="A module with this name exists")
+
+
+@app.get("/modules")
+def list_modules(request: Request) -> list[dict]:
+    return learning.list_modules(request.app.state.db_path, user_id_of(request))
+
+
+@app.post("/modules", status_code=201)
+def create_module(body: ModuleCreate, request: Request) -> dict:
+    db_path, user_id = request.app.state.db_path, user_id_of(request)
+    check_module_name(request, body.name)
+    if len(learning.list_modules(db_path, user_id)) >= MAX_MODULES_PER_USER:
+        raise HTTPException(status_code=400, detail=f"At most {MAX_MODULES_PER_USER} modules")
+    exam_date = body.exam_date.isoformat() if body.exam_date else None
+    module_id = learning.create_module(db_path, user_id, body.name, exam_date)
+    return {"module_id": module_id, "name": body.name, "exam_date": exam_date, "document_count": 0}
+
+
+@app.patch("/modules/{module_id}")
+def update_module(module_id: str, body: ModuleUpdate, request: Request) -> dict:
+    user_module(request, module_id)
+    # Only the fields that were sent change; `exam_date: null` clears the date.
+    changes = body.model_dump(include=body.model_fields_set)
+    if changes.get("name") is None:
+        changes.pop("name", None)
+    else:
+        check_module_name(request, changes["name"], module_id)
+    if changes.get("exam_date"):
+        changes["exam_date"] = changes["exam_date"].isoformat()
+    learning.update_module(request.app.state.db_path, user_id_of(request), module_id, changes)
+    return user_module(request, module_id)
+
+
+@app.delete("/modules/{module_id}", status_code=204)
+def delete_module(module_id: str, request: Request) -> Response:
+    user_module(request, module_id)
+    learning.delete_module(request.app.state.db_path, user_id_of(request), module_id)
+    return Response(status_code=204)
+
+
+@app.put("/documents/{document_id}/module", status_code=204)
+def set_document_module(document_id: str, body: DocumentModule, request: Request) -> Response:
+    user_id = user_id_of(request)
+    if not scroll_payloads(document_filter(user_id, document_id, first_chunk=True)):
+        raise HTTPException(status_code=404, detail="Document not found")
+    if body.module_id is not None:
+        user_module(request, body.module_id)
+    learning.set_document_module(request.app.state.db_path, user_id, document_id, body.module_id)
+    return Response(status_code=204)
 
 
 @app.get("/search")
@@ -793,12 +928,14 @@ def semantic_search(
     return retrieve_semantic_results(query, limit, user_id_of(request))
 
 
-def retrieve_semantic_results(query: str, limit: int, user_id: str) -> list[SearchResult]:
+def retrieve_semantic_results(
+    query: str, limit: int, user_id: str, document_ids: Collection[str] | None = None
+) -> list[SearchResult]:
     query_embedding = create_embeddings([query])[0]
     query_response = qdrant_client.query_points(
         collection_name=COLLECTION_NAME,
         query=query_embedding,
-        query_filter=document_filter(user_id),
+        query_filter=document_filter(user_id, document_ids=document_ids),
         limit=limit,
         with_payload=True,
     )
@@ -822,21 +959,25 @@ def search_text(header: str, text: str) -> str:
     return f"{header}\n{text}" if header else text
 
 
-def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[SearchResult]:
+def retrieve_hybrid_results(
+    query: str, limit: int, user_id: str, document_ids: Collection[str] | None = None
+) -> list[SearchResult]:
     """Meaning search and keyword search, merged with reciprocal rank fusion.
 
     A cross-encoder then orders the best fused candidates, and that order is a
     third vote in the fusion. No part is dropped for a low score: on QASPER,
     every score floor lost evidence (README: Retrieval measurements).
+    `document_ids` keeps the search inside those sources (one module).
     """
     candidates = limit * CANDIDATES_PER_RESULT
-    dense = retrieve_semantic_results(query, candidates, user_id)
+    dense = retrieve_semantic_results(query, candidates, user_id, document_ids)
     keyword_ranking: list[str] = []
     keywords = query_vector(query)
     if keywords.indices:
         hits = qdrant_client.query_points(
             collection_name=KEYWORD_COLLECTION, query=keywords, using="bm25",
-            query_filter=document_filter(user_id), limit=candidates, with_payload=True,
+            query_filter=document_filter(user_id, document_ids=document_ids),
+            limit=candidates, with_payload=True,
         ).points
         keyword_ranking = [hit.payload["chunk_id"] for hit in hits]
     rankings = [[result.chunk_id for result in dense], keyword_ranking]
@@ -862,6 +1003,7 @@ def retrieve_hybrid_results(query: str, limit: int, user_id: str) -> list[Search
 def answer_question(body: AnswerRequest, request: Request) -> AnswerResponse:
     db_path = request.app.state.db_path
     user_id = user_id_of(request)
+    document_ids = module_document_ids(request, body.module_id)
     use_ai(request)
     search_question = body.question
     if body.use_chat_history:
@@ -871,7 +1013,7 @@ def answer_question(body: AnswerRequest, request: Request) -> AnswerResponse:
                 body.question,
                 [{"question": m["question"], "answer": m["answer"][:500]} for m in history],
             )
-    response = build_answer(search_question, body.limit, user_id)
+    response = build_answer(search_question, body.limit, user_id, document_ids)
     learning.save_chat_message(
         db_path, user_id, body.question, response.answer,
         response.insufficient_context, [c.model_dump() for c in response.citations],
@@ -879,8 +1021,13 @@ def answer_question(body: AnswerRequest, request: Request) -> AnswerResponse:
     return response
 
 
-def build_answer(question: str, limit: int, user_id: str) -> AnswerResponse:
-    semantic_results = retrieve_hybrid_results(question, limit, user_id)
+def build_answer(
+    question: str, limit: int, user_id: str, document_ids: Collection[str] | None = None
+) -> AnswerResponse:
+    # An empty module has nothing to search: no paid embedding or answer call.
+    if document_ids is not None and not document_ids:
+        return insufficient_context_response()
+    semantic_results = retrieve_hybrid_results(question, limit, user_id, document_ids)
     if not semantic_results:
         return insufficient_context_response()
 
@@ -1009,7 +1156,7 @@ def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> Q
     db_path = request.app.state.db_path
     payloads = quiz_payloads([
         mode_payloads(
-            document_payloads(user_id, document_id), body,
+            study_payloads(document_payloads(user_id, document_id)), body,
             learning.latest_score_per_chunk(db_path, user_id, document_id),
         )
         for document_id in document_ids
@@ -1032,20 +1179,30 @@ def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> Q
         for question in quiz.questions
     ):
         raise HTTPException(status_code=502, detail="Quiz was invalid")
-    return QuizResponse(
-        questions=[
-            QuizItem(
-                question=question.question,
-                chunk_id=question.chunk_id,
-                document_id=by_id[question.chunk_id]["document_id"],
-                quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
-                key_points=question.key_points,
-                page=by_id[question.chunk_id].get("page"),
-                topic=by_id[question.chunk_id].get("topic"),
-            )
-            for question in quiz.questions
-        ]
+    items = [
+        QuizItem(
+            question=question.question,
+            chunk_id=question.chunk_id,
+            document_id=by_id[question.chunk_id]["document_id"],
+            quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
+            key_points=question.key_points[:5],
+            page=by_id[question.chunk_id].get("page"),
+            topic=by_id[question.chunk_id].get("topic"),
+        )
+        for question in quiz.questions
+    ]
+    quiz_id = learning.save_quiz(
+        db_path, user_id, document_ids, [item.model_dump() for item in items]
     )
+    return QuizResponse(quiz_id=quiz_id, questions=items)
+
+
+@app.get("/quiz/{quiz_id}")
+def get_quiz(quiz_id: str, request: Request) -> dict:
+    stored = learning.get_quiz(request.app.state.db_path, user_id_of(request), quiz_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    return stored
 
 
 @app.post("/quiz/grade")
@@ -1055,24 +1212,33 @@ def grade_quiz_answer(body: GradeRequest, request: Request) -> GradeResult:
     if not payloads:
         raise HTTPException(status_code=404, detail="Chunk not found")
 
+    # Checked before the paid call: a quiz ID that is not the user's saves nothing.
+    if body.quiz_id and learning.get_quiz(request.app.state.db_path, user_id, body.quiz_id) is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+
     use_ai(request)
     result = grade_answer(body.question, payloads[0]["text"], body.answer, body.key_points)
     if result is None:
         raise HTTPException(status_code=502, detail="Grading failed")
-    # The document may have been deleted while the model was grading.
+    # The document or quiz may have been deleted while the model was grading.
     if not scroll_payloads(chunk_filter(user_id, body.chunk_id)):
         raise HTTPException(status_code=404, detail="Chunk not found")
+    if body.quiz_id and learning.get_quiz(request.app.state.db_path, user_id, body.quiz_id) is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
     learning.save_attempt(
         request.app.state.db_path, user_id, payloads[0]["document_id"], body.chunk_id,
         body.question, body.answer, result.score, result.feedback, result.missing_points,
-        body.quote, body.key_points,
+        body.quote, body.key_points, body.quiz_id, body.confidence,
     )
     return result
 
 
 @app.get("/review")
-def review(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> list[ReviewItem]:
-    return learning.review_items(request.app.state.db_path, user_id_of(request), limit)
+def review(
+    request: Request, limit: int = Query(default=20, ge=1, le=100), module_id: str | None = None
+) -> list[ReviewItem]:
+    document_ids = module_document_ids(request, module_id)
+    return learning.review_items(request.app.state.db_path, user_id_of(request), limit, document_ids)
 
 
 @app.get("/history")
@@ -1080,8 +1246,16 @@ def history(
     request: Request,
     score: int | None = Query(default=None, ge=0, le=2),
     limit: int = Query(default=100, ge=1, le=200),
+    module_id: str | None = None,
 ) -> list[ReviewItem]:
-    return learning.history_items(request.app.state.db_path, user_id_of(request), score, limit)
+    document_ids = module_document_ids(request, module_id)
+    return learning.history_items(request.app.state.db_path, user_id_of(request), score, limit, document_ids)
+
+
+@app.get("/calibration")
+def calibration(request: Request, module_id: str | None = None) -> dict:
+    document_ids = module_document_ids(request, module_id)
+    return learning.calibration(request.app.state.db_path, user_id_of(request), document_ids)
 
 
 @app.get("/chat")
@@ -1100,10 +1274,14 @@ def utc_now() -> datetime:
 
 
 @app.get("/due")
-def due_questions(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> DueResponse:
+def due_questions(
+    request: Request, limit: int = Query(default=20, ge=1, le=100), module_id: str | None = None
+) -> DueResponse:
     """Spaced repetition: questions whose next review time has come, most overdue first."""
+    document_ids = module_document_ids(request, module_id)
     now = utc_now()
-    items = learning.schedule(request.app.state.db_path, user_id_of(request))
+    db_path, user_id = request.app.state.db_path, user_id_of(request)
+    items = learning.schedule(db_path, user_id, learning.exam_dates(db_path, user_id), document_ids)
     due = [item for item in items if item["due_at"] <= now]
     later = [item["due_at"] for item in items if item["due_at"] > now]
     return DueResponse(items=due[:limit], due_count=len(due), next_due_at=min(later, default=None))
@@ -1115,16 +1293,18 @@ def mastery(chunk_ids: list[str], latest: dict[str, int]) -> float:
 
 
 @app.get("/progress")
-def progress(request: Request) -> list[ProgressItem]:
+def progress(request: Request, module_id: str | None = None) -> list[ProgressItem]:
+    document_ids = module_document_ids(request, module_id)
     db_path = request.app.state.db_path
     user_id = user_id_of(request)
     items = []
-    for row in learning.progress_items(db_path, user_id):
-        payloads = sorted(
+    for row in learning.progress_items(db_path, user_id, document_ids):
+        all_payloads = sorted(
             scroll_payloads(document_filter(user_id, row["document_id"])),
             key=lambda p: p["chunk_index"],
         )
-        first = payloads[0] if payloads else {}
+        first = all_payloads[0] if all_payloads else {}
+        payloads = study_payloads(all_payloads)
         latest = learning.latest_score_per_chunk(db_path, user_id, row["document_id"])
         topics: dict[str, list[str]] = {}
         for payload in payloads:

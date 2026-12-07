@@ -498,8 +498,8 @@ def due(client, now: datetime, monkeypatch) -> dict:
 
 
 @pytest.mark.parametrize(("scores", "days"), [
-    ([0], 0), ([1], 1), ([2], 3), ([2, 2], 7), ([2, 2, 2], 14), ([2, 2, 2, 2], 30),
-    ([2, 2, 2, 2, 2], 30), ([2, 0], 0), ([0, 2], 3), ([2, 1], 1),
+    ([0], 0), ([1], 1), ([2], 3), ([2, 2], 7), ([2, 2, 2], 20), ([2, 2, 2, 2], 58),
+    ([2, 2, 2, 2, 2], 174), ([2, 0], 0), ([0, 2], 3), ([2, 1], 1),
 ])
 def test_next_review_time_follows_the_latest_answers(client, monkeypatch, scores, days) -> None:
     document = upload_text(client, "Some text.")

@@ -432,6 +432,385 @@ Part C – review, passage and answer history (server + page):
 - 23.11 Build and every test pass: `npm --prefix frontend run build`,
   `npm --prefix frontend test`, `uv run pytest -q -p no:cacheprovider`.
 
+### 24. Finalise, wave 1 (owner, 2026-12-06)
+Part A – logo (page only: `frontend/src/components/Icons.tsx`, `frontend/public/assets/shu.svg`):
+- 24.1 `Logo` draws exactly four filled paths and no stroked line, inside
+  `<g transform="translate(0 -1.4)">`, in this order (fill, opacity, `d`):
+  `#00D1FF`, 1, `M11.2 19.6C6.4 19.3 3.3 16.2 3 10.8c3.5.2 6.1 1.6 8.2 4.2z`;
+  `#33DAFF`, 1, `M12.8 19.6c4.8-.3 7.9-3.4 8.2-8.8-3.5.2-6.1 1.6-8.2 4.2z`;
+  `#00D1FF`, 0.55, `M11.2 13.2C9.9 10.3 8 8.4 5.6 7.2c.2 1.2.5 2.2.9 3.1 1.7.6 3.3 1.5 4.7 2.9z`;
+  `#33DAFF`, 0.55, `M12.8 13.2c1.3-2.9 3.2-4.8 5.6-6-.2 1.2-.5 2.2-.9 3.1-1.7.6-3.3 1.5-4.7 2.9z`.
+  It keeps `viewBox="0 0 24 24"`, the `size` prop and `aria-hidden="true"`.
+- 24.2 `shu.svg` (the browser-tab icon) has the same four `d` values in the
+  same order, after the dark rounded square (`#171923`). A page test reads the
+  file and compares it with what `Logo` renders.
+- 24.3 No code comment says the logo draws 習. The sign-in line
+  "習 · SHŪ · TO LEARN BY PRACTICE" stays (it is real text).
+
+Part B – PDF viewer (page only: `frontend/src/components/PdfViewer.tsx`). The
+tests fake PDF.js through `window.pdfjsLib` (`getDocument(...).promise` ->
+`{numPages, getPage(n)}`; a page has `getViewport`, `render(...)` ->
+`{promise, cancel}`, `getTextContent`). Seams the tests use: if
+`window.pdfjsLib` is already set, the viewer uses it and adds no script tag;
+each page has a wrapper element with `data-page="<n>"`; the viewer learns
+which pages are on or near the screen from `IntersectionObserver` (the tests
+install a fake one and report entries by hand; the page "most on screen" is
+the intersecting entry with the largest `intersectionRatio`); "scrolls to a
+page" means `scrollIntoView()` is called on that page's wrapper.
+- 24.4 A click on the dark area outside the viewer panel closes the viewer.
+  A click inside the panel does not. Escape and the Close button work as before.
+- 24.5 The pages are stacked in one scroll area, so the mouse wheel scrolls
+  through the document. Only pages on or near the screen are drawn: opening a
+  200-page file at page 100 draws at most 5 pages. A page that leaves the
+  screen before its drawing ends has that drawing cancelled (`cancel()`).
+- 24.6 The viewer opens at the target page (scrolled into view), and the quote
+  is marked on that page as before.
+- 24.7 A number box with the accessible name "Page number" shows the page that
+  is most on screen, next to "of N". Typing a whole number from 1 to N and
+  Enter scrolls to that page. Any other input restores the shown page number.
+- 24.8 "Previous page" / "Next page" buttons scroll one page. With the focus
+  outside the number box: ArrowLeft and PageUp go back one page, ArrowRight
+  and PageDown go on one page, Home goes to page 1, End to page N.
+- 24.9 Opening the same document again in one page session calls
+  `getDocument` once (the loaded document is kept; at most 2 documents kept).
+- 24.10 Focus rules stay: focus moves into the viewer on open, Tab stays
+  inside it, focus returns to the opener on close.
+
+Part C – a quiz has a link and survives reload (server + page):
+- 24.11 `POST /quiz` and `POST /documents/{id}/quiz` store the made quiz
+  (table `quizzes`: id, user_id, created_at, document_ids, questions as JSON)
+  and return `quiz_id` (a random URL-safe string) next to `questions`.
+- 24.12 `POST /quiz/grade` takes an optional `quiz_id`; the attempt stores it
+  (new column `quiz_id`, old rows null). An unknown `quiz_id`, or one of
+  another user, -> 404 and nothing is saved.
+- 24.13 `GET /quiz/{quiz_id}` returns `{quiz_id, created_at, document_ids,
+  questions}` for the owner. Each question has the stored quiz fields plus
+  `result`: null, or the latest attempt made with this `quiz_id` for that
+  (chunk, question): `{answer, score, feedback, missing_points}`. Unknown id,
+  or a quiz of another user -> 404 (same answer for both).
+- 24.14 Deleting a document deletes each stored quiz that uses it.
+- 24.15 The page keeps the view in the URL hash, with no new library:
+  `#/` workspace, `#/review`, `#/progress`, `#/quiz/<quiz_id>` (and a hash for
+  each other value of the view state). A tab click adds a history entry, so
+  the browser Back button returns to the view before. Loading the page with a
+  hash opens that view. An unknown hash opens the workspace.
+- 24.16 Starting a quiz sets `#/quiz/<quiz_id>`. A reload there loads the quiz
+  with `GET /quiz/{quiz_id}`: answered questions show their saved grade, and
+  the quiz continues at the first question with no result (or at the end
+  summary when all have one). Grading sends `quiz_id`.
+- 24.17 If the quiz is not found, the page says "This quiz was not found."
+  with a button back to the workspace.
+- 24.18 `GET /documents/{id}/file` answers with `Cache-Control: private,
+  no-cache` (changed after the safety check: with `max-age` the browser showed
+  the PDF with no server check, also after sign-out or delete). The browser
+  asks the server each time; see 24.49 for the cheap answer.
+
+Part D – front and back matter are not study topics (server: new
+`app/topics.py`, used by `app/main.py`). Built after part C (same file).
+- 24.19 `study_topics(topics: list[str], filename: str) -> list[str]` keeps
+  the order and drops a title when, ignoring case, leading numbers and
+  punctuation (and punctuation at the end): it is exactly one of: front
+  matter, contents, index, cover, bibliography, references; or it is, or
+  starts with (as whole words), one of: foreword, preface, afterword,
+  acknowledgements, acknowledgments, table of contents, copyright, about the
+  author, about the authors, dedication, title page, praise for, also by; or
+  it equals the file name without its extension (compared on letters and
+  digits only). "Introduction", "Appendix" and "Glossary" stay. So do real
+  topics that only start with a word of the first group: "References and
+  pointers", "Index structures", "Contents of a cell", "Cover letters",
+  "Indexing strategies" (changed after the blind checks). "7. References",
+  "INDEX." and "Preface to the second edition" are dropped.
+  If every title would be dropped, it returns the input unchanged.
+- 24.20 The rule works at read time, so stored sources need no new upload.
+  `topics` in `GET /documents`, `GET /documents/{id}` and `GET /progress`
+  list only study topics.
+- 24.21 A quiz (every mode) uses no part whose topic was dropped. A topic quiz
+  that names a dropped topic is rejected like an unknown topic.
+- 24.22 In `GET /progress`, `chunk_count`, `covered_chunks` and `coverage`
+  count only parts with a study topic. Search and answers still use every part.
+
+Part E – answer-quality benchmark (`benchmarks/answer_quality.py`, pure parts
+tested with no API calls in `tests/test_answer_quality.py`):
+- 24.23 `eval_questions_from_rows(rows)` reads the pinned QASPER rows into
+  `EvalQuestion(paper_id, question_id, question, answerable, gold_answers)`.
+  A question is unanswerable when every annotator marked it so, answerable
+  when none did; mixed ones are skipped. A question is skipped when any
+  annotator's evidence starts with "FLOAT SELECTED" (table or figure). A gold
+  answer is the free-form answer, else the extractive spans joined by ", ",
+  else "Yes" / "No".
+- 24.24 `sample_questions(questions, answerable, unanswerable, seed)` returns
+  that many of each kind (or all, if fewer), the same for the same seed.
+- 24.25 `wilson_interval(successes, n)` returns the Wilson 95% interval:
+  (80, 100) -> (0.711, 0.867) and (240, 300) -> (0.751, 0.841) to 3 places;
+  n = 0 -> (0.0, 1.0).
+- 24.26 `answer_f1(prediction, golds)` is the best SQuAD-style token F1 over
+  the gold answers (lower case; no punctuation; no a/an/the).
+- 24.27 `run_eval(questions, answer_fn, judge_fn)` makes one row per
+  question: `question_id, answerable, refused, judge_correct, f1,
+  claims_total, claims_supported, answer, gold_answers`. `refused` is "the
+  answer's `has_sufficient_context` is false". The judge is called only for
+  answers that were not refused (correctness only when answerable).
+- 24.28 `summarize(rows)` returns, each with count, n, rate and Wilson
+  interval: refusal on unanswerable; false refusal on answerable; judged
+  correct on answerable (a refusal counts as not correct). It also returns the
+  mean answer F1 on answerable questions and faithfulness (supported claims /
+  all claims, over answers not refused).
+- 24.29 `label_sample(rows, count, seed)` picks judge decisions for hand
+  marking, half judged correct and half judged wrong when there are enough;
+  the written CSV has question, gold answers, answer and an empty
+  `human_correct` column, and no judge verdict. `agreement(rows, labels)`
+  returns agree, n, rate and Wilson interval; blank labels are not counted.
+- 24.30 The real run uses the app's own path (its chunking, hybrid search with
+  the re-rank vote, 8 parts, `generate_answer`). `JUDGE_MODEL` is not
+  `ANSWER_MODEL`. `--answerable` (200), `--unanswerable` (100), `--seed`,
+  `--output`, `--labels`. The saved report has the settings, both model
+  names, the summary and every row. Paid run: ask the owner first.
+- 24.31 After the paid run `docs/benchmarks.md` (linked from the README, which
+  shows the main numbers; moved there on 2026-12-07, the owner asked for a
+  short README) has an "Answer quality" part with each
+  number, its interval, n, both model names, the judge agreement with the
+  owner's marks, and what is not measured (citation support; tables and
+  figures; a judge of the same company as the answer model).
+
+Part G – more usability faults (audit of 2026-12-06, owner chose all groups).
+PDF viewer (with part B, `PdfViewer.tsx`):
+- 24.33 Each drawn page has a text layer over the picture (an element with
+  class `textLayer`, one `span` per text item of the page), so the text can be
+  selected and copied.
+- 24.34 The zoom shows as a percent (for example "100%"). It stays the same
+  when another citation opens in the same page session, also after the viewer
+  was closed and opened again (a page reload starts at 100%). Ctrl + mouse
+  wheel zooms in and out and does not scroll.
+- 24.35 If the file does not load, the viewer shows the error and a
+  "Try again" button that loads it again.
+Quiz and navigation (with part C, page: `App.tsx`, `Quiz.tsx`,
+`GradingCard.tsx`, `api.ts`):
+- 24.36 Review keeps its state when the user goes to another view and back:
+  the chosen tab, the score filter and a half-typed answer are still there.
+- 24.37 A quiz has "Previous" and "Skip". "Previous" shows the question
+  before with its answer and grade (it cannot be changed there). "Skip" goes
+  on with no grade; skipped questions are asked again after the last
+  question, before the summary.
+- 24.38 In an answer box, Ctrl+Enter (or Cmd+Enter) sends the answer. Enter
+  alone still makes a new line.
+- 24.39 The phone bottom bar shows the due count on Review, as the top bar
+  does on desktop (no badge when the count is 0).
+- 24.40 A request that cannot reach the server shows "Could not reach the
+  server. Check your connection and try again." A request with no answer
+  after 120 seconds stops and shows "The server took too long. Try again."
+- 24.41 The topic list has a search box when a source has more than 8 topics:
+  typing filters the options (any case, any part of the title); no match
+  shows "No topic matches."; the keys of 23.1 still work on the filtered list.
+Chat, sources, review (page: `ChatPanel.tsx`, `SourcesPanel.tsx`,
+`ReviewView.tsx`):
+- 24.42 If a chat question fails, the typed question stays in the box.
+- 24.43 A new chat message scrolls the chat to the bottom only when the user
+  was within 80 pixels of the bottom.
+- 24.44 The "Add source" menu closes on a click outside it and on Escape
+  (focus anywhere in the page); focus returns to the "Add source" button.
+- 24.45 The file picker takes several files. They upload one after the
+  other; the status line says `Adding 2 of 3: "<name>"`. While uploads run,
+  the user can pick more files (they join the queue) and can delete other
+  sources. A file that fails does not stop the rest; at the end the status
+  line names each file that failed, with its reason (when only one file was
+  picked, the line is the reason alone, as before).
+- 24.46 The source search also matches topic names (any case).
+- 24.47 The Review tabs follow the standard tab pattern: Arrow Left / Right
+  move between the tabs and select them; only the selected tab is in the Tab
+  order.
+
+- 24.48 When the user comes back to Review from another view, Review loads
+  its lists again (`GET /due`, and the answered list when that tab is open),
+  so a quiz done in between shows. The chosen tab and the score filter stay,
+  and a half-typed answer stays when its question is still in the list.
+
+Part H – fixes after the blind checks (2026-12-06; each one was confirmed by
+a verifier):
+- 24.49 `GET /documents/{id}/file` returns an `ETag`. A request whose
+  `If-None-Match` equals it gets 304 with no body and the same
+  `Cache-Control`. The sign-in and owner checks run first: signed out -> 401,
+  another user's or a deleted source -> 404, also with a matching
+  `If-None-Match`.
+- 24.50 Hand-mark file: `label_sample` returns its rows in a seeded shuffled
+  order, so the place of a row says nothing about the judge verdict (same
+  seed, same order). A run does not overwrite a label file that has at least
+  one mark: it leaves the file and prints that it did so. `agreement` raises
+  `ValueError` (with the question id) for a mark that is not `1`, `0` or
+  blank after trimming. The report's `settings` hold the numbers of
+  questions that ran, not the numbers asked for.
+- 24.51 `POST /quiz/grade` with a `quiz_id`: if the quiz no longer exists when
+  the grading call returns, the answer is 404 and nothing is saved.
+- 24.52 PDF viewer: when pages are drawn and the viewer gets a citation of
+  another document, or a page fails to draw, no error is thrown (no error in
+  the console, no rejected promise), and the new document (or the "Try
+  again" state) shows.
+- 24.53 PDF viewer: when several pages are equally on screen, the page box
+  keeps its page if that page is one of them. So after a jump to the last
+  page (End, the page box, a citation) the box shows that page, also when
+  earlier pages are fully on screen too.
+- 24.54 Sources panel: adding (files or a link) and deleting each have
+  their own status line, and both lines show when both have a message. The
+  start of a new action by the user (files picked when no upload runs, a
+  link sent, a delete) removes the finished message of the other line; it
+  never removes the line of a task that still runs, and a progress message
+  of a running upload removes nothing. So a delete that runs or fails after
+  an older "Found N topics…" message shows "Deleting…" and then its error
+  (the old message is gone), and a delete that runs or fails while files
+  upload shows "Deleting…" and then its error next to `Adding 2 of 3: …`;
+  the error stays until the user's next action (changed after the second
+  blind checks).
+- 24.55 Quiz: a graded question that is shown again with "Previous" has no
+  "Try again" button. "Skip" is not offered when no other question is open
+  (so it can never reload the same question and clear the typed answer).
+- 24.56 Routes: when the hash leaves a quiz link (Back), the quiz is hidden
+  and the workspace shows; Forward shows the quiz again with its results. A
+  hash that cannot be decoded (`#/quiz/%E0`) opens the workspace.
+- 24.57 A request that runs out of time while the answer body is read gives
+  the same error as 24.40 ("The server took too long. Try again."), not an
+  empty result.
+- 24.58 Hand-mark file from a spreadsheet program: `read_labels(path)`
+  returns `{question_id: mark}`. It reads a file with `,` or with `;`
+  between the cells (`;` when the header line has a `;` and no `,`), with
+  or without a UTF-8 byte order mark. A missing cell is a blank mark. A file
+  without the columns `question_id` and `human_correct` raises `ValueError`
+  that names the file. `--labels` reads the marks with it. `write_label_file`
+  writes over an existing file only when that file reads without an error
+  and holds no mark; a file it cannot read is left alone (it returns False,
+  and the run prints that the file was left unchanged).
+- 24.59 PDF viewer: a zoom change (the buttons or Ctrl + wheel) keeps the
+  reading place. The scroll offsets of the page area (top and left) are
+  multiplied by new zoom / old zoom, so the page that was shown before the
+  zoom is shown after it and the page number stays the same.
+
+Part F – checks:
+- 24.32 Build and every test pass: `npm --prefix frontend run build`,
+  `npm --prefix frontend test`, `uv run pytest -q -p no:cacheprovider`.
+
+### 25. Finalise, wave 2 (owner, 2026-12-06: schedule, confidence, explain it back, modules)
+Part A – "explain it back" questions (server `app/quiz.py`, `app/main.py`; page `Quiz.tsx`):
+- 25.1 The quiz `depth` takes a new value `explain`. For it the quiz model is
+  told to ask the student to explain the main idea of the part in their own
+  words, as if teaching it, with 3 to 5 key points per question. The other
+  depth values are unchanged. An unknown depth -> 422.
+- 25.2 The quiz setup dialog offers the depth choice "Explain it back" with
+  the hint "Explain the idea in your own words. Longer answers." The quiz
+  request sends `depth: "explain"`.
+
+Part B – confidence rating (server `app/learning.py`, `app/main.py`; page
+`GradingCard.tsx`, `ProgressView.tsx`):
+- 25.3 `POST /quiz/grade` takes an optional `confidence`: 1 (guess), 2 (fairly
+  sure) or 3 (sure); another value -> 422. The attempt stores it (new column
+  `confidence`, old rows null). `GET /due`, `GET /history` and the stored quiz
+  `result` (24.13) return `confidence`.
+- 25.4 The answer box shows "How sure are you?" with the choices "Guess",
+  "Fairly sure", "Sure" (a radio group; none chosen at first). The answer can
+  be sent with none chosen (then `confidence` is not sent). After the grade,
+  the card shows the chosen level next to the score.
+- 25.5 `GET /calibration` returns, for the signed-in user only:
+  `levels`: one item for each of 1, 2, 3 with `confidence`, `count`,
+  `correct`, `partly`, `wrong` (counts over every attempt with that level),
+  and `sure_but_wrong`: the latest 10 attempts with confidence 3 and score 0
+  (`question`, `chunk_id`, `document_id`, `answer`, `attempted_at`), newest
+  first. Attempts with no confidence are not counted.
+- 25.6 The Progress page has a "Confidence" part: for each level with at
+  least one attempt, a line such as `Sure: 70% correct (14 of 20)`, and the
+  list "Sure, but wrong" (question text; empty state "No such answers.").
+  With no rated attempt at all it says "Rate how sure you are when you
+  answer, and your results show here."
+
+Part C – review schedule with a difficulty for each question (server
+`app/learning.py`; pure function, worked out from the attempts at read time,
+nothing new stored):
+- 25.7 `review_state(attempts, exam_date=None)` takes the attempts of one
+  question in time order, each `(score, confidence, attempted_at)`, and
+  returns `ease` and `due_at`. Rules: `ease` starts at 2.5; after each attempt
+  it changes by +0.10 (score 2), -0.15 (score 1), -0.30 (score 0), stays
+  within 1.3 and 3.0, and is kept to 2 decimals. A score 2 with confidence 1 (a guess) counts as score 1
+  for the whole rule. Interval after the latest attempt: score 0 -> 0 days;
+  score 1 -> 1 day; score 2 -> 3 days on the first correct answer in a row,
+  7 days on the second, and after that the interval before it times `ease`,
+  rounded to whole days, at most 180. `due_at` = time of the latest attempt +
+  the interval.
+- 25.8 With an `exam_date` that is after the latest attempt, the interval is
+  at most half of the days left until that date (rounded down, at least 1
+  day when the plain interval is 1 day or more). A date that has passed has
+  no effect.
+- 25.9 `GET /due`, its `due_count` and `next_due_at` use this rule (the old
+  fixed ladder 3, 7, 14, 30 is removed). Each due item also returns `ease`.
+  The exam date comes from the module of the question's source (part D);
+  no module or no date -> none.
+- 25.10 `benchmarks/schedule_sim.py` compares the old ladder with the new rule
+  on simulated questions (a stated memory model with a difficulty for each
+  question, fixed seed, no API calls) and prints and saves, for each rule:
+  reviews per question over 180 days and the mean chance of recall at review
+  time. Its pure parts have tests. `docs/benchmarks.md` reports the numbers as they
+  come out, with the model's assumptions, also when the new rule is not better.
+  Interface: `recall(days, half_life)` = 0.5 ** (days / half_life) (1.0 at
+  0 days, 0.5 after one half-life). `old_ladder_days(scores)` is the removed
+  rule (latest score 0 -> 0, 1 -> 1, a run of 1, 2, 3, 4+ correct answers ->
+  3, 7, 14, 30 days). `new_rule_days(attempts)` is the interval of
+  `app.learning.review_state` in whole days. `simulate(rule, questions,
+  days, seed)` returns `reviews_per_question` and `mean_recall_at_review`:
+  each question has a difficulty from 0 to 1 (seeded); its half-life starts
+  at 1 + 2 * (1 - difficulty) days, grows by the factor 1.5 + 1.5 *
+  (1 - difficulty) after each correct answer and goes back to the start
+  value after a wrong one; the first answer is on day 0, is correct with the
+  chance 0.6 and counts like a review for the half-life; each review is on
+  its due day (a 0-day interval means the next day); the answer is correct
+  with the chance `recall(days since the last review, half-life)`. The same
+  seed gives the same result.
+
+Part D – modules (server `app/learning.py`, `app/main.py`; page
+`SourcesPanel.tsx`, `App.tsx`, `ReviewView.tsx`, `ProgressView.tsx`,
+`Quiz.tsx`, `ChatPanel.tsx`):
+- 25.11 A module is a label for sources: tables `modules` (id, user_id, name,
+  exam_date, created_at) and `document_modules` (document_id, user_id,
+  module_id). `GET /modules` lists the user's modules (`module_id`, `name`,
+  `exam_date`, `document_count`), by name. `POST /modules` (`name` 1 to 60
+  characters after trimming; optional `exam_date` as `YYYY-MM-DD`) makes one;
+  the same name again for that user, in any case -> 409; more than 20
+  modules -> 400. `PATCH /modules/{id}` changes `name` and/or `exam_date`
+  (null clears the date). `DELETE /modules/{id}` deletes the module; its
+  sources stay and have no module. Another user's module -> 404 everywhere.
+- 25.12 `PUT /documents/{id}/module` with `{module_id}` puts the source in
+  that module (a source has at most one); `{module_id: null}` takes it out.
+  `GET /documents` and `GET /documents/{id}` return `module_id` (or null).
+  Deleting a source removes its row. Deleting the account removes the user's
+  modules.
+- 25.13 `GET /due`, `GET /history`, `GET /review`, `GET /progress` and
+  `GET /calibration` take an optional `module_id` and then use only the
+  sources of that module. `POST /answers` takes an optional `module_id` and
+  then searches only that module's sources. An unknown module -> 404.
+- 25.14 The sources panel groups the sources under their module names (by
+  name), then "No module". Each source row has a "Move to module" control
+  (the modules, "No module", and "New module…" which asks for a name). A
+  "Modules" dialog can rename a module, set or clear its exam date, and
+  delete it (with the note that the sources stay). While the user has no
+  module, the list looks as before: no group headings, no "Move to module"
+  control and no module picker. The "Modules" button is always shown, and
+  the dialog has a "New module name" box with an "Add" button that makes a
+  module (a name that exists already shows the same message as a rename).
+  A name of only spaces sends no request, in the dialog and in "New
+  module…". The note about the sources shows only when the dialog lists at
+  least one module. If "New module…" makes the module but the move of the
+  source fails, the error shows and the module list is loaded again, so the
+  new module is in the picker and in the move controls.
+- 25.15 A module picker above the sources ("All modules" and each module)
+  sets the active module. It is kept in `localStorage` (`shu.module`) and
+  survives a reload; a stored module that no longer exists falls back to
+  "All modules". With an active module: the sources list shows only its
+  sources; chat questions send its `module_id`; Review, Progress and the
+  confidence part ask with its `module_id`; the quiz setup dialog pre-checks
+  its sources and shows only them. The top of Review and Progress names the
+  active module. A reply that belongs to an earlier module choice is
+  ignored: after a quick change from one module to another, the Progress
+  numbers, the due count and the confidence part are those of the module
+  that is active, whatever the order of the replies.
+
+Part E – checks:
+- 25.16 Build and every test pass (the commands of 24.32). A database made
+  before this section opens with the new code and keeps its rows.
+
 ## Not in this version
-Reranking (planned as optional; left out until the hybrid numbers are measured), answer-quality tests, accounts for many users,
+Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).
