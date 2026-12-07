@@ -213,6 +213,31 @@ parts, or with the parts next to each found part? Search only, 892 questions:
   Reports: `benchmark_results/qasper_more_parts.json` and
   `answer_quality_v5.json`.
 
+**"Each statement" rule test (2026-12-07).** Three more prompt lines: each
+statement must be stated in the sources, no fact from the model's own
+knowledge, no conclusion that goes further than the sources. Same 260
+questions, with 8 parts and with 16 parts:
+
+| Measure | 8 parts (the app) | 16 parts | 8 parts + rule | 16 parts + rule |
+|---|---|---|---|---|
+| Judged correct (of 200) | 150 | 155 | 152 | 157 |
+| Faithfulness | 96.5% | 94.2% | 97.2% | 96.4% |
+| Unsupported statements | 23 of 653 | 38 of 657 | 18 of 647 | 26 of 726 |
+| Unanswerable refused (of 60) | 30 | 29 | 36 | 31 |
+| Refused by mistake (of 200) | 12 | 12 | 15 | 10 |
+
+- The rule points the right way in each column, but no change is larger
+  than the noise (best sign test: p = 0.07 for the refusals with 8 parts,
+  p = 0.17 for judged correct with 16 parts and the rule).
+- The rules set before the runs were not met. With 8 parts the rule had to
+  halve the unsupported statements or add 8 refusals (it gave 18 and 6
+  more). With 16 parts it had to reach 158 correct (it gave 157).
+- The app keeps the old prompt and 8 parts. The rule is saved as
+  `docs/research/answer_each_statement_rule.patch`.
+- Limit: these were tests 7 and 8 on the same 260 questions, so a small
+  gain can be luck. A fair next test needs new questions.
+  Reports: `answer_quality_v6.json` and `answer_quality_v7.json`.
+
 Not measured: if each citation points to the part that supports it; tables
 and figures; a judge from another company (both models are OpenAI); subjects
 other than NLP papers.
