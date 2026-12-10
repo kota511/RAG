@@ -30,6 +30,14 @@ export function inDays(isoTime: string, now = Date.now()): string {
   return days <= 1 ? "within a day" : `in ${days} days`;
 }
 
+/** Days left until a "YYYY-MM-DD" deadline, by local calendar dates. */
+export function deadlineText(deadline: string | null, today = new Date()): string | null {
+  if (!deadline) return null;
+  const [year, month, day] = deadline.split("-").map(Number);
+  const days = Math.round((Date.UTC(year, month - 1, day) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86_400_000);
+  return days < 0 ? "Deadline passed" : days === 0 ? "Deadline today" : `${plural(days, "day")} left`;
+}
+
 // Light formatting for answers: paragraphs, "-" and "1." lists, **bold**.
 // The result is plain data that React renders as text, so no HTML from the model is ever used.
 export type Inline = { text: string; bold: boolean };

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { GRADE_LABELS, inDays, plural } from "../format";
+import { GRADE_LABELS, deadlineText, inDays, plural } from "../format";
 import { documentName, moduleQuery, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { DueResponse, ReviewItem, Score } from "../types";
@@ -57,7 +57,9 @@ export function ReviewView({ active }: { active: boolean }) {
   const [history, setHistory] = useState<ReviewItem[] | null>(null);
   const { dueCount, loadProgress } = useLibrary();
   const { modules, moduleId } = useModules();
-  const moduleName = modules.find((item) => item.module_id === moduleId)?.name;
+  const activeModule = modules.find((item) => item.module_id === moduleId);
+  const moduleName = activeModule?.name;
+  const daysLeft = deadlineText(activeModule?.exam_date ?? null);
   const task = useTask();
   const requests = useRef(0);  // a reply to an older request must not replace a newer list
   const load = useCallback(
@@ -86,7 +88,7 @@ export function ReviewView({ active }: { active: boolean }) {
     <section className="min-w-0 flex-1 overflow-y-auto bg-ink-900" aria-labelledby="review-title">
       <PageHeader title="Review"
         actions={<button type="button" className="btn-secondary" onClick={load} disabled={task.busy}><RefreshIcon size={14} /> Refresh</button>}>
-        {moduleName && `Module: ${moduleName}. `}{tab === "all" ? "Every question you answered, newest first."
+        {moduleName && `Module: ${moduleName}${daysLeft ? ` (${daysLeft})` : ""}. `}{tab === "all" ? "Every question you answered, newest first."
           : dueCount === null ? "Questions due for another try."
           : dueCount ? `${plural(dueCount, "question")} due now. Correct answers come back later, wrong ones sooner.`
           : "Nothing due now."}

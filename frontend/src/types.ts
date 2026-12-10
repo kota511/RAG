@@ -158,3 +158,18 @@ export interface McpClient {
   client_name: string | null;
   connected_at: string;
 }
+
+export interface ReviewSettings {
+  pace: "more" | "normal" | "less";
+  partly_days: number;
+  first_days: number;
+  second_days: number;
+  start_ease: number;
+  max_days: number;
+}
+
+export interface ReviewSettingsReply {
+  settings: ReviewSettings;
+  defaults: ReviewSettings;
+  limits: Record<Exclude<keyof ReviewSettings, "pace">, [number, number]>;
+}

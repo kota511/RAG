@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useLibrary, useModules } from "../library";
+import { deadlineText } from "../format";
 import type { Module } from "../types";
 import { CloseIcon, TrashIcon } from "./Icons";
 
@@ -21,8 +22,12 @@ function ModuleRow({ module, onChange, onError }: { module: Module; onChange: ()
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
         onBlur={() => { if (name.trim() && name.trim() !== module.name) save({ name: name.trim() }); else setName(module.name); }} />
-      <input type="date" className="field w-auto" aria-label={`Exam date of ${module.name}`} value={module.exam_date ?? ""}
-        onChange={(event) => save({ exam_date: event.target.value || null })} />
+      <label className="flex items-center gap-2 text-xs text-slate-400">
+        Deadline (exam or project)
+        <input type="date" className="field w-auto" aria-label={`Deadline of ${module.name}`} value={module.exam_date ?? ""}
+          onChange={(event) => save({ exam_date: event.target.value || null })} />
+        {deadlineText(module.exam_date)}
+      </label>
       <button type="button" className="icon-btn hover:text-wrong" aria-label={`Delete ${module.name}`} title="Delete"
         onClick={() => api("DELETE", url).then(onChange, (error) => onError((error as Error).message))}>
         <TrashIcon />
@@ -31,7 +36,7 @@ function ModuleRow({ module, onChange, onError }: { module: Module; onChange: ()
   );
 }
 
-/** The "Modules" dialog: rename, set the exam date, delete. */
+/** The "Modules" dialog: rename, set the deadline, delete. */
 export function ModulesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { reload } = useLibrary();
   const { modules } = useModules();
