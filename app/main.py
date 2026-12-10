@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, Response, Uplo
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import openai
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from qdrant_client import models
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
@@ -1317,10 +1317,47 @@ def due_questions(
     document_ids = module_document_ids(request, module_id)
     now = utc_now()
     db_path, user_id = request.app.state.db_path, user_id_of(request)
-    items = learning.schedule(db_path, user_id, learning.exam_dates(db_path, user_id), document_ids)
+    items = learning.schedule(db_path, user_id, learning.exam_dates(db_path, user_id), document_ids,
+                              learning.get_review_settings(db_path, user_id))
     due = [item for item in items if item["due_at"] <= now]
     later = [item["due_at"] for item in items if item["due_at"] > now]
     return DueResponse(items=due[:limit], due_count=len(due), next_due_at=min(later, default=None))
+
+
+class ReviewSettingsBody(BaseModel):
+    model_config = ConfigDict(strict=True)
+    pace: Literal["more", "normal", "less"]
+    partly_days: int = Field(ge=learning.REVIEW_LIMITS["partly_days"][0], le=learning.REVIEW_LIMITS["partly_days"][1])
+    first_days: int = Field(ge=learning.REVIEW_LIMITS["first_days"][0], le=learning.REVIEW_LIMITS["first_days"][1])
+    second_days: int = Field(ge=learning.REVIEW_LIMITS["second_days"][0], le=learning.REVIEW_LIMITS["second_days"][1])
+    start_ease: float = Field(ge=learning.REVIEW_LIMITS["start_ease"][0], le=learning.REVIEW_LIMITS["start_ease"][1])
+    max_days: int = Field(ge=learning.REVIEW_LIMITS["max_days"][0], le=learning.REVIEW_LIMITS["max_days"][1])
+
+    @model_validator(mode="after")
+    def chain_is_in_order(self) -> "ReviewSettingsBody":
+        if not self.first_days <= self.second_days <= self.max_days:
+            raise ValueError("first_days <= second_days <= max_days is required")
+        return self
+
+
+def review_settings_reply(settings: learning.ReviewSettings) -> dict:
+    return {
+        "settings": settings._asdict(),
+        "defaults": learning.DEFAULT_REVIEW_SETTINGS._asdict(),
+        "limits": {**learning.REVIEW_LIMITS, "pace": list(learning.PACE_FACTORS)},
+    }
+
+
+@app.get("/review-settings")
+def get_review_settings(request: Request) -> dict:
+    return review_settings_reply(learning.get_review_settings(request.app.state.db_path, user_id_of(request)))
+
+
+@app.put("/review-settings")
+def put_review_settings(body: ReviewSettingsBody, request: Request) -> dict:
+    settings = learning.ReviewSettings(**body.model_dump())
+    learning.save_review_settings(request.app.state.db_path, user_id_of(request), settings)
+    return review_settings_reply(settings)
 
 
 def mastery(chunk_ids: list[str], latest: dict[str, int]) -> float:

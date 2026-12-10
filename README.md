@@ -170,7 +170,9 @@ one. A wrong answer is due at once, a partly right one after 1 day, the first
 correct one after 3 days, the second after 7, and then the last interval
 times the ease (at most 180 days). A correct answer that was marked as a
 guess counts as partly right. When the source's module has an exam date, an
-interval is at most half of the days that are left.
+interval is at most half of the days that are left. These numbers are the
+defaults: each user can change the pace (more often, normal, less often) and
+the numbers with `PUT /review-settings`.
 
 Front and back matter (foreword, preface, contents, index, references and
 the like, and a topic that only repeats the file name) is not a study topic:
