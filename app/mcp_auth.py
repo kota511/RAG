@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import urlsplit
 
@@ -101,6 +101,11 @@ class Provider:
         client_info.token_endpoint_auth_method = "none"
         client_info.client_secret = None
         client_info.client_secret_expires_at = None
+        # Clean-up (SPEC 26.27): clients that got no code within 24 hours, and their pending requests.
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        stale = "SELECT client_id FROM mcp_clients WHERE got_code = 0 AND created_at < ?"
+        execute(self.db_path, f"DELETE FROM mcp_tokens WHERE client_id IN ({stale})", (cutoff,))
+        execute(self.db_path, "DELETE FROM mcp_clients WHERE got_code = 0 AND created_at < ?", (cutoff,))
         execute(self.db_path, "INSERT INTO mcp_clients (client_id, client_info, created_at) VALUES (?, ?, ?)",
                 (client_info.client_id, client_info.model_dump_json(exclude_none=True),
                  datetime.now(timezone.utc).isoformat()))
@@ -313,6 +318,8 @@ async def consent_decision(request: Request) -> Response:
     if form.get("decision") == "allow":
         code = provider.save("code", request.state.user_id, pending["client_id"], pending["scopes"].split(),
                              pending["resource"], CODE_SECONDS, details)
+        # A client that once got a code is kept for good (SPEC 26.27).
+        execute(provider.db_path, "UPDATE mcp_clients SET got_code = 1 WHERE client_id = ?", (pending["client_id"],))
         answer = {"code": code}
     else:
         answer = {"error": "access_denied"}
