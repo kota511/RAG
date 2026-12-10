@@ -60,8 +60,8 @@ class Provider:
         self.resource = public_url + "/mcp"
 
     def save(self, kind: str, user_id: str | None, client_id: str, scopes: list[str], resource: str,
-             seconds: int, details: dict | None = None) -> str:
-        """A new random token of this kind. Only its hash is stored."""
+             seconds: int, details: dict | None = None, created_at: str | None = None) -> str:
+        """A new random token of this kind. Only its hash is stored. created_at defaults to now."""
         token = secrets.token_urlsafe(32)
         now = int(time.time())
         execute(self.db_path, "DELETE FROM mcp_tokens WHERE expires_at <= ?", (now,))  # tidy up expired rows
@@ -70,7 +70,7 @@ class Provider:
             "INSERT INTO mcp_tokens (token_hash, kind, user_id, client_id, scopes, resource, expires_at,"
             " created_at, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (hash_of(token), kind, user_id, client_id, " ".join(scopes), resource, now + seconds,
-             datetime.now(timezone.utc).isoformat(), json.dumps(details or {})),
+             created_at or datetime.now(timezone.utc).isoformat(), json.dumps(details or {})),
         )
         return token
 
@@ -82,13 +82,21 @@ class Provider:
         )
         return rows[0] if rows else None
 
-    def take(self, token: str) -> bool:
-        """Deletes the token; False if it was already gone (so each one works once)."""
-        return execute(self.db_path, "DELETE FROM mcp_tokens WHERE token_hash = ?", (hash_of(token),)) == 1
+    def change(self, sql: str, token: str) -> dict | None:
+        """Runs one change (with RETURNING *) on the token's row; its row, or None if nothing changed."""
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.row_factory = sqlite3.Row
+            row = db.execute(sql, (hash_of(token),)).fetchone()
+        return dict(row) if row else None
 
-    def issue(self, user_id: str, client_id: str, scopes: list[str], resource: str) -> OAuthToken:
-        access = self.save("access", user_id, client_id, scopes, resource, ACCESS_SECONDS)
-        refresh = self.save("refresh", user_id, client_id, scopes, resource, REFRESH_SECONDS)
+    def take(self, token: str) -> dict | None:
+        """Deletes the token; its row, or None if it was already gone (so each one works once)."""
+        return self.change("DELETE FROM mcp_tokens WHERE token_hash = ? RETURNING *", token)
+
+    def issue(self, user_id: str, client_id: str, scopes: list[str], resource: str, connected_at: str) -> OAuthToken:
+        # connected_at is when the user pressed Allow; every later token keeps it (SPEC 26.30).
+        access = self.save("access", user_id, client_id, scopes, resource, ACCESS_SECONDS, created_at=connected_at)
+        refresh = self.save("refresh", user_id, client_id, scopes, resource, REFRESH_SECONDS, created_at=connected_at)
         return OAuthToken(access_token=access, expires_in=ACCESS_SECONDS, scope=" ".join(scopes),
                           refresh_token=refresh)
 
@@ -133,24 +141,32 @@ class Provider:
 
     async def exchange_authorization_code(self, client: OAuthClientInformationFull,
                                           authorization_code: AuthorizationCode) -> OAuthToken:
-        if not self.take(authorization_code.code):
+        code = self.take(authorization_code.code)
+        if code is None:
             raise TokenError("invalid_grant", "authorization code was already used")
         return self.issue(authorization_code.subject, client.client_id, authorization_code.scopes,
-                          authorization_code.resource)
+                          authorization_code.resource, code["created_at"])
 
     async def load_refresh_token(self, client: OAuthClientInformationFull | None, refresh_token: str):
         row = self.load(refresh_token, "refresh")
         if row is None:
+            # Replay of a rotated refresh token (SPEC 26.29): it may be stolen, so the connection ends.
+            used = self.load(refresh_token, "used")
+            if used is not None:
+                disconnect(self.db_path, used["user_id"], used["client_id"])
             return None
         return RefreshToken(token=refresh_token, client_id=row["client_id"], subject=row["user_id"],
                             scopes=row["scopes"].split(), resource=row["resource"], expires_at=row["expires_at"])
 
     async def exchange_refresh_token(self, client: OAuthClientInformationFull, refresh_token: RefreshToken,
                                      scopes: list[str]) -> OAuthToken:
-        # Rotation: the old refresh token is gone, so a second use gets invalid_grant.
-        if not self.take(refresh_token.token):
+        # Rotation: the old refresh token becomes a "used" mark until it would have expired,
+        # so a second use gets invalid_grant and ends the connection.
+        old = self.change("UPDATE mcp_tokens SET kind = 'used' WHERE token_hash = ? AND kind = 'refresh' RETURNING *",
+                          refresh_token.token)
+        if old is None:
             raise TokenError("invalid_grant", "refresh token was already used")
-        return self.issue(refresh_token.subject, client.client_id, scopes, refresh_token.resource)
+        return self.issue(refresh_token.subject, client.client_id, scopes, refresh_token.resource, old["created_at"])
 
     async def load_access_token(self, token: str) -> AccessToken | None:
         row = self.load(token, "access")
@@ -160,6 +176,7 @@ class Provider:
                            scopes=row["scopes"].split(), resource=row["resource"], expires_at=row["expires_at"])
 
     async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
+        # Revoking one token ends the whole connection for this user and client, on purpose (SPEC 26.17).
         disconnect(self.db_path, token.subject, token.client_id)
 
 
