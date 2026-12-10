@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Account } from "../types";
+import type { Account, McpClient } from "../types";
 import { ChevronRightIcon, CloseIcon, LogOutIcon } from "./Icons";
 import { Avatar } from "./TopBar";
 
@@ -25,6 +25,24 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current.close();
   }, [open]);
+
+  const [clients, setClients] = useState<McpClient[] | null>(null);
+  const [appsError, setAppsError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setAppsError("");
+    api<McpClient[]>("GET", "/account/mcp-clients").then(setClients).catch((error: Error) => setAppsError(error.message));
+  }, [open]);
+
+  async function disconnect(clientId: string) {
+    setAppsError("");
+    try {
+      await api("DELETE", `/account/mcp-clients/${clientId}`);
+      setClients((list) => list && list.filter((client) => client.client_id !== clientId));
+    } catch (error) {
+      setAppsError((error as Error).message);
+    }
+  }
 
   const since = new Date(account.member_since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
@@ -63,6 +81,31 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
           <Meter label="AI requests" used={account.ai_requests_today} limit={account.daily_ai_limit} color="bg-accent-500" />
           <Meter label="Sources in your library" used={account.sources} limit={account.max_sources} color="bg-slate-300" />
           <p className="text-xs text-slate-400">The AI request count starts again at midnight UTC.</p>
+          <h3 className="caps pt-2">Connected apps</h3>
+          {appsError && <p className="text-sm text-wrong">{appsError}</p>}
+          {clients?.length === 0 && (
+            <div className="text-sm text-slate-300">
+              <p>No apps connected</p>
+              <p className="mt-1 text-xs text-slate-400">To add one, use this address as a custom connector:</p>
+              <code className="mt-1 block break-all text-xs text-slate-200">{`${location.origin}/mcp`}</code>
+            </div>
+          )}
+          {clients && clients.length > 0 && (
+            <ul className="space-y-2 text-sm">
+              {clients.map((client) => {
+                const name = client.client_name || "An app with no name";
+                return (
+                  <li key={client.client_id} className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-slate-200">{name}</span>
+                      <span className="block text-xs text-slate-400">Connected {new Date(client.connected_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</span>
+                    </div>
+                    <button type="button" className="text-sm font-semibold text-wrong hover:underline" aria-label={`Disconnect ${name}`} onClick={() => disconnect(client.client_id)}>Disconnect</button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <h3 className="caps pt-2">Your data</h3>
           <nav className="space-y-1 text-sm" aria-label="Your data">
             <a className={link} href="/privacy" target="_blank" rel="noopener">Privacy policy <ChevronRightIcon className="text-slate-400" /></a>

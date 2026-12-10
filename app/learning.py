@@ -103,6 +103,30 @@ def init_db(path: str) -> None:
                 PRIMARY KEY (user_id, document_id)
             )"""
         )
+        # MCP OAuth (SPEC 26). Tokens, codes and consent request ids are kept only as their
+        # SHA-256 hex hash. kind: request (user_id is null until Allow), code, access, refresh.
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS mcp_tokens (
+                token_hash TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                user_id TEXT,
+                client_id TEXT NOT NULL,
+                scopes TEXT NOT NULL,
+                resource TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                details TEXT NOT NULL DEFAULT '{}'
+            )"""
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS mcp_tokens_user ON mcp_tokens (user_id, client_id)")
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS mcp_clients (
+                client_id TEXT PRIMARY KEY,
+                client_info TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                got_code INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
 
 
 def query(path: str, sql: str, params: tuple = ()) -> list[dict]:
@@ -158,7 +182,8 @@ def ai_requests_today(path: str, user_id: str) -> int:
 
 def delete_user(path: str, user_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
-        for table in ("attempts", "chat_messages", "ai_usage", "quizzes", "modules", "document_modules"):
+        for table in ("attempts", "chat_messages", "ai_usage", "quizzes", "modules", "document_modules",
+                      "mcp_tokens"):
             db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 

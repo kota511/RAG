@@ -34,6 +34,9 @@ async def login(request: Request):
 
 @router.get("/auth/callback", include_in_schema=False)
 async def auth_callback(request: Request) -> RedirectResponse:
+    # A consent page (MCP sign-in, SPEC 26.10) that sent the user here; only that address is kept.
+    # Removed first, so a failed or cancelled sign-in does not keep it (SPEC 26.33).
+    after = request.session.pop("after_sign_in", "")
     try:
         token = await oauth.google.authorize_access_token(request)
     except OAuthError:
@@ -47,7 +50,7 @@ async def auth_callback(request: Request) -> RedirectResponse:
     )
     request.session.clear()  # a new session on every sign-in
     request.session["user_id"] = user_id
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse(after if after.startswith("/oauth/consent?") else "/", status_code=303)
 
 
 @router.post("/auth/logout", status_code=204)

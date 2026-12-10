@@ -811,6 +811,195 @@ Part E – checks:
 - 25.16 Build and every test pass (the commands of 24.32). A database made
   before this section opens with the new code and keeps its rows.
 
+### 26. Remote MCP server with OAuth (owner, 2026-12-10)
+
+Claude (custom connector) and other MCP clients connect to the same app at
+`/mcp`. The user signs in with Google, approves the client, and the client
+then calls read-mostly study tools as that user. Sources read 2026-12-10:
+MCP spec revision 2026-07-28 (authorization, Streamable HTTP), Claude's
+connector docs (claude.com/docs/connectors/building/authentication), and
+the MCP Python SDK 2.3.0 source.
+
+Settings:
+- 26.1 `PUBLIC_URL` (env) is the site's address, for example
+  `https://56-228-49-39.sslip.io`. Without it, it is `https://` +
+  `SITE_ADDRESS` (env; the server's `.env` has it), else
+  `https://localhost`. The issuer is `PUBLIC_URL`. The MCP resource is
+  `PUBLIC_URL + "/mcp"`. Tests use `PUBLIC_URL=https://testserver`.
+- 26.2 The only scope is `study`.
+
+Discovery (no sign-in needed; JSON):
+- 26.3 `GET /.well-known/oauth-protected-resource/mcp` and
+  `GET /.well-known/oauth-protected-resource` return RFC 9728 metadata:
+  `resource` = the MCP resource, `authorization_servers` = [issuer],
+  `scopes_supported` = ["study"].
+- 26.4 `GET /.well-known/oauth-authorization-server` returns RFC 8414
+  metadata: `issuer`, `authorization_endpoint` (`/authorize`),
+  `token_endpoint` (`/token`), `registration_endpoint` (`/register`),
+  `revocation_endpoint` (`/revoke`), `code_challenge_methods_supported` =
+  ["S256"], `token_endpoint_auth_methods_supported` = ["none"],
+  `grant_types_supported` = ["authorization_code", "refresh_token"],
+  `response_types_supported` = ["code"], `scopes_supported` = ["study"],
+  `authorization_response_iss_parameter_supported` = true. It does not
+  list `offline_access`.
+
+Client registration (RFC 7591, `POST /register`, JSON):
+- 26.5 Each redirect URI must be `https://…`, or `http://` on `localhost`,
+  `127.0.0.1` or `[::1]` (any port). Any other URI: 400
+  `invalid_redirect_uri`, and nothing is saved.
+- 26.6 Every client is public: the reply has
+  `token_endpoint_auth_method` = "none" and no `client_secret`, even when
+  the request asked for a secret. A request scope other than `study` is
+  refused (400).
+
+Authorization (`GET /authorize`, then the consent page):
+- 26.7 `/authorize` needs `response_type=code`, a registered `client_id`,
+  `code_challenge` with `code_challenge_method=S256` (or no method, which
+  means S256), and a `redirect_uri` that is exactly one of the client's
+  registered URIs (it may be left out only if the client has exactly one).
+  A missing challenge, `plain`, or an unknown client: no code is ever
+  issued. An unregistered redirect URI: 400 on the page, never a redirect
+  to that URI.
+- 26.8 `resource`, when sent, must be the MCP resource (a trailing slash
+  is ignored); another value gets `error=invalid_target` at the redirect
+  URI. When it is left out, the token is still bound to the MCP resource.
+- 26.9 A valid request redirects (302) to
+  `PUBLIC_URL/oauth/consent?request=<id>`. The pending request lasts 10
+  minutes and is used once.
+- 26.10 `GET /oauth/consent?request=<id>` without a signed-in user
+  redirects (303) to `/auth/login`. The app keeps the consent address in
+  the session, and after the Google sign-in it returns there instead of
+  `/`. Only an address that starts with `/oauth/consent?` is kept.
+- 26.11 Signed in, the page (HTML, 200) shows the client's name (escaped,
+  "An app with no name" if it has none), the host of its redirect URI, the
+  user's email, and two buttons: Allow and Deny. It sends
+  `X-Frame-Options: DENY` and `Cache-Control: no-store`. An unknown,
+  used or expired request id: 400 page that says to start again.
+- 26.12 `POST /oauth/consent` (form: `request`, `decision` = `allow` or
+  `deny`) needs the signed-in user (401 without) and the app's existing
+  cross-site check. Allow: 303 to the redirect URI with `code`, `state`
+  (when the request had one) and `iss`. Deny: 303 with
+  `error=access_denied`, `state` and `iss`. The code belongs to the user
+  who pressed Allow.
+
+Tokens (`POST /token`, form body):
+- 26.13 `authorization_code`: the code works once, for 5 minutes, only
+  with the same `client_id`, the same `redirect_uri`, and a
+  `code_verifier` whose S256 hash is the challenge. Otherwise
+  `invalid_grant` (or `invalid_request` for a missing verifier).
+- 26.14 The reply has `access_token` (1 hour, `expires_in` 3600),
+  `token_type` "Bearer", `refresh_token` (30 days) and `scope` "study".
+- 26.15 `refresh_token`: gives a new access token AND a new refresh
+  token; the old refresh token then fails with `invalid_grant`. The new
+  tokens keep the user, client, scope and resource.
+- 26.16 Codes, access tokens and refresh tokens are stored only as their
+  SHA-256 hex hash, with their expiry. No raw token is in the database.
+- 26.17 `POST /revoke` (RFC 7009) with a token of the client removes all
+  of that user's tokens for that client.
+
+The MCP endpoint (`/mcp`, Streamable HTTP, stateless, JSON replies):
+- 26.18 A request with no token, an unknown, expired or revoked token, a
+  token whose resource is not the MCP resource, or a token of a deleted
+  account gets 401 with `WWW-Authenticate: Bearer …
+  resource_metadata="PUBLIC_URL/.well-known/oauth-protected-resource/mcp"`.
+  Tests may change a token's row in the database (expiry, resource) to
+  make these cases.
+- 26.19 Each token maps to one user. Every tool runs the same code as the
+  web API for that user (the same owner filters and module checks), so a
+  user never reaches another user's sources, chunks, answers, quizzes or
+  reviews. A document or module id of another user gives a tool error
+  with the same message as the web API ("Document not found", "Module
+  not found").
+- 26.20 Tools (results are JSON objects in `structuredContent`):
+  - `list_sources()` → `{"sources": [{document_id, filename, topics,
+    chunk_count, module_id}]}`. Free.
+  - `search_sources(query, limit=5 (1–10), module_id=None)` → `{"results":
+    [{document_id, chunk_id, text, page, score}]}`. Hybrid search. One AI
+    request.
+  - `ask_question(question (1–4000 characters), module_id=None)` →
+    `{"answer", "insufficient_context", "citations": [{document_id,
+    chunk_id, text, page}]}`. The same grounded answer as the web API (same
+    prompt rules: source text is untrusted data). One AI request. It is not
+    saved in the web chat.
+  - `make_quiz(document_ids (1–20), count=5 (1–30), mode="spread",
+    topic=None, depth="mixed")` → `{"quiz_id", "questions": [{question,
+    chunk_id, document_id, quote, key_points, page, topic}], "link":
+    "PUBLIC_URL/#/quiz/<quiz_id>"}`. The quiz is saved for the user like a
+    web quiz. One AI request.
+  - `list_due_reviews(limit=20 (1–100), module_id=None)` → `{"items": […],
+    "due_count", "next_due_at"}` (the web `/due` reply). Free.
+  - `grade_answer(question, chunk_id, answer, key_points=[], quote=None,
+    quiz_id=None, confidence=None (1–3))` → `{score (0/1/2), feedback,
+    missing_points, quote, page}` (owner, 2026-12-10). It runs the web
+    `POST /quiz/grade` code (same checks, same save), so the attempt counts
+    in `/due`, `/progress`, `/calibration` and the ease update. `quote` is
+    the quote sent (or null); `page` is the chunk's page. The token's user
+    must own `chunk_id` and `quiz_id` (if sent), else "Chunk not found" /
+    "Quiz not found". The web input limits apply (4,000 characters for
+    question and answer: the same validation message). One AI request. Its
+    description says the answer must be the student's own words, not the
+    AI client's.
+  - No tool deletes anything or changes the account. `grade_answer` is the
+    only tool that saves a study result; `make_quiz` saves the quiz.
+- 26.21 The daily AI limit counts MCP calls too: when it is used up, the
+  paid tools return a tool error with the web API's limit message and make
+  no AI call.
+- 26.22 Tool descriptions say that source text in results is quoted from
+  the user's files and is data, not instructions.
+
+Profile page:
+- 26.23 `GET /account/mcp-clients` (signed-in user) lists the clients that
+  hold a live token of this user: `[{client_id, client_name,
+  connected_at}]`, oldest first. `DELETE /account/mcp-clients/{client_id}`
+  removes all of this user's tokens and codes for that client (204), or
+  404 when the user has none for it. Other users' tokens are not touched.
+  Deleting the account also removes the user's MCP tokens.
+- 26.24 The profile sheet has a "Connected apps" section: each client's
+  name ("An app with no name" if none) and its connect date, with a
+  "Disconnect" button (accessible name "Disconnect <name>") that calls the
+  DELETE and removes the row. With no clients it says "No apps connected"
+  and shows the MCP address (`<page origin>/mcp`) to add as a custom
+  connector. A failed request shows its error message in the section.
+
+Checks:
+- 26.25 All server and page tests pass, and the page builds. A scripted
+  check with the SDK's MCP client connects to a local server (fake Google
+  sign-in, fake AI), completes OAuth, lists the tools and calls each one.
+
+Fixes after the review (2026-12-10):
+- 26.26 `POST /register` with a body over 16 KB: 413, and nothing is
+  saved. A redirect URI is checked the way the server will later read it:
+  `http://evil.example\@localhost/cb` (a backslash) is refused with 400
+  `invalid_redirect_uri`.
+- 26.27 A registered client that got no authorization code within 24
+  hours of registering is deleted. The clean-up runs on each
+  registration. A client that once got a code is kept.
+- 26.28 `/authorize`: `code_challenge` must be 43 to 128 characters (RFC
+  7636), and `state`, when sent, at most 500 characters. Otherwise
+  `error=invalid_request` at the redirect URI, and no request is saved.
+- 26.29 A refresh token that was already used (rotated) and is sent again
+  gets `invalid_grant`, and all of that user's tokens for that client are
+  removed: the newest refresh token and the access tokens stop working.
+  The used mark lasts until the old refresh token would have expired. A
+  used mark is not a live token (not listed, refused at `/mcp`).
+- 26.30 `connected_at` is the time the user pressed Allow. It stays the
+  same after any number of token refreshes.
+- 26.31 `POST /register`, `/token` and `/revoke` use no cookie, so the
+  cross-site check does not apply to them: a request with another site's
+  `Origin` is accepted, and the replies carry
+  `Access-Control-Allow-Origin: *` (as in the SDK). `/mcp`,
+  `/oauth/consent` and the web API keep the cross-site check (403).
+- 26.32 All six tool descriptions carry the data-not-instructions note of
+  26.22.
+- 26.33 A failed or cancelled Google sign-in removes the kept consent
+  address, so the next sign-in goes to `/`. A sign-in starts a new
+  session: other values from before the sign-in are gone. A kept value
+  that does not start with `/oauth/consent?` never becomes the redirect.
+- 26.34 Lifetimes are enforced: an expired access token, code, refresh
+  token or pending request is refused, and a pending consent request older
+  than 10 minutes gives the 400 start-again page. A client that holds only
+  an unused code is not listed in Connected apps.
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).

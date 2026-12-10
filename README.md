@@ -260,3 +260,19 @@ Schibsted Grotesk, SIL Open Font License) are kept in
 Below 1024 px wide (phones and tablets) it shows one view at a time with a
 bottom tab bar (Sources, Workspace, Review, Progress).
 
+
+## Use Shu from Claude (MCP)
+
+Shu is also a remote MCP server at `/mcp` (Streamable HTTP, OAuth 2.1).
+Claude, or another MCP client, can then use your sources as you:
+
+- `list_sources`, `search_sources`, `ask_question`, `make_quiz`,
+  `list_due_reviews` read your data.
+- `grade_answer` grades your own answer and saves it, so it counts in Review
+  and Progress. No tool deletes anything.
+- Paid tools count against the same daily AI limit as the web page.
+
+To connect Claude: Settings → Connectors → Add custom connector → enter
+`https://56-228-49-39.sslip.io/mcp` → Connect → sign in with Google → Allow.
+The profile lists connected apps, and "Disconnect" removes one.
+The design and its reasons are in [docs/mcp.md](docs/mcp.md).
