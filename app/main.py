@@ -9,12 +9,13 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import openai
 from pydantic import BaseModel, Field, StringConstraints
 from qdrant_client import models
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.routing import Route
 
 from app.auth import router as auth_router, session_user_id
 from app.answers import AnswerSource, generate_answer, rewrite_question
@@ -30,7 +31,7 @@ from app.documents import (
     generate_chunk_id,
     generate_document_id,
 )
-from app import learning
+from app import learning, mcp_auth
 from app.embeddings import create_embeddings
 from app.hybrid import document_vector, fuse_with_rerank, query_vector, reciprocal_rank_fusion
 from app.topics import study_topics
@@ -74,8 +75,13 @@ DAILY_AI_LIMIT = 150
 MAX_SOURCES_PER_USER = 25
 SESSION_DAYS = 14
 STATIC_DIR = Path(__file__).parent / "static"
+# Served by the MCP app (SPEC 26): OAuth discovery and endpoints, and /mcp with its own bearer check.
+MCP_PATHS = (
+    "/mcp", "/authorize", "/token", "/register", "/revoke", "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+)
 # Open without signing in: the page shows its own sign-in screen.
-OPEN_PATHS = {"/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms"}
+OPEN_PATHS = {"/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms", *MCP_PATHS}
 REQUIRED_SETTINGS = ("SESSION_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 
 
@@ -86,12 +92,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         raise RuntimeError(f"{', '.join(missing)} must be set")
     app.state.db_path = os.getenv("STUDY_DB_PATH", "data/study.db")
     learning.init_db(app.state.db_path)
+    app.state.public_url = public_url()
+    mcp_server, app.state.mcp_app = mcp_tools.build(app.state.db_path, app.state.public_url)
     try:
         ensure_collection(qdrant_client)
         add_missing_keyword_vectors()
-        yield
+        async with mcp_server.session_manager.run():
+            yield
     finally:
         qdrant_client.close()
+
+
+def public_url() -> str:
+    """The site's address (SPEC 26.1): the OAuth issuer; the MCP resource is this + "/mcp"."""
+    return os.getenv("PUBLIC_URL") or "https://" + (os.getenv("SITE_ADDRESS") or "localhost")
 
 
 def add_missing_keyword_vectors() -> None:
@@ -139,6 +153,11 @@ async def require_user(request: Request, call_next):
     # A middleware also covers /docs, /redoc and /openapi.json, and runs before validation.
     if request.url.path not in OPEN_PATHS and not request.url.path.startswith("/assets/"):
         user_id = session_user_id(request)
+        if user_id is None and request.url.path == "/oauth/consent" and request.method == "GET":
+            # Back to this consent page after the Google sign-in (auth_callback reads it).
+            if request.url.query:
+                request.session["after_sign_in"] = f"/oauth/consent?{request.url.query}"
+            return RedirectResponse("/auth/login", status_code=303)
         if user_id is None:
             return JSONResponse({"detail": "Not signed in"}, status_code=401)
         request.state.user_id = user_id
@@ -159,6 +178,7 @@ app.add_middleware(
     max_age=SESSION_DAYS * 24 * 3600, same_site="lax", https_only=True,
 )
 app.include_router(auth_router)
+app.include_router(mcp_auth.router)
 
 
 def user_id_of(request: Request) -> str:
@@ -431,6 +451,19 @@ def delete_account(request: Request) -> Response:
         )
     learning.delete_user(request.app.state.db_path, user_id)
     request.session.clear()
+    return Response(status_code=204)
+
+
+@app.get("/account/mcp-clients")
+def list_mcp_clients(request: Request) -> list[dict]:
+    """The MCP apps (Claude and others) that hold a live token of this user."""
+    return mcp_auth.connected_clients(request.app.state.db_path, user_id_of(request))
+
+
+@app.delete("/account/mcp-clients/{client_id}", status_code=204)
+def disconnect_mcp_client(client_id: str, request: Request) -> Response:
+    if not mcp_auth.disconnect(request.app.state.db_path, user_id_of(request), client_id):
+        raise HTTPException(status_code=404, detail="App not found")
     return Response(status_code=204)
 
 
@@ -1333,3 +1366,15 @@ def progress(request: Request, module_id: str | None = None) -> list[ProgressIte
             ],
         ))
     return items
+
+
+class McpApp:
+    """Forwards to the MCP app built at start-up (it needs PUBLIC_URL, read then)."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        await app.state.mcp_app(scope, receive, send)
+
+
+app.router.routes += [Route(path, McpApp(), include_in_schema=False) for path in MCP_PATHS]
+
+from app import mcp_tools  # noqa: E402  (it calls this module's functions)

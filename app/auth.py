@@ -45,9 +45,11 @@ async def auth_callback(request: Request) -> RedirectResponse:
         request.app.state.db_path, info["sub"], info["email"], info.get("name"),
         info.get("picture"),
     )
+    # A consent page (MCP sign-in, SPEC 26.10) that sent the user here; only that address is kept.
+    after = request.session.get("after_sign_in", "")
     request.session.clear()  # a new session on every sign-in
     request.session["user_id"] = user_id
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse(after if after.startswith("/oauth/consent?") else "/", status_code=303)
 
 
 @router.post("/auth/logout", status_code=204)
