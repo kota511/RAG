@@ -1075,6 +1075,30 @@ Part B – page (`frontend/src`):
   it has a deadline. The active-module picker shows it after the module's
   name.
 
+Fix round 1 (review findings, 2026-12-10):
+- 27.17 `PUT /review-settings` with JSON `NaN`, `Infinity` or `-Infinity`
+  for `start_ease` -> 422 (not 500), and nothing is saved.
+- 27.18 A number sent as text (for example `"3"`), a decimal for a whole
+  number field (for example `3.0`), or `true`/`false` for any number field
+  -> 422, and nothing is saved.
+- 27.19 A 422 for a limit or order rule names the setting with the page's
+  label. Limit: "<label> must be from <min> to <max>." (for example
+  "Partly right (days) must be from 1 to 7.", "Starting ease must be from
+  1.3 to 3.0."). Order: "Second correct (days) must be at least First
+  correct (days), and Longest gap (days) must be at least Second correct
+  (days)." Labels: Partly right (days), First correct (days), Second
+  correct (days), Starting ease, Longest gap (days). The `detail` is a
+  string when it is one of these messages.
+- 27.20 A pace click still sends the saved numbers with the new pace. Numbers
+  typed in Advanced and not saved stay in their inputs after the pace is
+  saved.
+- 27.21 Opening the profile sheet clears an earlier review-settings error.
+- 27.22 The Starting ease input has `step` 0.1; the four day inputs have
+  `step` 1.
+- 27.23 `deadlineText` uses the user's local calendar date, also when the
+  local date differs from the UTC date (for example 08:00 in Tokyo, UTC+9,
+  and 20:00 in Los Angeles, UTC-8).
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).
