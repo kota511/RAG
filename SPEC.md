@@ -1077,7 +1077,7 @@ Part B – page (`frontend/src`):
 
 Fix round 1 (review findings, 2026-12-10):
 - 27.17 `PUT /review-settings` with JSON `NaN`, `Infinity` or `-Infinity`
-  for `start_ease` -> 422 (not 500), and nothing is saved.
+  for any of the six fields -> 422 (not 500), and nothing is saved.
 - 27.18 A number sent as text (for example `"3"`), a decimal for a whole
   number field (for example `3.0`), or `true`/`false` for any number field
   -> 422, and nothing is saved.
