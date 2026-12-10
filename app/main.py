@@ -1362,7 +1362,7 @@ async def put_review_settings(request: Request) -> dict:
     except ValidationError as error:
         fields = sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})
         raise HTTPException(422, "Review settings need valid values for: " + ", ".join(fields or ["all six fields"]) + ".")
-    except ValueError:  # not JSON
+    except (ValueError, RecursionError):  # not JSON, or nested too deep
         raise HTTPException(422, "Review settings must be a JSON object.")
     for name, (low, high) in learning.REVIEW_LIMITS.items():
         if not low <= getattr(body, name) <= high:  # also false for NaN
