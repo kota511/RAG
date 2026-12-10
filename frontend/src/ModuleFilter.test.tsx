@@ -17,7 +17,7 @@ const fullDoc = (item: Doc) => ({
 });
 
 const BIO: Mod = { module_id: "m-bio", name: "Bio303", exam_date: null };
-const CHEM: Mod = { module_id: "m-chem", name: "Chem101", exam_date: "2027-01-15" };
+const CHEM: Mod = { module_id: "m-chem", name: "Chem101", exam_date: null };
 const HIST: Mod = { module_id: "m-hist", name: "Hist202", exam_date: null };
 const CELLS = doc("d1", "Cells.txt", "m-bio");
 const ENZYMES = doc("d2", "Enzymes.txt", "m-bio");

@@ -224,9 +224,12 @@ describe("27.16 the Review tab", () => {
     fakeServer([BIO, CHEM]);
     render(<App />);
     const review = await screen.findByRole("region", { name: "Review" });
-    await userEvent.selectOptions(await picker(), "Chem101");
+    const control = await picker();
+    await waitFor(() => expect(within(control).getAllByRole("option")).toHaveLength(3));
+    const optionOf = (name: string) => within(control).getAllByRole("option").find((option) => option.textContent?.startsWith(name))!;
+    await userEvent.selectOptions(control, optionOf("Chem101"));
     await waitFor(() => expect(review.textContent).toContain("10 days left"));
-    await userEvent.selectOptions(await picker(), "Bio303");
+    await userEvent.selectOptions(control, optionOf("Bio303"));
     await waitFor(() => expect(review.textContent).not.toMatch(/days? left/));
   });
 });
@@ -258,6 +261,17 @@ describe("27.16 the active-module picker", () => {
     expect(options.find((text) => text?.startsWith("Chem101"))).toMatch(/Deadline passed$/);
     expect(options.find((text) => text?.startsWith("Geo404"))).toMatch(/Deadline passed$/);
     expect(options.find((text) => text?.startsWith("Bio303"))).toBe("Bio303");
+  });
+
+  it("keeps the module ids as the option values", async () => {
+    setToday(2027, 1, 5);
+    fakeServer([BIO, CHEM]);
+    render(<App />);
+    const control = await picker();
+    await waitFor(() => expect(within(control).getAllByRole("option")).toHaveLength(3));
+    const byName = (name: string) => within(control).getAllByRole("option").find((option) => option.textContent?.startsWith(name)) as HTMLOptionElement;
+    expect(byName("Bio303").value).toBe("m-bio");
+    expect(byName("Chem101").value).toBe("m-chem");
   });
 
   it("still picks a module by its name", async () => {
