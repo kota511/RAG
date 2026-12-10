@@ -1360,7 +1360,8 @@ async def put_review_settings(request: Request) -> dict:
     try:
         body = ReviewSettingsBody.model_validate(await request.json())
     except ValidationError as error:
-        fields = sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})
+        labels = {**REVIEW_LABELS, "pace": "Review pace"}
+        fields = sorted({labels.get(str(e["loc"][0]), "a setting") for e in error.errors() if e["loc"]})
         raise HTTPException(422, "Review settings need valid values for: " + ", ".join(fields or ["all six fields"]) + ".")
     except (ValueError, RecursionError):  # not JSON, or nested too deep
         raise HTTPException(422, "Review settings must be a JSON object.")
