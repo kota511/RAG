@@ -10,6 +10,7 @@ from fastapi import Request
 os.environ.setdefault("SESSION_SECRET", "test-session-secret")
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client-id")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-client-secret")
+os.environ.setdefault("PUBLIC_URL", "https://testserver")
 
 
 def basic_auth_user(request: Request) -> str | None:
