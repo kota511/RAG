@@ -8,7 +8,23 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-MAX_INTERVAL_DAYS = 180
+
+class ReviewSettings(NamedTuple):
+    pace: str
+    partly_days: int
+    first_days: int
+    second_days: int
+    start_ease: float
+    max_days: int
+
+
+DEFAULT_REVIEW_SETTINGS = ReviewSettings("normal", 1, 3, 7, 2.5, 180)
+PACE_FACTORS = {"more": 0.7, "normal": 1.0, "less": 1.4}
+# Inclusive [min, max] per number (SPEC 27.2); used to check input and sent to the page.
+REVIEW_LIMITS = {
+    "partly_days": [1, 7], "first_days": [1, 30], "second_days": [1, 60], "start_ease": [1.3, 3.0],
+    "max_days": [30, 365],
+}
 
 
 def init_db(path: str) -> None:
@@ -103,6 +119,17 @@ def init_db(path: str) -> None:
                 PRIMARY KEY (user_id, document_id)
             )"""
         )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS review_settings (
+                user_id TEXT PRIMARY KEY,
+                pace TEXT NOT NULL,
+                partly_days INTEGER NOT NULL,
+                first_days INTEGER NOT NULL,
+                second_days INTEGER NOT NULL,
+                start_ease REAL NOT NULL,
+                max_days INTEGER NOT NULL
+            )"""
+        )
         # MCP OAuth (SPEC 26). Tokens, codes and consent request ids are kept only as their
         # SHA-256 hex hash. kind: request (user_id is null until Allow), code, access, refresh.
         db.execute(
@@ -183,7 +210,7 @@ def ai_requests_today(path: str, user_id: str) -> int:
 def delete_user(path: str, user_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
         for table in ("attempts", "chat_messages", "ai_usage", "quizzes", "modules", "document_modules",
-                      "mcp_tokens"):
+                      "mcp_tokens", "review_settings"):
             db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
@@ -450,31 +477,47 @@ def question_counts(path: str, user_id: str, document_id: str) -> dict[str, int]
     return {key: value or 0 for key, value in rows[0].items()}
 
 
+def get_review_settings(path: str, user_id: str) -> ReviewSettings:
+    rows = query(path, "SELECT * FROM review_settings WHERE user_id = ?", (user_id,))
+    return ReviewSettings(*(rows[0][field] for field in ReviewSettings._fields)) if rows else DEFAULT_REVIEW_SETTINGS
+
+
+def save_review_settings(path: str, user_id: str, settings: ReviewSettings) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("INSERT OR REPLACE INTO review_settings (user_id, " + ", ".join(ReviewSettings._fields)
+                   + ") VALUES (?, ?, ?, ?, ?, ?, ?)", (user_id, *settings))
+
+
 class ReviewState(NamedTuple):
     ease: float
     due_at: datetime
 
 
 def review_state(
-    attempts: Sequence[tuple[int, int | None, str]], exam_date: date | None = None
+    attempts: Sequence[tuple[int, int | None, str]], exam_date: date | None = None,
+    settings: ReviewSettings = DEFAULT_REVIEW_SETTINGS,
 ) -> ReviewState:
     """Ease and next due time of one question, from its attempts in time order.
 
     Each attempt is (score, confidence, attempted_at ISO text). Ease moves +0.10 / -0.15 / -0.30
-    for score 2 / 1 / 0 (a guess with score 2 counts as 1). A run of correct answers gives 3, 7,
-    then previous interval * ease days. An exam date only shortens the final due time.
+    for score 2 / 1 / 0 (a guess with score 2 counts as 1). A run of correct answers gives the
+    settings' first and second days, then previous interval * ease days, at most max_days. The
+    pace scales only the final interval. An exam date only shortens the final due time.
     """
-    ease, run, interval = 2.5, 0, 0
+    ease, run, interval = settings.start_ease, 0, 0
     for score, confidence, _ in attempts:
         if score == 2 and confidence == 1:
             score = 1
         ease = round(min(3.0, max(1.3, ease + {2: 0.10, 1: -0.15, 0: -0.30}[score])), 2)
         if score == 2:
             run += 1
-            interval = 3 if run == 1 else 7 if run == 2 else min(MAX_INTERVAL_DAYS, round(interval * ease))
+            interval = min(settings.max_days, settings.first_days if run == 1 else
+                           settings.second_days if run == 2 else round(interval * ease))
         else:
-            run, interval = 0, (1 if score == 1 else 0)
+            run, interval = 0, (settings.partly_days if score == 1 else 0)
     last = datetime.fromisoformat(attempts[-1][2])
+    if interval >= 1:
+        interval = min(settings.max_days, max(1, round(interval * PACE_FACTORS[settings.pace])))
     days_left = (exam_date - last.date()).days if exam_date else 0
     if days_left >= 1 and interval >= 1:
         interval = min(interval, max(1, days_left // 2))
@@ -483,7 +526,7 @@ def review_state(
 
 def schedule(
     path: str, user_id: str, exam_dates: Mapping[str, date] | None = None,
-    document_ids: Collection[str] | None = None,
+    document_ids: Collection[str] | None = None, settings: ReviewSettings = DEFAULT_REVIEW_SETTINGS,
 ) -> list[dict]:
     """Every distinct question with its latest attempt and its next due time.
 
@@ -501,6 +544,7 @@ def schedule(
         state = review_state(
             [(a["score"], a["confidence"], a["attempted_at"]) for a in attempts],
             (exam_dates or {}).get(latest["document_id"]),
+            settings,
         )
         items.append({
             "question": latest["question"],

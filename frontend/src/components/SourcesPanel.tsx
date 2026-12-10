@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, TOO_LARGE } from "../api";
-import { percent, typeLabel } from "../format";
+import { deadlineText, percent, typeLabel } from "../format";
 import { inModule, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { DocumentSummary, ProgressItem } from "../types";
@@ -277,7 +277,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
             <select aria-label="Active module" className="field min-w-0 flex-1 bg-ink-800 py-2" value={moduleId ?? ""}
               onChange={(event) => setModuleId(event.target.value || null)}>
               <option value="">All modules</option>
-              {modules.map((item) => <option key={item.module_id} value={item.module_id}>{item.name}</option>)}
+              {modules.map((item) => <option key={item.module_id} value={item.module_id}>{[item.name, deadlineText(item.exam_date)].filter(Boolean).join(" · ")}</option>)}
             </select>
           )}
           <button type="button" className="btn-secondary h-9 ml-auto" onClick={() => setModulesOpen(true)}>Modules</button>

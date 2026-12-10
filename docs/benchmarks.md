@@ -248,6 +248,8 @@ The review schedule gives each question its own difficulty ("ease"), worked
 out from the answers to that question. A simulation compares it with the old
 fixed ladder (3, 7, 14, 30 days): `uv run python -m benchmarks.schedule_sim`
 (free, no API calls; report in `benchmark_results/schedule_sim.json`).
+The numbers use the default settings; users can change the pace and the
+numbers.
 2000 simulated questions, 180 days, seed 0:
 
 | Rule | Reviews per question | Mean chance of recall at review time |

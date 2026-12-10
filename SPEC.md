@@ -1000,6 +1000,115 @@ Fixes after the review (2026-12-10):
   than 10 minutes gives the 400 start-again page. A client that holds only
   an unused code is not listed in Connected apps.
 
+### 27. Review settings the user can change (owner, 2026-12-10)
+The owner chose both: a simple pace for everyone, and an "Advanced" part
+where each schedule number can be changed. Rules 25.7 and 25.8 stay, with
+the numbers taken from the user's settings. Defaults give exactly the
+schedule of 25.7 and 25.8.
+
+Part A – server (`app/learning.py`, `app/main.py`):
+- 27.1 `learning.ReviewSettings` is a NamedTuple with the fields `pace`
+  (`"more"`, `"normal"` or `"less"`), `partly_days` (int), `first_days`
+  (int), `second_days` (int), `start_ease` (float) and `max_days` (int).
+  `learning.DEFAULT_REVIEW_SETTINGS` = `("normal", 1, 3, 7, 2.5, 180)`.
+- 27.2 Limits (inclusive): `partly_days` 1 to 7; `first_days` 1 to 30;
+  `second_days` 1 to 60 and not less than `first_days`; `start_ease` 1.3 to
+  3.0; `max_days` 30 to 365 and not less than `second_days`.
+- 27.3 `review_state(attempts, exam_date=None, settings=DEFAULT_REVIEW_SETTINGS)`.
+  `ease` starts at `settings.start_ease` (then the 25.7 steps and the 1.3 to
+  3.0 range). Score 1 -> `partly_days`. Score 2 -> `first_days` on the first
+  correct answer in a row, `second_days` on the second, then the interval
+  before it times `ease`, rounded, at most `max_days`. Score 0 -> 0 days,
+  for every setting.
+- 27.4 Pace: after the plain interval of 27.3, an interval of 1 day or more
+  is multiplied by 0.7 (`more`), 1.0 (`normal`) or 1.4 (`less`), rounded
+  with Python `round`, then kept within 1 and `max_days`. The pace changes
+  only the final interval, not the run of intervals that later ones grow
+  from. Then the deadline rule of 25.8 applies, as before. Examples with
+  default numbers: `more` 3 -> 2, 7 -> 5; `less` 3 -> 4, 7 -> 10, 1 -> 1.
+- 27.5 Settings are worked out at read time, like 25.7: a change applies at
+  once to the due time of every question. No attempt, ease or history is
+  changed or deleted.
+- 27.6 `learning.get_review_settings(path, user_id)` returns the user's
+  saved settings, or `DEFAULT_REVIEW_SETTINGS` when none are saved.
+  `learning.save_review_settings(path, user_id, settings)` saves them (one
+  row per user in a new table `review_settings`). `learning.delete_user`
+  also deletes this row. One user's settings never change another user's
+  schedule.
+- 27.7 `GET /review-settings` returns `{"settings": {...}, "defaults": {...},
+  "limits": {...}}`. `settings` and `defaults` hold the six fields of 27.1.
+  `limits` maps each number field to `[min, max]` from 27.2, and `pace` to
+  `["more", "normal", "less"]`. Signed in only (401 otherwise).
+- 27.8 `PUT /review-settings` takes all six fields, saves them and returns
+  the same shape as `GET`. A missing field, a value out of its limits, a
+  wrong type, `second_days < first_days`, `max_days < second_days` or an
+  unknown `pace` -> 422 and nothing is saved.
+- 27.9 `GET /due` (and so the MCP tool `list_due_reviews`) uses the signed-in
+  user's settings for `due_at`, `due_count` and `next_due_at`.
+- 27.10 `benchmarks/schedule_sim.py` keeps its numbers (it uses the
+  defaults). The README review paragraph and `docs/benchmarks.md` say that
+  the numbers are the defaults and that the user can change the pace and
+  the numbers.
+
+Part B – page (`frontend/src`):
+- 27.11 The profile sheet has a "Review schedule" section with a pace choice:
+  "More often", "Normal", "Less often" (radio buttons, the saved one
+  checked). A change is saved at once with `PUT /review-settings`.
+- 27.12 Under it, "How reviews are planned" lists the rules with the user's
+  current numbers: wrong -> the same day; partly right -> N day(s); first
+  correct -> N days; second correct -> N days; after that, the last gap
+  times the ease (starts at X); never more than N days; with a module
+  deadline, at most half the days left. The pace choice says how it changes
+  these numbers (x0.7 / x1.4).
+- 27.13 An "Advanced" part (closed at first) has a number input for each of
+  the five numbers, with the limits of 27.2 as `min`/`max` and the default
+  shown next to each. "Save" sends all six fields. "Reset to defaults" sends
+  the defaults. A 422 or other error shows the server's message, and the
+  inputs keep what the user typed.
+- 27.14 The Modules dialog labels the date "Deadline (exam or project)"
+  (the input's accessible name: `Deadline of <module name>`), and shows the
+  days left next to it.
+- 27.15 Days-left text, from the deadline and today's local date: no
+  deadline -> nothing; 1 day -> "1 day left"; N > 1 -> "N days left";
+  today -> "Deadline today"; in the past -> "Deadline passed".
+- 27.16 The Review tab shows the days-left text of the active module, when
+  it has a deadline. The active-module picker shows it after the module's
+  name.
+
+Fix round 1 (review findings, 2026-12-10):
+- 27.17 `PUT /review-settings` with JSON `NaN`, `Infinity` or `-Infinity`
+  for any of the six fields -> 422 (not 500), and nothing is saved.
+- 27.18 A number sent as text (for example `"3"`), a decimal for a whole
+  number field (for example `3.0`), or `true`/`false` for any number field
+  -> 422, and nothing is saved.
+- 27.19 A 422 for a limit or order rule names the setting with the page's
+  label. Limit: "<label> must be from <min> to <max>." (for example
+  "Partly right (days) must be from 1 to 7.", "Starting ease must be from
+  1.3 to 3.0."). Order: "Second correct (days) must be at least First
+  correct (days), and Longest gap (days) must be at least Second correct
+  (days)." Labels: Partly right (days), First correct (days), Second
+  correct (days), Starting ease, Longest gap (days). The `detail` is a
+  string when it is one of these messages.
+- 27.20 A pace click still sends the saved numbers with the new pace. Numbers
+  typed in Advanced and not saved stay in their inputs after the pace is
+  saved.
+- 27.21 Opening the profile sheet clears an earlier review-settings error.
+- 27.22 The Starting ease input has `step` 0.1; the four day inputs have
+  `step` 1.
+- 27.23 `deadlineText` uses the user's local calendar date, also when the
+  local date differs from the UTC date (for example 08:00 in Tokyo, UTC+9,
+  and 20:00 in Los Angeles, UTC-8).
+
+Fix round 2 (final check findings, 2026-12-10):
+- 27.24 A 422 for a missing field or a wrong type names each bad setting with
+  the page's label (27.19 labels, and "Review pace" for `pace`), never the
+  internal name such as `partly_days`. For example a decimal for
+  `partly_days` gives "Review settings need valid values for: Partly right
+  (days)."
+- 27.25 In the Modules dialog at a 1024 px wide window, each module name input
+  is at least 160 px wide; the deadline part moves to the next line when the
+  row is too narrow. (Checked in a real browser.)
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).

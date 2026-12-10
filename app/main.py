@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, Response, Uplo
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import openai
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from qdrant_client import models
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
@@ -1317,10 +1317,63 @@ def due_questions(
     document_ids = module_document_ids(request, module_id)
     now = utc_now()
     db_path, user_id = request.app.state.db_path, user_id_of(request)
-    items = learning.schedule(db_path, user_id, learning.exam_dates(db_path, user_id), document_ids)
+    items = learning.schedule(db_path, user_id, learning.exam_dates(db_path, user_id), document_ids,
+                              learning.get_review_settings(db_path, user_id))
     due = [item for item in items if item["due_at"] <= now]
     later = [item["due_at"] for item in items if item["due_at"] > now]
     return DueResponse(items=due[:limit], due_count=len(due), next_due_at=min(later, default=None))
+
+
+class ReviewSettingsBody(BaseModel):
+    # Types only. Limits and order are checked in the endpoint, so NaN and Infinity are
+    # refused with our own message and the bad float is never echoed in a JSON reply.
+    model_config = ConfigDict(strict=True)
+    pace: Literal["more", "normal", "less"]
+    partly_days: int
+    first_days: int
+    second_days: int
+    start_ease: float
+    max_days: int
+
+
+REVIEW_LABELS = {"partly_days": "Partly right (days)", "first_days": "First correct (days)",
+                 "second_days": "Second correct (days)", "start_ease": "Starting ease",
+                 "max_days": "Longest gap (days)"}
+
+
+def review_settings_reply(settings: learning.ReviewSettings) -> dict:
+    return {
+        "settings": settings._asdict(),
+        "defaults": learning.DEFAULT_REVIEW_SETTINGS._asdict(),
+        "limits": {**learning.REVIEW_LIMITS, "pace": list(learning.PACE_FACTORS)},
+    }
+
+
+@app.get("/review-settings")
+def get_review_settings(request: Request) -> dict:
+    return review_settings_reply(learning.get_review_settings(request.app.state.db_path, user_id_of(request)))
+
+
+@app.put("/review-settings")
+async def put_review_settings(request: Request) -> dict:
+    # Read the body here: FastAPI's own 422 reply would echo NaN back as JSON and fail with a 500.
+    try:
+        body = ReviewSettingsBody.model_validate(await request.json())
+    except ValidationError as error:
+        labels = {**REVIEW_LABELS, "pace": "Review pace"}
+        fields = sorted({labels.get(str(e["loc"][0]), "a setting") for e in error.errors() if e["loc"]})
+        raise HTTPException(422, "Review settings need valid values for: " + ", ".join(fields or ["all six fields"]) + ".")
+    except (ValueError, RecursionError):  # not JSON, or nested too deep
+        raise HTTPException(422, "Review settings must be a JSON object.")
+    for name, (low, high) in learning.REVIEW_LIMITS.items():
+        if not low <= getattr(body, name) <= high:  # also false for NaN
+            raise HTTPException(422, f"{REVIEW_LABELS[name]} must be from {low} to {high}.")
+    if not body.first_days <= body.second_days <= body.max_days:
+        raise HTTPException(422, f"{REVIEW_LABELS['second_days']} must be at least {REVIEW_LABELS['first_days']}, "
+                                 f"and {REVIEW_LABELS['max_days']} must be at least {REVIEW_LABELS['second_days']}.")
+    settings = learning.ReviewSettings(**body.model_dump())
+    learning.save_review_settings(request.app.state.db_path, user_id_of(request), settings)
+    return review_settings_reply(settings)
 
 
 def mastery(chunk_ids: list[str], latest: dict[str, int]) -> float:

@@ -1,8 +1,91 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Account, McpClient } from "../types";
+import type { Account, McpClient, ReviewSettings, ReviewSettingsReply } from "../types";
 import { ChevronRightIcon, CloseIcon, LogOutIcon } from "./Icons";
 import { Avatar } from "./TopBar";
+
+const PACES = [["more", "More often"], ["normal", "Normal"], ["less", "Less often"]] as const;
+const NUMBERS = [
+  ["partly_days", "Partly right (days)"], ["first_days", "First correct (days)"], ["second_days", "Second correct (days)"],
+  ["start_ease", "Starting ease"], ["max_days", "Longest gap (days)"],
+] as const;
+const days = (count: number) => `${count} day${count === 1 ? "" : "s"}`;
+
+/** The "Review schedule" section: a pace choice (saved at once), the planned rules, and the numbers. */
+function ReviewSchedule({ open }: { open: boolean }) {
+  const [data, setData] = useState<ReviewSettingsReply | null>(null);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const show = (reply: ReviewSettingsReply) => {
+    setData(reply);
+    setTyped(Object.fromEntries(NUMBERS.map(([key]) => [key, String(reply.settings[key])])));
+  };
+  useEffect(() => {
+    if (!open) return;
+    setError("");
+    api<ReviewSettingsReply>("GET", "/review-settings").then(show).catch((failure: Error) => setError(failure.message));
+  }, [open]);
+
+  async function save(settings: ReviewSettings, keepTyped = false) {
+    setError("");
+    try {
+      const reply = await api<ReviewSettingsReply>("PUT", "/review-settings", settings);
+      if (keepTyped) setData(reply);
+      else show(reply);
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  }
+
+  if (!data) return error ? <p className="text-sm text-wrong">{error}</p> : null;
+  const { settings, defaults, limits } = data;
+  return (
+    <>
+      <h3 className="caps pt-2">Review schedule</h3>
+      <div role="radiogroup" aria-label="Review pace" className="flex flex-wrap gap-4 text-sm text-slate-200">
+        {PACES.map(([value, label]) => (
+          <label key={value} className="flex items-center gap-2">
+            <input type="radio" name="review-pace" checked={settings.pace === value} onChange={() => save({ ...settings, pace: value }, true)} />
+            {label}
+          </label>
+        ))}
+      </div>
+      <div className="text-sm text-slate-300">
+        <p className="font-semibold text-slate-200">How reviews are planned</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          <li>Wrong: the same day.</li>
+          <li>Partly right: {days(settings.partly_days)}.</li>
+          <li>First correct: {days(settings.first_days)}.</li>
+          <li>Second correct: {days(settings.second_days)}.</li>
+          <li>After that: the last gap times the ease (starts at {settings.start_ease}).</li>
+          <li>Never more than {days(settings.max_days)}.</li>
+          <li>With a module deadline: at most half the days left.</li>
+        </ul>
+        <p className="mt-1 text-xs text-slate-400">More often: gaps x0.7. Less often: gaps x1.4.</p>
+      </div>
+      <details>
+        <summary className="cursor-pointer text-sm font-semibold text-slate-200">Advanced</summary>
+        <div className="mt-3 space-y-3">
+          {NUMBERS.map(([key, label]) => (
+            <div key={key} className="flex items-center justify-between gap-3 text-sm text-slate-300">
+              <label className="flex items-center gap-2">
+                {label}
+                <input type="number" className="field w-24" min={limits[key][0]} max={limits[key][1]} step={key === "start_ease" ? 0.1 : 1}
+                  value={typed[key]} onChange={(event) => setTyped({ ...typed, [key]: event.target.value })} />
+              </label>
+              <span className="text-xs text-slate-400">Default {defaults[key]}</span>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary" onClick={() => save({ ...settings, ...Object.fromEntries(NUMBERS.map(([key]) => [key, Number(typed[key])])) })}>Save</button>
+            <button type="button" className="btn-secondary" onClick={() => save(defaults)}>Reset to defaults</button>
+          </div>
+        </div>
+      </details>
+      {error && <p className="text-sm text-wrong">{error}</p>}
+    </>
+  );
+}
 
 function Meter({ label, used, limit, color }: { label: string; used: number; limit: number; color: string }) {
   return (
@@ -106,6 +189,7 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
               })}
             </ul>
           )}
+          <ReviewSchedule open={open} />
           <h3 className="caps pt-2">Your data</h3>
           <nav className="space-y-1 text-sm" aria-label="Your data">
             <a className={link} href="/privacy" target="_blank" rel="noopener">Privacy policy <ChevronRightIcon className="text-slate-400" /></a>
