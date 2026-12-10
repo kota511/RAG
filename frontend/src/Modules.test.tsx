@@ -279,9 +279,9 @@ describe("25.14 the Modules dialog", () => {
     await panel();
     const dialog = await openModules();
     expect(within(dialog).getByRole("textbox", { name: "Name of Chem101" })).toHaveValue("Chem101");
-    expect(within(dialog).getByLabelText("Exam date of Chem101")).toHaveValue("2027-01-15");
+    expect(within(dialog).getByLabelText("Deadline of Chem101")).toHaveValue("2027-01-15");
     expect(within(dialog).getByRole("textbox", { name: "Name of Bio303" })).toHaveValue("Bio303");
-    expect(within(dialog).getByLabelText("Exam date of Bio303")).toHaveValue("");
+    expect(within(dialog).getByLabelText("Deadline of Bio303")).toHaveValue("");
     expect(within(dialog).getByRole("button", { name: "Delete Chem101" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Delete Bio303" })).toBeInTheDocument();
     expect(within(dialog).getByText("The sources stay.")).toBeInTheDocument();
@@ -311,7 +311,7 @@ describe("25.14 the Modules dialog", () => {
     const server = fakeServer([BIO, CHEM], [CELLS]);
     await panel();
     const dialog = await openModules();
-    const field = within(dialog).getByLabelText("Exam date of Bio303");
+    const field = within(dialog).getByLabelText("Deadline of Bio303");
     fireEvent.change(field, { target: { value: "2027-03-09" } });
     await userEvent.tab();
     await waitFor(() => expect(server.sent("PATCH", "/modules/m-bio").some((call) => call.body.exam_date === "2027-03-09")).toBe(true));
@@ -321,7 +321,7 @@ describe("25.14 the Modules dialog", () => {
     const server = fakeServer([BIO, CHEM], [ACIDS]);
     await panel();
     const dialog = await openModules();
-    fireEvent.change(within(dialog).getByLabelText("Exam date of Chem101"), { target: { value: "" } });
+    fireEvent.change(within(dialog).getByLabelText("Deadline of Chem101"), { target: { value: "" } });
     await userEvent.tab();
     await waitFor(() => expect(server.sent("PATCH", "/modules/m-chem").some((call) => call.body.exam_date === null)).toBe(true));
   });
