@@ -966,6 +966,40 @@ Checks:
   check with the SDK's MCP client connects to a local server (fake Google
   sign-in, fake AI), completes OAuth, lists the tools and calls each one.
 
+Fixes after the review (2026-12-10):
+- 26.26 `POST /register` with a body over 16 KB: 413, and nothing is
+  saved. A redirect URI is checked the way the server will later read it:
+  `http://evil.example\@localhost/cb` (a backslash) is refused with 400
+  `invalid_redirect_uri`.
+- 26.27 A registered client that got no authorization code within 24
+  hours of registering is deleted. The clean-up runs on each
+  registration. A client that once got a code is kept.
+- 26.28 `/authorize`: `code_challenge` must be 43 to 128 characters (RFC
+  7636), and `state`, when sent, at most 500 characters. Otherwise
+  `error=invalid_request` at the redirect URI, and no request is saved.
+- 26.29 A refresh token that was already used (rotated) and is sent again
+  gets `invalid_grant`, and all of that user's tokens for that client are
+  removed: the newest refresh token and the access tokens stop working.
+  The used mark lasts until the old refresh token would have expired. A
+  used mark is not a live token (not listed, refused at `/mcp`).
+- 26.30 `connected_at` is the time the user pressed Allow. It stays the
+  same after any number of token refreshes.
+- 26.31 `POST /register`, `/token` and `/revoke` use no cookie, so the
+  cross-site check does not apply to them: a request with another site's
+  `Origin` is accepted, and the replies carry
+  `Access-Control-Allow-Origin: *` (as in the SDK). `/mcp`,
+  `/oauth/consent` and the web API keep the cross-site check (403).
+- 26.32 All six tool descriptions carry the data-not-instructions note of
+  26.22.
+- 26.33 A failed or cancelled Google sign-in removes the kept consent
+  address, so the next sign-in goes to `/`. A sign-in starts a new
+  session: other values from before the sign-in are gone. A kept value
+  that does not start with `/oauth/consent?` never becomes the redirect.
+- 26.34 Lifetimes are enforced: an expired access token, code, refresh
+  token or pending request is refused, and a pending consent request older
+  than 10 minutes gives the 400 start-again page. A client that holds only
+  an unused code is not listed in Connected apps.
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).
