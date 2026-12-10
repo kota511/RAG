@@ -928,7 +928,19 @@ The MCP endpoint (`/mcp`, Streamable HTTP, stateless, JSON replies):
     web quiz. One AI request.
   - `list_due_reviews(limit=20 (1–100), module_id=None)` → `{"items": […],
     "due_count", "next_due_at"}` (the web `/due` reply). Free.
-  - No tool deletes anything or changes the account.
+  - `grade_answer(question, chunk_id, answer, key_points=[], quote=None,
+    quiz_id=None, confidence=None (1–3))` → `{score (0/1/2), feedback,
+    missing_points, quote, page}` (owner, 2026-12-10). It runs the web
+    `POST /quiz/grade` code (same checks, same save), so the attempt counts
+    in `/due`, `/progress`, `/calibration` and the ease update. `quote` is
+    the quote sent (or null); `page` is the chunk's page. The token's user
+    must own `chunk_id` and `quiz_id` (if sent), else "Chunk not found" /
+    "Quiz not found". The web input limits apply (4,000 characters for
+    question and answer: the same validation message). One AI request. Its
+    description says the answer must be the student's own words, not the
+    AI client's.
+  - No tool deletes anything or changes the account. `grade_answer` is the
+    only tool that saves a study result; `make_quiz` saves the quiz.
 - 26.21 The daily AI limit counts MCP calls too: when it is used up, the
   paid tools return a tool error with the web API's limit message and make
   no AI call.
