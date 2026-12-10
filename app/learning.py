@@ -8,8 +8,6 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-MAX_INTERVAL_DAYS = 180
-
 
 class ReviewSettings(NamedTuple):
     pace: str

@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, Response, Uplo
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import openai
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from qdrant_client import models
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
@@ -1325,19 +1325,20 @@ def due_questions(
 
 
 class ReviewSettingsBody(BaseModel):
+    # Types only. Limits and order are checked in the endpoint, so NaN and Infinity are
+    # refused with our own message and the bad float is never echoed in a JSON reply.
     model_config = ConfigDict(strict=True)
     pace: Literal["more", "normal", "less"]
-    partly_days: int = Field(ge=learning.REVIEW_LIMITS["partly_days"][0], le=learning.REVIEW_LIMITS["partly_days"][1])
-    first_days: int = Field(ge=learning.REVIEW_LIMITS["first_days"][0], le=learning.REVIEW_LIMITS["first_days"][1])
-    second_days: int = Field(ge=learning.REVIEW_LIMITS["second_days"][0], le=learning.REVIEW_LIMITS["second_days"][1])
-    start_ease: float = Field(ge=learning.REVIEW_LIMITS["start_ease"][0], le=learning.REVIEW_LIMITS["start_ease"][1])
-    max_days: int = Field(ge=learning.REVIEW_LIMITS["max_days"][0], le=learning.REVIEW_LIMITS["max_days"][1])
+    partly_days: int
+    first_days: int
+    second_days: int
+    start_ease: float
+    max_days: int
 
-    @model_validator(mode="after")
-    def chain_is_in_order(self) -> "ReviewSettingsBody":
-        if not self.first_days <= self.second_days <= self.max_days:
-            raise ValueError("first_days <= second_days <= max_days is required")
-        return self
+
+REVIEW_LABELS = {"partly_days": "Partly right (days)", "first_days": "First correct (days)",
+                 "second_days": "Second correct (days)", "start_ease": "Starting ease",
+                 "max_days": "Longest gap (days)"}
 
 
 def review_settings_reply(settings: learning.ReviewSettings) -> dict:
@@ -1355,6 +1356,12 @@ def get_review_settings(request: Request) -> dict:
 
 @app.put("/review-settings")
 def put_review_settings(body: ReviewSettingsBody, request: Request) -> dict:
+    for name, (low, high) in learning.REVIEW_LIMITS.items():
+        if not low <= getattr(body, name) <= high:  # also false for NaN
+            raise HTTPException(422, f"{REVIEW_LABELS[name]} must be from {low} to {high}.")
+    if not body.first_days <= body.second_days <= body.max_days:
+        raise HTTPException(422, f"{REVIEW_LABELS['second_days']} must be at least {REVIEW_LABELS['first_days']}, "
+                                 f"and {REVIEW_LABELS['max_days']} must be at least {REVIEW_LABELS['second_days']}.")
     settings = learning.ReviewSettings(**body.model_dump())
     learning.save_review_settings(request.app.state.db_path, user_id_of(request), settings)
     return review_settings_reply(settings)
