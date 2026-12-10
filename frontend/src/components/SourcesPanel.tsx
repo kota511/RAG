@@ -274,10 +274,10 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
         )}
         <div className="mb-3 flex items-center gap-2">
           {modules.length > 0 && (
-            <select aria-label="Active module" className="field min-w-0 flex-1 bg-ink-800 py-2" value={modules.find((item) => item.module_id === moduleId)?.name ?? ""}
-              onChange={(event) => setModuleId(modules.find((item) => item.name === event.target.value)?.module_id ?? null)}>
+            <select aria-label="Active module" className="field min-w-0 flex-1 bg-ink-800 py-2" value={moduleId ?? ""}
+              onChange={(event) => setModuleId(event.target.value || null)}>
               <option value="">All modules</option>
-              {modules.map((item) => <option key={item.module_id} value={item.name}>{[item.name, deadlineText(item.exam_date)].filter(Boolean).join(" · ")}</option>)}
+              {modules.map((item) => <option key={item.module_id} value={item.module_id}>{[item.name, deadlineText(item.exam_date)].filter(Boolean).join(" · ")}</option>)}
             </select>
           )}
           <button type="button" className="btn-secondary h-9 ml-auto" onClick={() => setModulesOpen(true)}>Modules</button>
