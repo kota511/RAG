@@ -430,8 +430,8 @@ def test_grade_answer_grades_and_saves_like_the_web(
     [(question, text, answer, key_points)] = grader.calls
     assert (question, answer, key_points) == ("What do plants make from light?", "Sugar.", ["sugar", "light"])
     assert "Photosynthesis" in text
-    # The same save as the web: the answer shows in the review list with its confidence.
-    [item] = client.get("/review", auth=ALICE).json()
+    # The same save as the web: the answer shows in the history with its confidence.
+    [item] = client.get("/history", auth=ALICE).json()
     assert (item["chunk_id"], item["answer"], item["confidence"]) == (chunk_id, "Sugar.", 2)
 
 

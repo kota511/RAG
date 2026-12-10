@@ -24,8 +24,8 @@ RESOURCE_METADATA = "https://testserver/.well-known/oauth-protected-resource/mcp
 REDIRECT_URI = "https://client.example/callback"
 
 # RFC 7636, appendix B: a known verifier and its S256 challenge.
-RFC_VERIFIER = "dBjftJeZ4CVP-mJ92K9qpvL7XNlWJ1DCm3hePzmrZYk"
-RFC_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuHN8KZ-jZ0"
+RFC_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+RFC_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 
 MCP_HEADERS = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 
