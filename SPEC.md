@@ -1099,6 +1099,16 @@ Fix round 1 (review findings, 2026-12-10):
   local date differs from the UTC date (for example 08:00 in Tokyo, UTC+9,
   and 20:00 in Los Angeles, UTC-8).
 
+Fix round 2 (final check findings, 2026-12-10):
+- 27.24 A 422 for a missing field or a wrong type names each bad setting with
+  the page's label (27.19 labels, and "Review pace" for `pace`), never the
+  internal name such as `partly_days`. For example a decimal for
+  `partly_days` gives "Review settings need valid values for: Partly right
+  (days)."
+- 27.25 In the Modules dialog at a 1024 px wide window, each module name input
+  is at least 160 px wide; the deadline part moves to the next line when the
+  row is too narrow. (Checked in a real browser.)
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).
