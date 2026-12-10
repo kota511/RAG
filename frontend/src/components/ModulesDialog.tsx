@@ -18,7 +18,7 @@ function ModuleRow({ module, onChange, onError }: { module: Module; onChange: ()
   };
   return (
     <li className="flex flex-wrap items-center gap-2">
-      <input className="field min-w-0 flex-1" aria-label={`Name of ${module.name}`} value={name}
+      <input className="field min-w-40 flex-1" aria-label={`Name of ${module.name}`} value={name}
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
         onBlur={() => { if (name.trim() && name.trim() !== module.name) save({ name: name.trim() }); else setName(module.name); }} />
