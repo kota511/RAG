@@ -671,10 +671,12 @@ def test_refresh_gives_new_tokens_and_the_old_refresh_token_then_fails(client: T
     assert new["access_token"] != tokens["access_token"]
     assert new["refresh_token"] != tokens["refresh_token"]
     assert new["token_type"] == "Bearer" and new["expires_in"] == 3600 and new["scope"] == "study"
-    assert token_error(refresh(client, tokens["refresh_token"], tokens["client_id"])) == "invalid_grant"
-    # The new refresh token works once too.
+    # The new refresh token works once.
     assert refresh(client, new["refresh_token"], tokens["client_id"]).status_code == 200
+    # Used again, it fails (26.29 then removes the user's tokens for this client).
     assert token_error(refresh(client, new["refresh_token"], tokens["client_id"])) == "invalid_grant"
+    # The old refresh token still fails.
+    assert token_error(refresh(client, tokens["refresh_token"], tokens["client_id"])) == "invalid_grant"
 
 
 @pytest.mark.parametrize(("who", "filename"), [(ALICE, "alice.txt"), (BOB, "bob.txt")])

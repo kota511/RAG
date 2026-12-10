@@ -123,7 +123,8 @@ def init_db(path: str) -> None:
             """CREATE TABLE IF NOT EXISTS mcp_clients (
                 client_id TEXT PRIMARY KEY,
                 client_info TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                got_code INTEGER NOT NULL DEFAULT 0
             )"""
         )
 

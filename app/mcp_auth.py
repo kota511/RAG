@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import urlsplit
 
@@ -24,7 +24,7 @@ from mcp.server.auth.provider import (
     AccessToken, AuthorizationCode, AuthorizationParams, AuthorizeError, RefreshToken, TokenError,
     construct_redirect_uri,
 )
-from mcp.server.auth.routes import build_metadata, cors_middleware
+from mcp.server.auth.routes import _cors, build_metadata, cors_middleware
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, RequestBodyLimitMiddleware
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken, ProtectedResourceMetadata
@@ -38,6 +38,7 @@ CODE_SECONDS = 5 * 60
 ACCESS_SECONDS = 3600
 REFRESH_SECONDS = 30 * 24 * 3600
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+REGISTER_BYTES = 16 * 1024
 
 
 def hash_of(token: str) -> str:
@@ -59,8 +60,8 @@ class Provider:
         self.resource = public_url + "/mcp"
 
     def save(self, kind: str, user_id: str | None, client_id: str, scopes: list[str], resource: str,
-             seconds: int, details: dict | None = None) -> str:
-        """A new random token of this kind. Only its hash is stored."""
+             seconds: int, details: dict | None = None, created_at: str | None = None) -> str:
+        """A new random token of this kind. Only its hash is stored. created_at defaults to now."""
         token = secrets.token_urlsafe(32)
         now = int(time.time())
         execute(self.db_path, "DELETE FROM mcp_tokens WHERE expires_at <= ?", (now,))  # tidy up expired rows
@@ -69,7 +70,7 @@ class Provider:
             "INSERT INTO mcp_tokens (token_hash, kind, user_id, client_id, scopes, resource, expires_at,"
             " created_at, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (hash_of(token), kind, user_id, client_id, " ".join(scopes), resource, now + seconds,
-             datetime.now(timezone.utc).isoformat(), json.dumps(details or {})),
+             created_at or datetime.now(timezone.utc).isoformat(), json.dumps(details or {})),
         )
         return token
 
@@ -81,13 +82,21 @@ class Provider:
         )
         return rows[0] if rows else None
 
-    def take(self, token: str) -> bool:
-        """Deletes the token; False if it was already gone (so each one works once)."""
-        return execute(self.db_path, "DELETE FROM mcp_tokens WHERE token_hash = ?", (hash_of(token),)) == 1
+    def change(self, sql: str, token: str) -> dict | None:
+        """Runs one change (with RETURNING *) on the token's row; its row, or None if nothing changed."""
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.row_factory = sqlite3.Row
+            row = db.execute(sql, (hash_of(token),)).fetchone()
+        return dict(row) if row else None
 
-    def issue(self, user_id: str, client_id: str, scopes: list[str], resource: str) -> OAuthToken:
-        access = self.save("access", user_id, client_id, scopes, resource, ACCESS_SECONDS)
-        refresh = self.save("refresh", user_id, client_id, scopes, resource, REFRESH_SECONDS)
+    def take(self, token: str) -> dict | None:
+        """Deletes the token; its row, or None if it was already gone (so each one works once)."""
+        return self.change("DELETE FROM mcp_tokens WHERE token_hash = ? RETURNING *", token)
+
+    def issue(self, user_id: str, client_id: str, scopes: list[str], resource: str, connected_at: str) -> OAuthToken:
+        # connected_at is when the user pressed Allow; every later token keeps it (SPEC 26.30).
+        access = self.save("access", user_id, client_id, scopes, resource, ACCESS_SECONDS, created_at=connected_at)
+        refresh = self.save("refresh", user_id, client_id, scopes, resource, REFRESH_SECONDS, created_at=connected_at)
         return OAuthToken(access_token=access, expires_in=ACCESS_SECONDS, scope=" ".join(scopes),
                           refresh_token=refresh)
 
@@ -100,6 +109,11 @@ class Provider:
         client_info.token_endpoint_auth_method = "none"
         client_info.client_secret = None
         client_info.client_secret_expires_at = None
+        # Clean-up (SPEC 26.27): clients that got no code within 24 hours, and their pending requests.
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        stale = "SELECT client_id FROM mcp_clients WHERE got_code = 0 AND created_at < ?"
+        execute(self.db_path, f"DELETE FROM mcp_tokens WHERE client_id IN ({stale})", (cutoff,))
+        execute(self.db_path, "DELETE FROM mcp_clients WHERE got_code = 0 AND created_at < ?", (cutoff,))
         execute(self.db_path, "INSERT INTO mcp_clients (client_id, client_info, created_at) VALUES (?, ?, ?)",
                 (client_info.client_id, client_info.model_dump_json(exclude_none=True),
                  datetime.now(timezone.utc).isoformat()))
@@ -107,6 +121,10 @@ class Provider:
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
         if params.resource is not None and params.resource.rstrip("/") != self.resource:
             raise AuthorizeError("invalid_target", f"resource must be {self.resource}")
+        if not 43 <= len(params.code_challenge) <= 128:  # RFC 7636 4.2
+            raise AuthorizeError("invalid_request", "code_challenge must be 43 to 128 characters")
+        if params.state is not None and len(params.state) > 500:
+            raise AuthorizeError("invalid_request", "state must be at most 500 characters")
         details = params.model_dump(
             mode="json", include={"state", "code_challenge", "redirect_uri", "redirect_uri_provided_explicitly"})
         request_id = self.save("request", None, client.client_id, params.scopes or [SCOPE], self.resource,
@@ -123,24 +141,32 @@ class Provider:
 
     async def exchange_authorization_code(self, client: OAuthClientInformationFull,
                                           authorization_code: AuthorizationCode) -> OAuthToken:
-        if not self.take(authorization_code.code):
+        code = self.take(authorization_code.code)
+        if code is None:
             raise TokenError("invalid_grant", "authorization code was already used")
         return self.issue(authorization_code.subject, client.client_id, authorization_code.scopes,
-                          authorization_code.resource)
+                          authorization_code.resource, code["created_at"])
 
     async def load_refresh_token(self, client: OAuthClientInformationFull | None, refresh_token: str):
         row = self.load(refresh_token, "refresh")
         if row is None:
+            # Replay of a rotated refresh token (SPEC 26.29): it may be stolen, so the connection ends.
+            used = self.load(refresh_token, "used")
+            if used is not None:
+                disconnect(self.db_path, used["user_id"], used["client_id"])
             return None
         return RefreshToken(token=refresh_token, client_id=row["client_id"], subject=row["user_id"],
                             scopes=row["scopes"].split(), resource=row["resource"], expires_at=row["expires_at"])
 
     async def exchange_refresh_token(self, client: OAuthClientInformationFull, refresh_token: RefreshToken,
                                      scopes: list[str]) -> OAuthToken:
-        # Rotation: the old refresh token is gone, so a second use gets invalid_grant.
-        if not self.take(refresh_token.token):
+        # Rotation: the old refresh token becomes a "used" mark until it would have expired,
+        # so a second use gets invalid_grant and ends the connection.
+        old = self.change("UPDATE mcp_tokens SET kind = 'used' WHERE token_hash = ? AND kind = 'refresh' RETURNING *",
+                          refresh_token.token)
+        if old is None:
             raise TokenError("invalid_grant", "refresh token was already used")
-        return self.issue(refresh_token.subject, client.client_id, scopes, refresh_token.resource)
+        return self.issue(refresh_token.subject, client.client_id, scopes, refresh_token.resource, old["created_at"])
 
     async def load_access_token(self, token: str) -> AccessToken | None:
         row = self.load(token, "access")
@@ -150,6 +176,7 @@ class Provider:
                            scopes=row["scopes"].split(), resource=row["resource"], expires_at=row["expires_at"])
 
     async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
+        # Revoking one token ends the whole connection for this user and client, on purpose (SPEC 26.17).
         disconnect(self.db_path, token.subject, token.client_id)
 
 
@@ -175,7 +202,8 @@ def connected_clients(db_path: str, user_id: str) -> list[dict]:
 
 def allowed_redirect_uri(uri: object) -> bool:
     """https with a host, or http on the loopback (any port)."""
-    if not isinstance(uri, str):
+    # A backslash is not valid in a URL, and the SDK reads it as "/", so its host would differ from urlsplit's.
+    if not isinstance(uri, str) or "\\" in uri:
         return False
     try:
         parts = urlsplit(uri)
@@ -193,8 +221,10 @@ class PublicTokenHandler(TokenHandler):
         return super().response(obj)
 
 
-def limited(handler) -> RequestBodyLimitMiddleware:
-    return RequestBodyLimitMiddleware(request_response(handler), DEFAULT_MAX_REQUEST_BODY_SIZE)
+def limited(handler, max_body_size: int = DEFAULT_MAX_REQUEST_BODY_SIZE):
+    """Open to any site, as in the SDK's create_auth_routes: these endpoints use no cookie (SPEC 26.31).
+    CORS is outermost, so a 413 carries its header too."""
+    return _cors(RequestBodyLimitMiddleware(request_response(handler), max_body_size), ["POST", "OPTIONS"])
 
 
 def routes(provider: Provider, settings: AuthSettings) -> list[Route]:
@@ -235,9 +265,10 @@ def routes(provider: Provider, settings: AuthSettings) -> list[Route]:
         Route("/.well-known/oauth-protected-resource",
               cors_middleware(ProtectedResourceMetadataHandler(resource_metadata).handle, ["GET", "OPTIONS"]),
               methods=["GET", "OPTIONS"]),
-        Route("/register", limited(register), methods=["POST"]),
-        Route("/token", limited(PublicTokenHandler(provider, ClientAuthenticator(provider)).handle), methods=["POST"]),
-        Route("/revoke", limited(revoke), methods=["POST"]),
+        Route("/register", limited(register, REGISTER_BYTES), methods=["POST", "OPTIONS"]),
+        Route("/token", limited(PublicTokenHandler(provider, ClientAuthenticator(provider)).handle),
+              methods=["POST", "OPTIONS"]),
+        Route("/revoke", limited(revoke), methods=["POST", "OPTIONS"]),
     ]
 
 
@@ -308,6 +339,8 @@ async def consent_decision(request: Request) -> Response:
     if form.get("decision") == "allow":
         code = provider.save("code", request.state.user_id, pending["client_id"], pending["scopes"].split(),
                              pending["resource"], CODE_SECONDS, details)
+        # A client that once got a code is kept for good (SPEC 26.27).
+        execute(provider.db_path, "UPDATE mcp_clients SET got_code = 1 WHERE client_id = ?", (pending["client_id"],))
         answer = {"code": code}
     else:
         answer = {"error": "access_denied"}

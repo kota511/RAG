@@ -80,6 +80,8 @@ MCP_PATHS = (
     "/mcp", "/authorize", "/token", "/register", "/revoke", "/.well-known/oauth-authorization-server",
     "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
 )
+# OAuth endpoints that use no cookie: open to any site (CORS *), so no cross-site check (SPEC 26.31).
+NO_COOKIE_PATHS = {"/register", "/token", "/revoke"}
 # Open without signing in: the page shows its own sign-in screen.
 OPEN_PATHS = {"/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms", *MCP_PATHS}
 REQUIRED_SETTINGS = ("SESSION_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
@@ -164,7 +166,8 @@ async def require_user(request: Request, call_next):
     # Cross-site check: a browser sends Origin on these methods; it must name this host and port.
     # "Origin: null" has no host, so it is refused too.
     origin = request.headers.get("origin")
-    if request.method in ("POST", "PUT", "PATCH", "DELETE") and origin is not None:
+    if (request.method in ("POST", "PUT", "PATCH", "DELETE") and origin is not None
+            and request.url.path not in NO_COOKIE_PATHS):
         origin_host = urlsplit(origin).netloc.lower()
         if not origin_host or origin_host != request.headers.get("host", "").lower():
             return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
