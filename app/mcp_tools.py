@@ -173,9 +173,8 @@ def grade_answer(
     return Grade(**result.model_dump(), quote=quote, page=page)
 
 
+# Every tool returns text from the user's files, so every description carries the note.
 TOOLS = (list_sources, search_sources, ask_question, make_quiz, list_due_reviews, grade_answer)
-# These return text from the user's files.
-QUOTING_TOOLS = (search_sources, ask_question, make_quiz, list_due_reviews)
 
 
 def build(db_path: str, public_url: str) -> tuple[MCPServer, Starlette]:
@@ -192,7 +191,7 @@ def build(db_path: str, public_url: str) -> tuple[MCPServer, Starlette]:
     )
     server = MCPServer("Shu", auth_server_provider=provider, auth=settings)
     for tool in TOOLS:
-        description = inspect.cleandoc(tool.__doc__) + (" " + DATA_NOT_INSTRUCTIONS if tool in QUOTING_TOOLS else "")
+        description = inspect.cleandoc(tool.__doc__) + " " + DATA_NOT_INSTRUCTIONS
         server.add_tool(tool, description=description)
     # The app's own cross-site check covers /mcp, so the SDK's host check is off.
     starlette_app = server.streamable_http_app(
