@@ -24,7 +24,7 @@ from mcp.server.auth.provider import (
     AccessToken, AuthorizationCode, AuthorizationParams, AuthorizeError, RefreshToken, TokenError,
     construct_redirect_uri,
 )
-from mcp.server.auth.routes import build_metadata, cors_middleware
+from mcp.server.auth.routes import _cors, build_metadata, cors_middleware
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, RequestBodyLimitMiddleware
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken, ProtectedResourceMetadata
@@ -38,6 +38,7 @@ CODE_SECONDS = 5 * 60
 ACCESS_SECONDS = 3600
 REFRESH_SECONDS = 30 * 24 * 3600
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+REGISTER_BYTES = 16 * 1024
 
 
 def hash_of(token: str) -> str:
@@ -175,7 +176,8 @@ def connected_clients(db_path: str, user_id: str) -> list[dict]:
 
 def allowed_redirect_uri(uri: object) -> bool:
     """https with a host, or http on the loopback (any port)."""
-    if not isinstance(uri, str):
+    # A backslash is not valid in a URL, and the SDK reads it as "/", so its host would differ from urlsplit's.
+    if not isinstance(uri, str) or "\\" in uri:
         return False
     try:
         parts = urlsplit(uri)
@@ -193,8 +195,10 @@ class PublicTokenHandler(TokenHandler):
         return super().response(obj)
 
 
-def limited(handler) -> RequestBodyLimitMiddleware:
-    return RequestBodyLimitMiddleware(request_response(handler), DEFAULT_MAX_REQUEST_BODY_SIZE)
+def limited(handler, max_body_size: int = DEFAULT_MAX_REQUEST_BODY_SIZE):
+    """Open to any site, as in the SDK's create_auth_routes: these endpoints use no cookie (SPEC 26.31).
+    CORS is outermost, so a 413 carries its header too."""
+    return _cors(RequestBodyLimitMiddleware(request_response(handler), max_body_size), ["POST", "OPTIONS"])
 
 
 def routes(provider: Provider, settings: AuthSettings) -> list[Route]:
@@ -235,9 +239,10 @@ def routes(provider: Provider, settings: AuthSettings) -> list[Route]:
         Route("/.well-known/oauth-protected-resource",
               cors_middleware(ProtectedResourceMetadataHandler(resource_metadata).handle, ["GET", "OPTIONS"]),
               methods=["GET", "OPTIONS"]),
-        Route("/register", limited(register), methods=["POST"]),
-        Route("/token", limited(PublicTokenHandler(provider, ClientAuthenticator(provider)).handle), methods=["POST"]),
-        Route("/revoke", limited(revoke), methods=["POST"]),
+        Route("/register", limited(register, REGISTER_BYTES), methods=["POST", "OPTIONS"]),
+        Route("/token", limited(PublicTokenHandler(provider, ClientAuthenticator(provider)).handle),
+              methods=["POST", "OPTIONS"]),
+        Route("/revoke", limited(revoke), methods=["POST", "OPTIONS"]),
     ]
 
 
