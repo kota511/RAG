@@ -113,6 +113,10 @@ class Provider:
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
         if params.resource is not None and params.resource.rstrip("/") != self.resource:
             raise AuthorizeError("invalid_target", f"resource must be {self.resource}")
+        if not 43 <= len(params.code_challenge) <= 128:  # RFC 7636 4.2
+            raise AuthorizeError("invalid_request", "code_challenge must be 43 to 128 characters")
+        if params.state is not None and len(params.state) > 500:
+            raise AuthorizeError("invalid_request", "state must be at most 500 characters")
         details = params.model_dump(
             mode="json", include={"state", "code_challenge", "redirect_uri", "redirect_uri_provided_explicitly"})
         request_id = self.save("request", None, client.client_id, params.scopes or [SCOPE], self.resource,
