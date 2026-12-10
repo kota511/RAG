@@ -61,7 +61,8 @@ the verifier.
 protects nothing if the code leaks. The spec requires S256.
 
 **Exact return addresses.** A code goes only to an address that the app
-registered, compared as an exact string. Only `https://` addresses, or
+registered. The comparison is exact, apart from the usual URL clean-up
+(the host's letter case and a default port). Only `https://` addresses, or
 `http://` on this computer (`localhost`, `127.0.0.1`, `[::1]`), are
 accepted. An address with a backslash is refused, because two URL readers
 can disagree on its host.

@@ -131,7 +131,8 @@ def make_quiz(
     """Make a quiz from 1-20 of the user's sources and save it like a web quiz; returns its link.
     count: 1-30 questions. mode: spread (whole source), new (parts never quizzed), weak (parts answered
     wrong), deep (next unread parts) or topic (one topic of one source; needs topic).
-    depth: mixed, recall or understanding. Uses one AI request of the daily limit.
+    depth: mixed, facts (key facts), why (why and how), apply (apply it) or explain (explain it back).
+    Uses one AI request of the daily limit.
     """
     request = user_request()
     with web_errors():
