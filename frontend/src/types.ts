@@ -152,3 +152,9 @@ export interface ProgressItem {
   weak_parts: number;
   topics: TopicProgress[];
 }
+
+export interface McpClient {
+  client_id: string;
+  client_name: string | null;
+  connected_at: string;
+}
