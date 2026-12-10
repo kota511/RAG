@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, Response, Uplo
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import openai
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from qdrant_client import models
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
@@ -1355,7 +1355,15 @@ def get_review_settings(request: Request) -> dict:
 
 
 @app.put("/review-settings")
-def put_review_settings(body: ReviewSettingsBody, request: Request) -> dict:
+async def put_review_settings(request: Request) -> dict:
+    # Read the body here: FastAPI's own 422 reply would echo NaN back as JSON and fail with a 500.
+    try:
+        body = ReviewSettingsBody.model_validate(await request.json())
+    except ValidationError as error:
+        fields = sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})
+        raise HTTPException(422, "Review settings need valid values for: " + ", ".join(fields or ["all six fields"]) + ".")
+    except ValueError:  # not JSON
+        raise HTTPException(422, "Review settings must be a JSON object.")
     for name, (low, high) in learning.REVIEW_LIMITS.items():
         if not low <= getattr(body, name) <= high:  # also false for NaN
             raise HTTPException(422, f"{REVIEW_LABELS[name]} must be from {low} to {high}.")
