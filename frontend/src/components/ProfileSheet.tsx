@@ -22,13 +22,16 @@ function ReviewSchedule({ open }: { open: boolean }) {
   };
   useEffect(() => {
     if (!open) return;
+    setError("");
     api<ReviewSettingsReply>("GET", "/review-settings").then(show).catch((failure: Error) => setError(failure.message));
   }, [open]);
 
-  async function save(settings: ReviewSettings) {
+  async function save(settings: ReviewSettings, keepTyped = false) {
     setError("");
     try {
-      show(await api<ReviewSettingsReply>("PUT", "/review-settings", settings));
+      const reply = await api<ReviewSettingsReply>("PUT", "/review-settings", settings);
+      if (keepTyped) setData(reply);
+      else show(reply);
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -42,7 +45,7 @@ function ReviewSchedule({ open }: { open: boolean }) {
       <div role="radiogroup" aria-label="Review pace" className="flex flex-wrap gap-4 text-sm text-slate-200">
         {PACES.map(([value, label]) => (
           <label key={value} className="flex items-center gap-2">
-            <input type="radio" name="review-pace" checked={settings.pace === value} onChange={() => save({ ...settings, pace: value })} />
+            <input type="radio" name="review-pace" checked={settings.pace === value} onChange={() => save({ ...settings, pace: value }, true)} />
             {label}
           </label>
         ))}
