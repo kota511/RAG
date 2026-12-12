@@ -4,6 +4,7 @@ import { parseAnswer, type Inline } from "../format";
 import { documentName, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { Answer, ChatMessage, Citation } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ArrowUpIcon, EraserIcon, Logo, LogoTile, SparklesIcon } from "./Icons";
 import { PdfButton } from "./PdfButton";
 
@@ -109,6 +110,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [asking, setAsking] = useState(false);  // the Clear chat dialog is open
   const clear = useTask();
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -163,7 +165,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   }
 
   function clearChat() {
-    if (!confirm("Clear the whole chat? Your sources and quiz attempts are kept.")) return;
+    setAsking(false);
     clear.run("Clearing…", async () => {
       await api("DELETE", "/chat");
       setEntries([]);
@@ -180,7 +182,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
         <div className="flex items-center gap-4">
           <Status status={clear.status} />
           {entries.length > 0 && (
-            <button type="button" onClick={clearChat} disabled={clear.busy}
+            <button type="button" onClick={() => setAsking(true)} disabled={clear.busy}
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition-colors hover:text-white disabled:opacity-50">
               <EraserIcon size={14} /> Clear chat
             </button>
@@ -253,6 +255,11 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
           )}
         </div>
       </form>
+      {asking && (
+        <ConfirmDialog title="Clear chat" action="Clear chat" onConfirm={clearChat} onCancel={() => setAsking(false)}>
+          <p>Clear the whole chat? Your sources and quiz attempts are kept.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

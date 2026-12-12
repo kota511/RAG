@@ -5,6 +5,7 @@ import { documentName, inModule, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { QuizDepth, QuizItem, QuizMode, QuizResult, Score } from "../types";
 import { Evidence, GRADE_LOOK, GradingCard, ScoreBadge } from "./GradingCard";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { CloseIcon, PlayIcon, RetryIcon } from "./Icons";
 
 const MODES: { value: QuizMode; label: string; hint: string }[] = [
@@ -369,6 +370,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
   const [trail, setTrail] = useState<number[]>(() => Array.from({ length: start.first }, (_, i) => i));  // the questions "Previous" goes back through
   const [retried, setRetried] = useState(false);  // "Try again" on one question
   const [results, setResults] = useState<(QuizResult | undefined)[]>(start.saved);
+  const [ending, setEnding] = useState(false);  // the End quiz dialog is open
   const names = quiz.documentIds.map((id) => documentName(documents, id)).join(", ");
   const following = nextOpen(results, index, total);
   const othersOpen = Array.from({ length: total }, (_, i) => i).some((i) => i !== index && !results[i]);  // Skip needs another open question
@@ -377,11 +379,6 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
     setIndex(to);
     setVisit(visit + 1);
     setRetried(false);
-  }
-
-  function end() {
-    if (index < total && !confirm("End this quiz? The answers you checked are saved.")) return;
-    onEnd();
   }
 
   const item = quiz.questions[index];
@@ -396,7 +393,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
           <span className="font-semibold whitespace-nowrap text-white">Practice quiz</span>
           <span className="truncate text-slate-400">{names} · {quiz.about}</span>
         </div>
-        <button type="button" onClick={end}
+        <button type="button" onClick={() => (index < total ? setEnding(true) : onEnd())}
           className="flex shrink-0 items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-slate-400 hover:text-white">
           <CloseIcon size={14} /> End quiz
         </button>
@@ -427,6 +424,11 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
               onNext={() => { setTrail([...trail, index]); move(following); }} />
           </div>
         </div>
+      )}
+      {ending && (
+        <ConfirmDialog title="End quiz" action="End quiz" onConfirm={() => { setEnding(false); onEnd(); }} onCancel={() => setEnding(false)}>
+          <p>End this quiz? The answers you checked are saved.</p>
+        </ConfirmDialog>
       )}
     </div>
   );
