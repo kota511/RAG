@@ -33,6 +33,9 @@ EMBEDDED_IPV4_NETWORKS = (
 # time.monotonic() by which the current website link must be done; fetch_page sets it, so the
 # limit covers every redirect and the body while http_get keeps its (url, headers) signature.
 deadline: ContextVar[float] = ContextVar("deadline", default=math.inf)
+# The address that passed check_public_url for the current website link; http_get connects only
+# to it (no second DNS lookup that could give a private address). None: connect normally.
+pinned_address: ContextVar[str | None] = ContextVar("pinned_address", default=None)
 TRANSCRIPT_ADVICE = (
     "Could not get the YouTube transcript. Upload the transcript as a text file instead."
 )
@@ -49,8 +52,14 @@ def http_get(url: str, headers: dict[str, str] | None = None) -> SimpleNamespace
     timeout = min(TIMEOUT_SECONDS, end - time.monotonic())
     if timeout <= 0:
         raise httpx.TimeoutException("Total time limit reached")
-    with httpx.stream(
-        "GET", url, headers=headers, timeout=timeout, follow_redirects=False
+    target, extensions = httpx.URL(url), {}
+    if address := pinned_address.get():
+        # The link's host name still goes in the Host header and in TLS (SNI and the certificate check).
+        headers = {**(headers or {}), "Host": target.netloc.decode("ascii")}
+        extensions["sni_hostname"] = target.raw_host.decode("ascii")
+        target = target.copy_with(host=address)
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client, client.stream(
+        "GET", target, headers=headers, extensions=extensions
     ) as response:
         # The read timeout restarts on every byte, so a dripping server could pass the total limit.
         # After the limit, this stops at the next chunk or the next step timeout (at most
@@ -69,16 +78,19 @@ def http_get(url: str, headers: dict[str, str] | None = None) -> SimpleNamespace
         )
 
 
-def check_public_url(url: httpx.URL) -> None:
+def check_public_url(url: httpx.URL) -> str | None:
+    """Refuses a link to a private address. Returns the checked address to connect to (None for an IP link)."""
     if url.scheme not in ("http", "https") or not url.host:
         raise HTTPException(status_code=400, detail="Only http and https links are allowed")
     try:
         addresses = [ipaddress.ip_address(url.host)]
+        pinned = None
     except ValueError:
         try:
             addresses = [ipaddress.ip_address(address) for address in resolve_host(url.host)]
         except (OSError, ValueError) as error:
             raise HTTPException(status_code=400, detail="Could not resolve the link's host") from error
+        pinned = str(addresses[0]) if addresses else None
     # Refuse if ANY address is not public: loopback, private, link-local, reserved, multicast...
     if not addresses or not all(
         address.is_global
@@ -87,22 +99,24 @@ def check_public_url(url: httpx.URL) -> None:
         for address in addresses
     ):
         raise HTTPException(status_code=400, detail="Links to private addresses are not allowed")
+    return pinned
 
 
 def fetch_page(link: str) -> tuple[bytes, str]:
     """Returns the page body and its Content-Type header ("" if missing)."""
-    # The same parser (httpx) reads the URL for the check and for the request.
-    # shortcut: the real request resolves DNS again after the check (DNS rebinding);
-    # pin the checked address in the connection if the app ever serves untrusted users.
+    # The same parser (httpx) reads the URL for the check and for the request, and the request
+    # connects to the checked address (SPEC 28.6), so DNS cannot change it in between.
     token = deadline.set(time.monotonic() + TOTAL_TIMEOUT_SECONDS)
     try:
         url = httpx.URL(link)
         for _ in range(MAX_REDIRECTS + 1):
-            check_public_url(url)
+            pin = pinned_address.set(check_public_url(url))
             try:
                 response = http_get(str(url), headers=IDENTITY)
             except (OSError, httpx.HTTPError) as error:
                 raise HTTPException(status_code=502, detail="Could not fetch the page") from error
+            finally:
+                pinned_address.reset(pin)
             location = response.headers.get("location")
             if response.status_code in REDIRECT_STATUSES and location:
                 url = url.join(location)
