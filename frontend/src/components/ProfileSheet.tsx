@@ -38,7 +38,7 @@ function ReviewSchedule({ open }: { open: boolean }) {
     }
   }
 
-  if (!data) return error ? <p className="text-sm text-wrong">{error}</p> : null;
+  if (!data) return error ? <p className="text-sm text-wrong">Could not load the review schedule: {error}</p> : null;
   const { settings, defaults, limits } = data;
   return (
     <>
