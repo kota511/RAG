@@ -297,7 +297,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {groups.length ? groups.map((group) => (
           <li key={group.key}>
-            <h3 className="caps px-3 pt-2 pb-1">{group.name}</h3>
+            <h3 className="caps px-3 pt-2 pb-1 wrap-anywhere">{group.name}</h3>
             <ul className="space-y-1">{group.docs.map(row)}</ul>
           </li>
         )) : shown.map(row)}
