@@ -187,18 +187,17 @@ def find_user_by_email(path: str, email: str) -> dict | None:
 
 
 def use_ai_request(path: str, user_id: str, daily_limit: int) -> bool:
-    """Counts one AI request for today (UTC). False if the user is over the limit."""
+    """Counts one AI request for today (UTC). False if the limit is used up; a refusal counts nothing."""
+    if daily_limit <= 0:
+        return False
     day = datetime.now(timezone.utc).date().isoformat()
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute(
+        # One statement, so two requests at the same time cannot both take the last one.
+        return db.execute(
             "INSERT INTO ai_usage (user_id, day, count) VALUES (?, ?, 1)"
-            " ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1",
-            (user_id, day),
-        )
-        count = db.execute(
-            "SELECT count FROM ai_usage WHERE user_id = ? AND day = ?", (user_id, day)
-        ).fetchone()[0]
-    return count <= daily_limit
+            " ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1 WHERE count < ?",
+            (user_id, day, daily_limit),
+        ).rowcount == 1
 
 
 def ai_requests_today(path: str, user_id: str) -> int:
