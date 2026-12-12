@@ -1,6 +1,10 @@
+import hashlib
+import hmac
 import json
+import os
 import secrets
 import sqlite3
+import time
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import closing
@@ -25,6 +29,8 @@ REVIEW_LIMITS = {
     "partly_days": [1, 7], "first_days": [1, 30], "second_days": [1, 60], "start_ease": [1.3, 3.0],
     "max_days": [30, 365],
 }
+# A deleted account's Google ID cannot make a new account for this long (SPEC 28.2).
+DELETION_WAIT_SECONDS = 30 * 24 * 3600
 
 
 def init_db(path: str) -> None:
@@ -79,6 +85,16 @@ def init_db(path: str) -> None:
         # Accounts made before the profile view have no picture column.
         if "picture" not in {row[1] for row in db.execute("PRAGMA table_info(users)")}:
             db.execute("ALTER TABLE users ADD COLUMN picture TEXT")
+        # Sign out adds 1, which ends every session cookie of the user (SPEC 28.7).
+        if "session_version" not in {row[1] for row in db.execute("PRAGMA table_info(users)")}:
+            db.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+        # A deleted account: only a keyed hash of its Google ID and the time (SPEC 28.2).
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS deleted_accounts (
+                google_sub_hash TEXT PRIMARY KEY,
+                deleted_at REAL NOT NULL
+            )"""
+        )
         db.execute(
             """CREATE TABLE IF NOT EXISTS quizzes (
                 id TEXT PRIMARY KEY,
@@ -187,18 +203,17 @@ def find_user_by_email(path: str, email: str) -> dict | None:
 
 
 def use_ai_request(path: str, user_id: str, daily_limit: int) -> bool:
-    """Counts one AI request for today (UTC). False if the user is over the limit."""
+    """Counts one AI request for today (UTC). False if the limit is used up; a refusal counts nothing."""
+    if daily_limit <= 0:
+        return False
     day = datetime.now(timezone.utc).date().isoformat()
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute(
+        # One statement, so two requests at the same time cannot both take the last one.
+        return db.execute(
             "INSERT INTO ai_usage (user_id, day, count) VALUES (?, ?, 1)"
-            " ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1",
-            (user_id, day),
-        )
-        count = db.execute(
-            "SELECT count FROM ai_usage WHERE user_id = ? AND day = ?", (user_id, day)
-        ).fetchone()[0]
-    return count <= daily_limit
+            " ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1 WHERE count < ?",
+            (user_id, day, daily_limit),
+        ).rowcount == 1
 
 
 def ai_requests_today(path: str, user_id: str) -> int:
@@ -207,8 +222,44 @@ def ai_requests_today(path: str, user_id: str) -> int:
     return rows[0]["count"] if rows else 0
 
 
+def session_version(path: str, user_id: str) -> int | None:
+    """The user's current session number, or None if there is no such user."""
+    rows = query(path, "SELECT session_version FROM users WHERE id = ?", (user_id,))
+    return rows[0]["session_version"] if rows else None
+
+
+def end_sessions(path: str, user_id: str) -> None:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE users SET session_version = session_version + 1 WHERE id = ?", (user_id,))
+
+
+def google_sub_hash(google_sub: str) -> str:
+    # Keyed with the server's secret: the record cannot be matched to a Google ID without it.
+    return hmac.new(os.environ["SESSION_SECRET"].encode(), google_sub.encode(), hashlib.sha256).hexdigest()
+
+
+def remove_old_deletions(db: sqlite3.Connection) -> None:
+    db.execute("DELETE FROM deleted_accounts WHERE deleted_at <= ?", (time.time() - DELETION_WAIT_SECONDS,))
+
+
+def deleted_recently(path: str, google_sub: str) -> bool:
+    """True if this Google account's Shu account was deleted less than 30 days ago."""
+    with closing(sqlite3.connect(path)) as db, db:
+        remove_old_deletions(db)
+        return db.execute(
+            "SELECT 1 FROM deleted_accounts WHERE google_sub_hash = ?", (google_sub_hash(google_sub),)
+        ).fetchone() is not None
+
+
 def delete_user(path: str, user_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
+        remove_old_deletions(db)
+        row = db.execute("SELECT google_sub FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row:
+            db.execute(
+                "INSERT OR REPLACE INTO deleted_accounts (google_sub_hash, deleted_at) VALUES (?, ?)",
+                (google_sub_hash(row[0]), time.time()),
+            )
         for table in ("attempts", "chat_messages", "ai_usage", "quizzes", "modules", "document_modules",
                       "mcp_tokens", "review_settings"):
             db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))

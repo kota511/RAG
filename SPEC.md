@@ -66,6 +66,7 @@ Each line is checked by a test, a command, or a real run.
 - 7.3 A user never gets another user's sources, chunks, files, answers or chat.
 - 7.4 Each user has at most 150 AI requests per UTC day (429 after) and 25 sources.
 - 7.5 Deleting the account deletes all of its data; its cookie stops working.
+  (28.2 adds one short-lived record kept after deletion, to stop abuse.)
 
 ### 8. Web page
 - 8.1 `GET /` serves one page (a sign-in screen until the user signs in). On it the
@@ -148,10 +149,10 @@ Each line is checked by a test, a command, or a real run.
 - 13.10 Benchmark: a group with no cases reports `null` accuracy, not 0.0; a
   failed grade is counted as an error and the run continues; the saved report
   names HotpotQA cases and grading cases separately.
-- 13.11 DNS rebinding (the second DNS lookup inside the HTTP client) is an
-  accepted, documented limit for this one-owner app. Deployment reduces the
-  impact: the EC2 instance requires IMDSv2, Qdrant needs an API key, and
-  Caddy caps request bodies at 11 MB.
+- 13.11 (Replaced by 28.6 on 2026-12-12: any Google user can sign up, so the
+  checked address is now pinned.) Deployment still reduces the impact: the EC2
+  instance requires IMDSv2, Qdrant needs an API key, and Caddy caps request
+  bodies at 11 MB.
 
 ### 14. Review round 2 (decided by the owner on 2026-12-01)
 - 14.1 The website reader `app.sources.http_get(url, headers=...)`, tested
@@ -1108,6 +1109,106 @@ Fix round 2 (final check findings, 2026-12-10):
 - 27.25 In the Modules dialog at a 1024 px wide window, each module name input
   is at least 160 px wide; the deadline part moves to the next line when the
   row is too narrow. (Checked in a real browser.)
+
+### 28. Full audit fixes (owner, 2026-12-12)
+Found by a full audit of the server and the page; each item was confirmed by an
+independent check. The owner chose 28.2 (the industry norm: ChatGPT and
+Claude.ai block a deleted account's email for 30 days), 28.6 and 28.7.
+
+Site icon:
+- 28.1 `GET /favicon.ico` and `GET /apple-touch-icon.png` answer 200 with an
+  image, signed out. The page links them, and links the SVG icon at
+  `/assets/shu.svg?v=2` so browsers drop the old cached logo.
+
+Accounts and limits:
+- 28.2 Deleting the account keeps one record: a keyed hash (HMAC with
+  `SESSION_SECRET`) of the Google account ID and the deletion time, and
+  nothing else. For 30 days a sign-in with that Google account makes no new
+  account: it redirects to `/?signin=wait` and the sign-in screen says "This
+  Google account was deleted recently. You can make a new account 30 days
+  after the deletion." Records older than 30 days are deleted (checked on each
+  sign-in and each account deletion). The privacy page names this record.
+  The delete-account confirmation in the profile says the 30-day wait.
+- 28.3 A refused AI request (429) does not add to the daily count; the count
+  never goes above the limit.
+- 28.4 Adding a YouTube video counts one AI request, not two. The source cap
+  (25) and the daily limit are checked before the paid transcript call, and
+  before a web link is downloaded; a refused add makes no fetch and no paid call.
+- 28.5 Two uploads at the same time cannot take a user past 25 sources (the
+  count check and the save are one step per user).
+- 28.6 A web link fetch connects only to the address that passed the public
+  address check (no second DNS lookup that can change the address). TLS still
+  checks the certificate for the link's host name. Redirects are checked the
+  same way.
+- 28.7 Sign out ends every session of that user: a cookie from before the sign
+  out (on any device) gets 401. Signing in again starts a new session.
+
+Inputs and heavy work:
+- 28.8 A source's extracted text is at most 3,000,000 characters and a PDF at
+  most 2,000 pages; a bigger one is refused with 400 and a plain message.
+  PDF reading stops as soon as a limit is passed. The source cap and the daily
+  limit are checked before the PDF is read.
+- 28.9 Listing sources, counting them, checking that one exists and building
+  progress never load a source's full text from the vector store; `/search`
+  never loads `document_text`.
+- 28.10 The search query (`/semantic-search` and the MCP `search_sources`
+  tool) is at most 4,000 characters (422 / a tool error above that).
+- 28.11 A quiz key point is at most 300 characters when the quiz is saved
+  (longer ones are cut at a word boundary), so every saved question can be
+  graded.
+
+State that changes during a slow request:
+- 28.12 A quiz is not saved if one of its sources was deleted while it was
+  being made (404 "Source not found").
+- 28.13 An upload that finishes after its user deleted the account leaves no
+  chunks, keyword points or file behind.
+- 28.14 The start-up keyword rebuild builds each vector from the same text as an
+  upload (file name and chapter header included), and does not run again on
+  every start because of a chunk with no word characters.
+
+Page:
+- 28.15 If loading the account fails with anything but 401, the page shows
+  "Shu could not load. Check your connection." with a Try again button that
+  loads it again; never a blank screen.
+- 28.16 A question asked before the saved chat finishes loading stays on the
+  page with its answer; the saved chat is shown above it.
+- 28.17 At 375 px no part of the page scrolls sideways with a 120-character
+  source name or a 110-character URL in a question, answer, passage, review
+  question or quiz source list; long words wrap.
+- 28.18 Add module, Delete module and Disconnect are disabled while their
+  request runs; a double click sends one request and shows no error.
+- 28.19 The exam deadline input keeps what the user types and saves only a
+  complete date with a year from this year to 9999, on blur or Enter; it never
+  saves a partial year such as 0002.
+- 28.20 An answer of only spaces is not sent; the page says "Write an answer
+  first." Module name inputs allow at most 60 characters.
+- 28.21 The welcome suggestion chips use 8 px corners (14.12).
+- 28.22 The topic picker sets `aria-activedescendant` on the focused control to
+  the highlighted option, and each option has an `id`.
+- 28.23 When more questions are due than the page shows, Review says "Showing
+  50 of N due." The Disconnect button never shrinks below its text.
+- 28.24 After the saved module is found deleted, one reload asks for progress
+  and due items once each.
+
+Developer tool and unused code:
+- 28.25 `preview_cleanup` splits a PDF with the same `chunk_pages` call (with
+  chapter breaks) as an upload, so its chunk count and pages match what an
+  upload stores, and an unknown HTML charset falls back like the app does.
+  The unused `extract_text_from_pdf` is deleted.
+
+Confirmations inside the page (owner, 2026-12-12: the industry norm, as in
+ChatGPT and GitHub, instead of the browser's own pop-up):
+- 28.26 The page never calls `window.confirm` or `window.alert`. Each
+  confirmation is a dialog inside the page (`role="dialog"` or `<dialog>`, with
+  a title, the same text as before, a Cancel button and a red action button).
+  Escape and Cancel close it and do nothing; focus starts in the dialog and
+  returns to the button that opened it. This covers: Delete source ("Delete"),
+  Clear chat ("Clear chat"), End quiz ("End quiz").
+- 28.27 Delete account opens a dialog that says what is deleted, says the
+  30-day wait (28.2), and has a text box: "Type your email to confirm". The
+  "Delete account" button stays disabled until the box matches the account
+  email (case and surrounding spaces ignored). An error from the delete shows
+  inside the dialog, not in a pop-up.
 
 ## Not in this version
 Citation-support scoring, folders inside folders,

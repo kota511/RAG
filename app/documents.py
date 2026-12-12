@@ -11,6 +11,15 @@ DEFAULT_CHUNK_SIZE = 1000
 # About 15% of a chunk is repeated at the start of the next one, so an idea cut
 # at a chunk border is still whole in one of the two chunks.
 CHUNK_OVERLAP = 150
+# One source at most (SPEC 28.8): bigger ones are refused before any paid call.
+MAX_TEXT_CHARS = 3_000_000
+MAX_PDF_PAGES = 2_000
+TEXT_TOO_LONG = f"This source has more than {MAX_TEXT_CHARS:,} characters of text. Split it into smaller parts."
+TOO_MANY_PAGES = f"This PDF has more than {MAX_PDF_PAGES:,} pages. Split it into smaller files."
+
+
+class SourceTooLarge(ValueError):
+    """A source over MAX_TEXT_CHARS or MAX_PDF_PAGES; the message says which."""
 
 
 def extract_text_from_bytes(contents: bytes) -> str:
@@ -18,12 +27,19 @@ def extract_text_from_bytes(contents: bytes) -> str:
 
 
 def extract_pdf_pages(contents: bytes) -> list[str]:
+    """The text of each page. Stops reading as soon as a limit is passed (SourceTooLarge)."""
     reader = PdfReader(io.BytesIO(contents))
-    return [page.extract_text() or "" for page in reader.pages]
-
-
-def extract_text_from_pdf(contents: bytes) -> str:
-    return "\n".join(extract_pdf_pages(contents)).strip()
+    if len(reader.pages) > MAX_PDF_PAGES:
+        raise SourceTooLarge(TOO_MANY_PAGES)
+    pages: list[str] = []
+    characters = 0
+    for page in reader.pages:
+        pages.append(page.extract_text() or "")
+        # The joined, stripped text is never shorter than its stripped pages together.
+        characters += len(pages[-1].strip())
+        if characters > MAX_TEXT_CHARS:
+            raise SourceTooLarge(TEXT_TOO_LONG)
+    return pages
 
 
 def extract_pdf_outline(contents: bytes) -> list[tuple[str, int]]:

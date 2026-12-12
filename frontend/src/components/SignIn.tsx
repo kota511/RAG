@@ -2,7 +2,7 @@ import { GoogleIcon, LogoTile } from "./Icons";
 import { ScoreBadge } from "./GradingCard";
 import { Brand } from "./TopBar";
 
-export function SignIn({ failed }: { failed: boolean }) {
+export function SignIn({ failed, wait }: { failed: boolean; wait: boolean }) {
   return (
     <div className="flex min-h-full flex-col">
       <header className="flex h-16 flex-none items-center justify-between gap-4 border-b border-ink-700 px-6 sm:px-8">
@@ -22,6 +22,11 @@ export function SignIn({ failed }: { failed: boolean }) {
           {failed && (
             <p className="mt-6 max-w-md rounded-lg border border-wrong/30 bg-wrong/10 px-4 py-3 text-sm text-wrong" role="alert">
               Sign-in did not work. Use a Google account with a verified email address, then try again.
+            </p>
+          )}
+          {wait && (
+            <p className="mt-6 max-w-md rounded-lg border border-wrong/30 bg-wrong/10 px-4 py-3 text-sm text-wrong" role="alert">
+              This Google account was deleted recently. You can make a new account 30 days after the deletion.
             </p>
           )}
           {/* A full page load, not fetch: the server redirects to Google. */}

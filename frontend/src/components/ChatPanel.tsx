@@ -4,6 +4,7 @@ import { parseAnswer, type Inline } from "../format";
 import { documentName, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { Answer, ChatMessage, Citation } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ArrowUpIcon, EraserIcon, Logo, LogoTile, SparklesIcon } from "./Icons";
 import { PdfButton } from "./PdfButton";
 
@@ -87,7 +88,7 @@ function AnswerMessage({ answer }: { answer: Answer }) {
   return (
     <div className="flex items-start gap-4">
       <LogoTile small />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 wrap-anywhere">
         <p className="mb-2 text-xs font-semibold text-slate-400">
           Shu{sources > 0 && ` · from ${sources} ${sources === 1 ? "source" : "sources"}`}
         </p>
@@ -109,6 +110,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [asking, setAsking] = useState(false);  // the Clear chat dialog is open
   const clear = useTask();
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -119,10 +121,10 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   // The saved chat (oldest first), once when the panel appears.
   useEffect(() => {
     api<ChatMessage[]>("GET", "/chat")
-      .then((messages) => { stick.current = messages.length > 0; setEntries(messages.flatMap((message) => [
+      .then((messages) => { stick.current = messages.length > 0; setEntries((asked) => [...messages.flatMap((message) => [
         { kind: "question" as const, id: nextId++, text: message.question },
         { kind: "answer" as const, id: nextId++, answer: message },
-      ])); })
+      ]), ...asked]); })  // a question asked before the chat arrived stays, below it
       .catch((error: Error) => setLoadError(`Could not load the chat: ${error.message}`));
   }, []);
 
@@ -163,7 +165,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
   }
 
   function clearChat() {
-    if (!confirm("Clear the whole chat? Your sources and quiz attempts are kept.")) return;
+    setAsking(false);
     clear.run("Clearing…", async () => {
       await api("DELETE", "/chat");
       setEntries([]);
@@ -180,7 +182,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
         <div className="flex items-center gap-4">
           <Status status={clear.status} />
           {entries.length > 0 && (
-            <button type="button" onClick={clearChat} disabled={clear.busy}
+            <button type="button" onClick={() => setAsking(true)} disabled={clear.busy}
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition-colors hover:text-white disabled:opacity-50">
               <EraserIcon size={14} /> Clear chat
             </button>
@@ -198,7 +200,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
               <div className="mt-8 flex flex-wrap justify-center gap-2">
                 {STARTERS.map((text) => (
                   <button key={text} type="button" onClick={() => ask(text)}
-                    className="rounded-full border border-ink-600 bg-ink-800 px-4 py-2 text-sm text-slate-300 transition-colors hover:border-accent-500/40 hover:text-white">
+                    className="rounded-lg border border-ink-600 bg-ink-800 px-4 py-2 text-sm text-slate-300 transition-colors hover:border-accent-500/40 hover:text-white">
                     {text}
                   </button>
                 ))}
@@ -208,7 +210,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
           {entries.map((entry) =>
             entry.kind === "question" ? (
               <div key={entry.id} className="flex justify-end">
-                <p className="max-w-[80%] rounded-2xl rounded-tr-sm border border-ink-600 bg-ink-700 px-5 py-3 text-sm whitespace-pre-line text-slate-100">{entry.text}</p>
+                <p className="max-w-[80%] rounded-2xl rounded-tr-sm border border-ink-600 bg-ink-700 px-5 py-3 text-sm whitespace-pre-line wrap-anywhere text-slate-100">{entry.text}</p>
               </div>
             ) : entry.kind === "answer" ? (
               <AnswerMessage key={entry.id} answer={entry.answer} />
@@ -218,7 +220,7 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
                 <div className="typing flex gap-1.5" role="status" aria-label="Writing an answer"><span /><span /><span /></div>
               </div>
             ) : (
-              <p key={entry.id} className="rounded-lg border border-wrong/30 bg-wrong/10 px-4 py-3 text-sm text-wrong">{entry.text}</p>
+              <p key={entry.id} className="rounded-lg border border-wrong/30 bg-wrong/10 px-4 py-3 text-sm wrap-anywhere text-wrong">{entry.text}</p>
             ),
           )}
         </div>
@@ -253,6 +255,11 @@ export function ChatPanel({ hidden }: { hidden: boolean }) {
           )}
         </div>
       </form>
+      {asking && (
+        <ConfirmDialog title="Clear chat" action="Clear chat" onConfirm={clearChat} onCancel={() => setAsking(false)}>
+          <p>Clear the whole chat? Your sources and quiz attempts are kept.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

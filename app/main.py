@@ -1,4 +1,5 @@
 import os
+import threading
 import uuid
 from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
@@ -21,6 +22,9 @@ from app.auth import router as auth_router, session_user_id
 from app.answers import AnswerSource, generate_answer, rewrite_question
 from app.documents import (
     CHUNK_OVERLAP,
+    MAX_TEXT_CHARS,
+    TEXT_TOO_LONG,
+    SourceTooLarge,
     calculate_lexical_score,
     chunk_pages,
     chunk_text,
@@ -67,6 +71,8 @@ CANDIDATES_PER_RESULT = 4
 # Follow-up questions are rewritten with this many earlier chat messages.
 HISTORY_MESSAGES = 3
 MAX_QUOTE_CHARS = 400
+# A saved quiz key point is cut to this, so grading (which allows this much) accepts it.
+MAX_KEY_POINT_CHARS = 300
 # Typed input per AI request (about one page). Stops huge pastes that cost money;
 # the AI's answers have no length cap.
 MAX_INPUT_CHARS = 4000
@@ -83,7 +89,10 @@ MCP_PATHS = (
 # OAuth endpoints that use no cookie: open to any site (CORS *), so no cross-site check (SPEC 26.31).
 NO_COOKIE_PATHS = {"/register", "/token", "/revoke"}
 # Open without signing in: the page shows its own sign-in screen.
-OPEN_PATHS = {"/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms", *MCP_PATHS}
+OPEN_PATHS = {
+    "/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms",
+    "/favicon.ico", "/apple-touch-icon.png", *MCP_PATHS,
+}
 REQUIRED_SETTINGS = ("SESSION_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 
 
@@ -120,12 +129,13 @@ def add_missing_keyword_vectors() -> None:
     while True:
         points, offset = qdrant_client.scroll(
             collection_name=COLLECTION_NAME, limit=256, offset=offset,
-            with_payload=["document_id", "chunk_id", "text", "user_id"], with_vectors=False,
+            with_payload=["document_id", "chunk_id", "text", "user_id", "header"], with_vectors=False,
         )
+        # The same text as an upload: "file name – chapter" and the part (SPEC 28.14).
         keyword_points = [
             models.PointStruct(
                 id=point.id,
-                vector={"bm25": vector},
+                vector={"bm25": document_vector(search_text(point.payload.get("header", ""), point.payload["text"]))},
                 payload={
                     "document_id": point.payload["document_id"],
                     "chunk_id": point.payload["chunk_id"],
@@ -134,7 +144,6 @@ def add_missing_keyword_vectors() -> None:
             )
             for point in points
             if {"document_id", "chunk_id", "text"} <= point.payload.keys()
-            and (vector := document_vector(point.payload["text"])).indices
         ]
         if keyword_points:
             qdrant_client.upsert(collection_name=KEYWORD_COLLECTION, points=keyword_points, wait=True)
@@ -163,6 +172,8 @@ async def require_user(request: Request, call_next):
         if user_id is None:
             return JSONResponse({"detail": "Not signed in"}, status_code=401)
         request.state.user_id = user_id
+        # An upload compares this before it saves: the account may be deleted while it runs.
+        request.state.account_deletions = account_deletions.get(user_id, 0)
     # Cross-site check: a browser sends Origin on these methods; it must name this host and port.
     # "Origin: null" has no host, so it is refused too.
     origin = request.headers.get("origin")
@@ -188,13 +199,43 @@ def user_id_of(request: Request) -> str:
     return request.state.user_id
 
 
+def daily_limit_reached() -> HTTPException:
+    return HTTPException(
+        status_code=429,
+        detail=f"Daily limit reached ({DAILY_AI_LIMIT} AI requests). Try again tomorrow (UTC).",
+    )
+
+
 def use_ai(request: Request) -> None:
     """Counts one AI request; refuses it when the user's daily limit is used up."""
     if not learning.use_ai_request(request.app.state.db_path, user_id_of(request), DAILY_AI_LIMIT):
+        raise daily_limit_reached()
+
+
+# One lock per user (one server process): saving a source, deleting the account and saving a
+# quiz never run at the same time for one user (SPEC 28.5, 28.12, 28.13).
+user_locks: dict[str, threading.Lock] = {}
+# Account deletions per user ID since the start; an upload that sees a change keeps nothing.
+account_deletions: dict[str, int] = {}
+
+
+def user_lock(user_id: str) -> threading.Lock:
+    return user_locks.setdefault(user_id, threading.Lock())
+
+
+def check_source_cap(user_id: str) -> None:
+    if len(scroll_payloads(document_filter(user_id, first_chunk=True), ID_FIELDS)) >= MAX_SOURCES_PER_USER:
         raise HTTPException(
-            status_code=429,
-            detail=f"Daily limit reached ({DAILY_AI_LIMIT} AI requests). Try again tomorrow (UTC).",
+            status_code=400,
+            detail=f"You have {MAX_SOURCES_PER_USER} sources. Delete one to add another.",
         )
+
+
+def check_can_add(request: Request) -> None:
+    """Refuses a new source before any download, paid call or PDF reading; counts nothing (SPEC 28.4)."""
+    check_source_cap(user_id_of(request))
+    if learning.ai_requests_today(request.app.state.db_path, user_id_of(request)) >= DAILY_AI_LIMIT:
+        raise daily_limit_reached()
 
 
 class AccountResponse(BaseModel):
@@ -339,7 +380,7 @@ class GradeRequest(BaseModel):
     chunk_id: str
     answer: str = Field(pattern=r"\S", max_length=MAX_INPUT_CHARS)  # at least one character that is not a space
     # The page sends back the key points the quiz gave, so the grader knows what a full answer has.
-    key_points: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=5)
+    key_points: list[Annotated[str, Field(max_length=MAX_KEY_POINT_CHARS)]] = Field(default=[], max_length=5)
     quote: str | None = Field(default=None, max_length=1000)
     quiz_id: str | None = Field(default=None, max_length=100)
     # 1 guess, 2 fairly sure, 3 sure. Strict: "2" and 2.5 are refused.
@@ -409,6 +450,13 @@ def index_page() -> FileResponse:
 app.mount("/assets", StaticFiles(directory=BUILT_PAGE_DIR / "assets", check_dir=False), name="assets")
 
 
+# Browsers, bookmarks and connector lists ask for these fixed addresses (Vite copies them from public/).
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+def site_icon(request: Request) -> FileResponse:
+    return FileResponse(BUILT_PAGE_DIR / request.url.path.lstrip("/"), headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
@@ -437,7 +485,7 @@ def get_account(request: Request) -> AccountResponse:
         member_since=user["created_at"],
         ai_requests_today=learning.ai_requests_today(request.app.state.db_path, user_id),
         daily_ai_limit=DAILY_AI_LIMIT,
-        sources=len(scroll_payloads(document_filter(user_id, first_chunk=True))),
+        sources=len(scroll_payloads(document_filter(user_id, first_chunk=True), ID_FIELDS)),
         max_sources=MAX_SOURCES_PER_USER,
     )
 
@@ -446,13 +494,15 @@ def get_account(request: Request) -> AccountResponse:
 def delete_account(request: Request) -> Response:
     """Deletes the user and everything they saved: sources, files, answers, chat."""
     user_id = user_id_of(request)
-    for payload in scroll_payloads(document_filter(user_id, first_chunk=True)):
-        pdf_path(payload["document_id"]).unlink(missing_ok=True)
-    for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
-        qdrant_client.delete(
-            collection_name=collection, points_selector=document_filter(user_id), wait=True
-        )
-    learning.delete_user(request.app.state.db_path, user_id)
+    with user_lock(user_id):
+        account_deletions[user_id] = account_deletions.get(user_id, 0) + 1
+        for payload in scroll_payloads(document_filter(user_id, first_chunk=True), ID_FIELDS):
+            pdf_path(payload["document_id"]).unlink(missing_ok=True)
+        for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
+            qdrant_client.delete(
+                collection_name=collection, points_selector=document_filter(user_id), wait=True
+            )
+        learning.delete_user(request.app.state.db_path, user_id)
     request.session.clear()
     return Response(status_code=204)
 
@@ -474,6 +524,8 @@ def read_pdf(contents: bytes) -> list[str]:
     """The text of each page."""
     try:
         pages = extract_pdf_pages(contents)
+    except SourceTooLarge as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     except Exception as error:  # pypdf raises many error types, not only PyPdfError
         raise HTTPException(status_code=400, detail="File is not a readable PDF") from error
     if not "\n".join(pages).strip():
@@ -509,6 +561,7 @@ def upload_document(request: Request, file: UploadFile = File(...)) -> DocumentU
     if file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File is too large")
 
+    check_can_add(request)
     contents = file.file.read()
     if file.content_type == "application/pdf":
         return index_pdf(request, contents, file.filename)
@@ -526,6 +579,7 @@ def index_pdf(request: Request, contents: bytes, filename: str | None) -> Docume
 
 @app.post("/documents/url")
 def add_web_page(body: LinkRequest, request: Request) -> DocumentUploadResponse:
+    check_can_add(request)
     contents, content_type = fetch_page(body.url)
     header = Message()
     header["content-type"] = content_type
@@ -546,7 +600,7 @@ def add_web_page(body: LinkRequest, request: Request) -> DocumentUploadResponse:
 
 @app.post("/documents/youtube")
 def add_youtube_video(body: LinkRequest, request: Request) -> DocumentUploadResponse:
-    use_ai(request)  # the transcript service is paid too
+    check_can_add(request)  # the transcript service is paid too
     text = fetch_youtube_transcript(body.url)
     return index_document(request, text, body.url, "text/plain", len(text.encode()))
 
@@ -598,11 +652,8 @@ def index_document(
     pages: list[str] | None = None, pdf: bytes | None = None,
 ) -> DocumentUploadResponse:
     user_id = user_id_of(request)
-    if len(scroll_payloads(document_filter(user_id, first_chunk=True))) >= MAX_SOURCES_PER_USER:
-        raise HTTPException(
-            status_code=400,
-            detail=f"You have {MAX_SOURCES_PER_USER} sources. Delete one to add another.",
-        )
+    if len(text) > MAX_TEXT_CHARS:
+        raise HTTPException(status_code=400, detail=TEXT_TOO_LONG)
     use_ai(request)
     document_id = generate_document_id()
     # A PDF chunk knows the page where it starts, and stays inside one chapter.
@@ -652,56 +703,59 @@ def index_document(
     if len(embeddings) != len(chunks):
         raise HTTPException(status_code=502, detail="Embedding count mismatch")
 
-    qdrant_client.upsert(
-        collection_name=COLLECTION_NAME,
-        points=[
+    with user_lock(user_id):
+        if account_deletions.get(user_id, 0) != request.state.account_deletions:
+            raise HTTPException(status_code=404, detail="Account not found")
+        check_source_cap(user_id)  # again: another upload may have saved meanwhile
+        qdrant_client.upsert(
+            collection_name=COLLECTION_NAME,
+            points=[
+                models.PointStruct(
+                    id=generate_point_id(chunk.chunk_id),
+                    vector=embedding,
+                    payload={
+                        "user_id": user_id,
+                        "document_id": document_id,
+                        "chunk_id": chunk.chunk_id,
+                        "chunk_index": chunk.chunk_index,
+                        "text": chunk.text,
+                        "page": page,
+                        "topic": topic,
+                        **({"header": header} if header else {}),
+                        # Document details live on the first chunk only.
+                        **(
+                            {
+                                "filename": response.filename,
+                                "content_type": response.content_type,
+                                "size_bytes": response.size_bytes,
+                                "character_count": response.character_count,
+                                "chunk_count": response.chunk_count,
+                                "document_text": text,
+                                "topics": list(dict.fromkeys(topics)),
+                                "has_file": pdf is not None,
+                            }
+                            if chunk.chunk_index == 0
+                            else {}
+                        ),
+                    },
+                )
+                for chunk, embedding, page, topic, header in zip(chunks, embeddings, start_pages, topics, headers)
+            ],
+            wait=True,
+        )
+        # Every chunk gets a keyword point, also one with no words (an empty vector, never found),
+        # so the start-up rebuild sees equal counts and does not run again (SPEC 28.14).
+        qdrant_client.upsert(collection_name=KEYWORD_COLLECTION, points=[
             models.PointStruct(
                 id=generate_point_id(chunk.chunk_id),
-                vector=embedding,
-                payload={
-                    "user_id": user_id,
-                    "document_id": document_id,
-                    "chunk_id": chunk.chunk_id,
-                    "chunk_index": chunk.chunk_index,
-                    "text": chunk.text,
-                    "page": page,
-                    "topic": topic,
-                    **({"header": header} if header else {}),
-                    # Document details live on the first chunk only.
-                    **(
-                        {
-                            "filename": response.filename,
-                            "content_type": response.content_type,
-                            "size_bytes": response.size_bytes,
-                            "character_count": response.character_count,
-                            "chunk_count": response.chunk_count,
-                            "document_text": text,
-                            "topics": list(dict.fromkeys(topics)),
-                            "has_file": pdf is not None,
-                        }
-                        if chunk.chunk_index == 0
-                        else {}
-                    ),
-                },
+                vector={"bm25": document_vector(search_text)},
+                payload={"user_id": user_id, "document_id": document_id, "chunk_id": chunk.chunk_id},
             )
-            for chunk, embedding, page, topic, header in zip(chunks, embeddings, start_pages, topics, headers)
-        ],
-        wait=True,
-    )
-    keyword_points = [
-        models.PointStruct(
-            id=generate_point_id(chunk.chunk_id),
-            vector={"bm25": vector},
-            payload={"user_id": user_id, "document_id": document_id, "chunk_id": chunk.chunk_id},
-        )
-        for chunk, search_text in zip(chunks, search_texts)
-        if (vector := document_vector(search_text)).indices
-    ]
-    if keyword_points:
-        qdrant_client.upsert(collection_name=KEYWORD_COLLECTION, points=keyword_points, wait=True)
-    if pdf is not None:
-        files_dir().mkdir(parents=True, exist_ok=True)
-        pdf_path(document_id).write_bytes(pdf)
+            for chunk, search_text in zip(chunks, search_texts)
+        ], wait=True)
+        if pdf is not None:
+            files_dir().mkdir(parents=True, exist_ok=True)
+            pdf_path(document_id).write_bytes(pdf)
 
     return response
 
@@ -727,7 +781,14 @@ def document_filter(
     return models.Filter(must=conditions)
 
 
-def scroll_payloads(scroll_filter: models.Filter) -> list[dict]:
+# Payload fields to read (SPEC 28.9): lists, counts and checks never load a source's full text.
+ID_FIELDS = ["document_id"]
+SUMMARY_FIELDS = list(DocumentSummary.model_fields)
+SEARCH_FIELDS = ["document_id", "chunk_id", "chunk_index", "text", "page", "header"]
+PROGRESS_FIELDS = ["chunk_id", "chunk_index", "topic", "filename"]
+
+
+def scroll_payloads(scroll_filter: models.Filter, fields: list[str] | bool = True) -> list[dict]:
     payloads = []
     offset = None
     while True:
@@ -736,7 +797,7 @@ def scroll_payloads(scroll_filter: models.Filter) -> list[dict]:
             scroll_filter=scroll_filter,
             limit=256,
             offset=offset,
-            with_payload=True,
+            with_payload=fields,
             with_vectors=False,
         )
         payloads.extend(point.payload for point in points)
@@ -769,24 +830,25 @@ def list_documents(request: Request) -> list[DocumentSummary]:
             "topics": study_topics(payload.get("topics", []), payload["filename"]),
             "module_id": modules.get(payload["document_id"]),
         })
-        for payload in scroll_payloads(document_filter(user_id, first_chunk=True))
+        for payload in scroll_payloads(document_filter(user_id, first_chunk=True), SUMMARY_FIELDS)
     ]
 
 
 @app.delete("/documents/{document_id}", status_code=204)
 def delete_document(document_id: str, request: Request) -> Response:
     user_id = user_id_of(request)
-    if not scroll_payloads(document_filter(user_id, document_id, first_chunk=True)):
+    if not scroll_payloads(document_filter(user_id, document_id, first_chunk=True), ID_FIELDS):
         raise HTTPException(status_code=404, detail="Document not found")
 
-    for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
-        qdrant_client.delete(
-            collection_name=collection,
-            points_selector=document_filter(user_id, document_id),
-            wait=True,
-        )
-    learning.delete_document_attempts(request.app.state.db_path, user_id, document_id)
-    learning.delete_document_quizzes(request.app.state.db_path, user_id, document_id)
+    with user_lock(user_id):  # a quiz being saved checks its sources under the same lock
+        for collection in (COLLECTION_NAME, KEYWORD_COLLECTION):
+            qdrant_client.delete(
+                collection_name=collection,
+                points_selector=document_filter(user_id, document_id),
+                wait=True,
+            )
+        learning.delete_document_attempts(request.app.state.db_path, user_id, document_id)
+        learning.delete_document_quizzes(request.app.state.db_path, user_id, document_id)
     learning.set_document_module(request.app.state.db_path, user_id, document_id, None)
     pdf_path(document_id).unlink(missing_ok=True)
     return Response(status_code=204)
@@ -798,7 +860,7 @@ def get_document_file(document_id: str, request: Request) -> FileResponse:
     # The ID is used in a file path, so only IDs this app makes are allowed.
     if (
         not is_document_id(document_id)
-        or not scroll_payloads(document_filter(user_id_of(request), document_id, first_chunk=True))
+        or not scroll_payloads(document_filter(user_id_of(request), document_id, first_chunk=True), ID_FIELDS)
         or not path.is_file()
     ):
         raise HTTPException(status_code=404, detail="No PDF file for this document")
@@ -927,7 +989,7 @@ def delete_module(module_id: str, request: Request) -> Response:
 @app.put("/documents/{document_id}/module", status_code=204)
 def set_document_module(document_id: str, body: DocumentModule, request: Request) -> Response:
     user_id = user_id_of(request)
-    if not scroll_payloads(document_filter(user_id, document_id, first_chunk=True)):
+    if not scroll_payloads(document_filter(user_id, document_id, first_chunk=True), ID_FIELDS):
         raise HTTPException(status_code=404, detail="Document not found")
     if body.module_id is not None:
         user_module(request, body.module_id)
@@ -943,7 +1005,7 @@ def search_documents(
 ) -> list[SearchResult]:
     results: list[SearchResult] = []
 
-    for payload in scroll_payloads(document_filter(user_id_of(request))):
+    for payload in scroll_payloads(document_filter(user_id_of(request)), SEARCH_FIELDS):
         score = calculate_lexical_score(query, payload["text"])
         if score == 0:
             continue
@@ -957,7 +1019,7 @@ def search_documents(
 @app.get("/semantic-search")
 def semantic_search(
     request: Request,
-    query: str = Query(min_length=1),
+    query: str = Query(min_length=1, max_length=MAX_INPUT_CHARS),
     limit: int = Query(default=5, ge=1, le=20),
 ) -> list[SearchResult]:
     use_ai(request)
@@ -1221,16 +1283,29 @@ def make_quiz(document_ids: list[str], body: QuizRequest, request: Request) -> Q
             chunk_id=question.chunk_id,
             document_id=by_id[question.chunk_id]["document_id"],
             quote=verified_quote(question.quote, by_id[question.chunk_id]["text"]),
-            key_points=question.key_points[:5],
+            key_points=[cut_key_point(point) for point in question.key_points[:5]],
             page=by_id[question.chunk_id].get("page"),
             topic=by_id[question.chunk_id].get("topic"),
         )
         for question in quiz.questions
     ]
-    quiz_id = learning.save_quiz(
-        db_path, user_id, document_ids, [item.model_dump() for item in items]
-    )
+    # A source may have been deleted while the model wrote the quiz (SPEC 28.12).
+    with user_lock(user_id):
+        if any(not scroll_payloads(document_filter(user_id, document_id, first_chunk=True), ID_FIELDS)
+               for document_id in document_ids):
+            raise HTTPException(status_code=404, detail="Source not found")
+        quiz_id = learning.save_quiz(
+            db_path, user_id, document_ids, [item.model_dump() for item in items]
+        )
     return QuizResponse(quiz_id=quiz_id, questions=items)
+
+
+def cut_key_point(point: str) -> str:
+    """At most MAX_KEY_POINT_CHARS, cut at the last space that fits (a hard cut if none)."""
+    if len(point) <= MAX_KEY_POINT_CHARS:
+        return point
+    head, _, _ = point[:MAX_KEY_POINT_CHARS + 1].rpartition(" ")
+    return head.rstrip() or point[:MAX_KEY_POINT_CHARS]
 
 
 @app.get("/quiz/{quiz_id}")
@@ -1389,7 +1464,7 @@ def progress(request: Request, module_id: str | None = None) -> list[ProgressIte
     items = []
     for row in learning.progress_items(db_path, user_id, document_ids):
         all_payloads = sorted(
-            scroll_payloads(document_filter(user_id, row["document_id"])),
+            scroll_payloads(document_filter(user_id, row["document_id"]), PROGRESS_FIELDS),
             key=lambda p: p["chunk_index"],
         )
         first = all_payloads[0] if all_payloads else {}

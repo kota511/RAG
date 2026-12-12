@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Account, McpClient, ReviewSettings, ReviewSettingsReply } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ChevronRightIcon, CloseIcon, LogOutIcon } from "./Icons";
 import { Avatar } from "./TopBar";
 
@@ -37,7 +38,7 @@ function ReviewSchedule({ open }: { open: boolean }) {
     }
   }
 
-  if (!data) return error ? <p className="text-sm text-wrong">{error}</p> : null;
+  if (!data) return error ? <p className="text-sm text-wrong">Could not load the review schedule: {error}</p> : null;
   const { settings, defaults, limits } = data;
   return (
     <>
@@ -111,6 +112,7 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
 
   const [clients, setClients] = useState<McpClient[] | null>(null);
   const [appsError, setAppsError] = useState("");
+  const [disconnecting, setDisconnecting] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     setAppsError("");
@@ -119,12 +121,14 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
 
   async function disconnect(clientId: string) {
     setAppsError("");
+    setDisconnecting(clientId);
     try {
       await api("DELETE", `/account/mcp-clients/${clientId}`);
       setClients((list) => list && list.filter((client) => client.client_id !== clientId));
     } catch (error) {
       setAppsError((error as Error).message);
     }
+    setDisconnecting(null);
   }
 
   const since = new Date(account.member_since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
@@ -134,13 +138,16 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
     location.href = "/";
   }
 
+  // The delete-account dialog: it opens empty, and its button works only once the account email is typed.
+  const [deleting, setDeleting] = useState<{ typed: string; busy: boolean; error: string } | null>(null);
+  const emailTyped = deleting?.typed.trim().toLowerCase() === account.email.toLowerCase();
   async function deleteAccount() {
-    if (!confirm("Delete your account? All your sources, files, quiz answers and chat are deleted. This cannot be undone.")) return;
+    setDeleting((now) => now && { ...now, busy: true, error: "" });
     try {
       await api("DELETE", "/account");
       location.href = "/";
     } catch (error) {
-      alert(`Could not delete the account: ${(error as Error).message}`);
+      setDeleting((now) => now && { ...now, busy: false, error: `Could not delete the account: ${(error as Error).message}` });
     }
   }
 
@@ -179,11 +186,12 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
                 const name = client.client_name || "An app with no name";
                 return (
                   <li key={client.client_id} className="flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0 wrap-anywhere">
                       <span className="text-slate-200">{name}</span>
                       <span className="block text-xs text-slate-400">Connected {new Date(client.connected_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</span>
                     </div>
-                    <button type="button" className="text-sm font-semibold text-wrong hover:underline" aria-label={`Disconnect ${name}`} onClick={() => disconnect(client.client_id)}>Disconnect</button>
+                    <button type="button" className="shrink-0 text-sm font-semibold text-wrong hover:underline disabled:opacity-50" aria-label={`Disconnect ${name}`}
+                      disabled={disconnecting === client.client_id} onClick={() => disconnect(client.client_id)}>Disconnect</button>
                   </li>
                 );
               })}
@@ -198,9 +206,22 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-700 px-7 py-5">
           <button type="button" className="btn-secondary text-white" onClick={signOut}><LogOutIcon size={14} /> Sign out</button>
-          <button type="button" className="text-sm font-semibold text-wrong hover:underline" onClick={deleteAccount}>Delete account and all data</button>
+          <button type="button" className="text-sm font-semibold text-wrong hover:underline" onClick={() => setDeleting({ typed: "", busy: false, error: "" })}>Delete account and all data</button>
         </div>
       </div>
+      {deleting && (
+        <ConfirmDialog title="Delete account" action="Delete account" disabled={!emailTyped || deleting.busy}
+          onConfirm={deleteAccount} onCancel={() => setDeleting(null)}>
+          <p>All your sources, files, quiz answers and chat are deleted. This cannot be undone.</p>
+          <p>You can make a new account with this Google account 30 days after the deletion.</p>
+          <label className="block space-y-2">
+            <span className="block font-semibold text-slate-200">Type your email to confirm</span>
+            <input type="text" className="field" placeholder={account.email} autoComplete="off" spellCheck={false} value={deleting.typed}
+              onChange={(event) => setDeleting({ ...deleting, typed: event.target.value })} />
+          </label>
+          {deleting.error && <p className="text-wrong" role="alert">{deleting.error}</p>}
+        </ConfirmDialog>
+      )}
     </dialog>
   );
 }

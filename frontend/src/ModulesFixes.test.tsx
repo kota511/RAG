@@ -65,7 +65,6 @@ function modulesServer(initialModules: Mod[], docs: Doc[] = [LOOSE], movePut: { 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 async function panel() {

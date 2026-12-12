@@ -550,7 +550,6 @@ describe("F4 Delete is disabled while another sources action runs", () => {
   const C = doc("c", "Chemistry.pdf", []);
 
   async function panel(routes: Record<string, Handler>) {
-    vi.stubGlobal("confirm", () => true);
     fakeServer({
       "GET /account": { body: ACCOUNT }, "GET /documents": { body: [B, C] }, "GET /chat": { body: [] },
       "GET /progress": { body: [] }, "GET /due": { body: EMPTY_DUE }, ...routes,
@@ -593,6 +592,7 @@ describe("F4 Delete is disabled while another sources action runs", () => {
     const sources = await panel({ "DELETE /documents/b": () => removal.promise });
     await within(sources).findByText("Biology notes.txt");
     await userEvent.click(del(sources, "Biology notes.txt"));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete source" })).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(del(sources, "Chemistry.pdf")).toBeDisabled());
     removal.release();
     await waitFor(() => expect(del(sources, "Chemistry.pdf")).toBeEnabled());
