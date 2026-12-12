@@ -92,7 +92,7 @@ def list_sources() -> Sources:
 
 
 def search_sources(
-    query: Annotated[str, Field(min_length=1)],
+    query: Annotated[str, Field(min_length=1, max_length=main.MAX_INPUT_CHARS)],
     limit: Annotated[int, Field(ge=1, le=10)] = 5,
     module_id: str | None = None,
 ) -> SearchResults:
