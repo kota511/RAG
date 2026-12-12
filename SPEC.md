@@ -1196,6 +1196,20 @@ Developer tool and unused code:
   upload stores, and an unknown HTML charset falls back like the app does.
   The unused `extract_text_from_pdf` is deleted.
 
+Confirmations inside the page (owner, 2026-12-12: the industry norm, as in
+ChatGPT and GitHub, instead of the browser's own pop-up):
+- 28.26 The page never calls `window.confirm` or `window.alert`. Each
+  confirmation is a dialog inside the page (`role="dialog"` or `<dialog>`, with
+  a title, the same text as before, a Cancel button and a red action button).
+  Escape and Cancel close it and do nothing; focus starts in the dialog and
+  returns to the button that opened it. This covers: Delete source ("Delete"),
+  Clear chat ("Clear chat"), End quiz ("End quiz").
+- 28.27 Delete account opens a dialog that says what is deleted, says the
+  30-day wait (28.2), and has a text box: "Type your email to confirm". The
+  "Delete account" button stays disabled until the box matches the account
+  email (case and surrounding spaces ignored). An error from the delete shows
+  inside the dialog, not in a pop-up.
+
 ## Not in this version
 Citation-support scoring, folders inside folders,
 scanned-PDF text recognition (OCR).
