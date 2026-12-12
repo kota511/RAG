@@ -226,7 +226,6 @@ describe("24.45 several files upload one after the other", () => {
   });
 
   it("another source can be deleted while uploads run, and the queue goes on", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const server = fakeServer([OLD]);
     const sources = await panel();
     await within(sources).findByText("Biology notes.txt");
@@ -236,6 +235,7 @@ describe("24.45 several files upload one after the other", () => {
     const remove = within(sources).getByRole("button", { name: "Delete Biology notes.txt" });
     expect(remove).toBeEnabled();
     await userEvent.click(remove);
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete source" })).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(server.deleted).toEqual(["old"]));
     await waitFor(() => expect(within(sources).queryByText("Biology notes.txt")).not.toBeInTheDocument());
 
@@ -421,7 +421,6 @@ describe("24.54 a delete after an upload shows its own status", () => {
   }
 
   async function afterUpload() {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const sources = await panel();
     await within(sources).findByText("Chemistry notes.txt");
     await pick(sources, "Solo.txt");
@@ -433,6 +432,7 @@ describe("24.54 a delete after an upload shows its own status", () => {
     const server = topicServer({ status: 204 });
     const sources = await afterUpload();
     await userEvent.click(within(sources).getByRole("button", { name: "Delete Chemistry notes.txt" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete source" })).getByRole("button", { name: "Delete" }));
     await waitForStatus(sources, "Deleting…");
     expect(within(sources).queryByText(/Found/)).not.toBeInTheDocument();
     server.endDelete();
@@ -446,6 +446,7 @@ describe("24.54 a delete after an upload shows its own status", () => {
     const server = topicServer({ status: 500, body: { detail } });
     const sources = await afterUpload();
     await userEvent.click(within(sources).getByRole("button", { name: "Delete Chemistry notes.txt" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete source" })).getByRole("button", { name: "Delete" }));
     await waitForStatus(sources, "Deleting…");
     server.endDelete();
     await waitForStatus(sources, detail);

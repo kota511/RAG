@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
 // 24.54 the sources panel has one status line for adding (files or a link) and one for deleting.
@@ -78,10 +78,6 @@ function fakeServer(options: { uploadFailures?: Record<string, Failure>; deleteF
   };
 }
 
-beforeEach(() => {
-  vi.spyOn(window, "confirm").mockReturnValue(true);
-});
-
 const file = (name: string) => new File(["hello"], name, { type: "text/plain" });
 async function panel() {
   render(<App />);
@@ -91,7 +87,10 @@ async function panel() {
 }
 const pick = (sources: HTMLElement, ...names: string[]) =>
   userEvent.upload(sources.querySelector('input[type="file"]') as HTMLInputElement, names.map(file));
-const remove = (sources: HTMLElement, name: string) => userEvent.click(within(sources).getByRole("button", { name: `Delete ${name}` }));
+const remove = async (sources: HTMLElement, name: string) => {
+  await userEvent.click(within(sources).getByRole("button", { name: `Delete ${name}` }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete source" })).getByRole("button", { name: "Delete" }));
+};
 const adding = (place: number, total: number, name: string) => `Adding ${place} of ${total}: "${name}"`;
 
 /** Waits until the text is in the panel. */

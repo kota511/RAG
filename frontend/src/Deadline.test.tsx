@@ -58,7 +58,6 @@ function setToday(year: number, month: number, day: number, hour = 22) {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -157,6 +156,7 @@ describe("27.14 the Modules dialog", () => {
     const server = fakeServer([BIO, CHEM]);
     render(<App />);
     const dialog = await openModules();
+    await userEvent.click(within(dialog).getByLabelText("Deadline of Bio303"));  // focus the box first, as a user does: leaving it saves (28.19)
     fireEvent.change(within(dialog).getByLabelText("Deadline of Bio303"), { target: { value: "2027-03-09" } });
     await userEvent.tab();
 
@@ -171,6 +171,7 @@ describe("27.14 the Modules dialog", () => {
     render(<App />);
     const dialog = await openModules();
     expect(blockWith(within(dialog).getByLabelText("Deadline of Chem101"), /10 days left/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByLabelText("Deadline of Chem101"));  // focus the box first, as a user does: leaving it saves (28.19)
     fireEvent.change(within(dialog).getByLabelText("Deadline of Chem101"), { target: { value: "" } });
     await userEvent.tab();
 
