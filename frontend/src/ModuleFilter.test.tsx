@@ -70,7 +70,6 @@ function fakeServer(initialModules: Mod[], initialDocs: Doc[]) {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 const sourcesPanel = () => screen.findByRole("complementary", { name: "Knowledge base" });

@@ -16,7 +16,9 @@ from pathlib import Path
 from app.documents import (
     CHUNK_OVERLAP,
     VisibleTextParser,
+    chunk_pages,
     chunk_text,
+    extract_pdf_outline,
     extract_pdf_pages,
     extract_text_from_html,
 )
@@ -29,18 +31,22 @@ def all_html_text(contents: bytes, charset: str | None) -> str:
     """Every text line in the page, before the cleaner hides anything."""
     parser = VisibleTextParser()
     parser.should_hide = lambda tag, attrs: False
-    parser.feed(contents.decode(charset or "utf-8", errors="replace"))
+    try:
+        text = contents.decode(charset or "utf-8", errors="replace")
+    except (LookupError, ValueError):  # an unknown charset falls back to UTF-8, as in the app
+        text = contents.decode("utf-8", errors="replace")
+    parser.feed(text)
     parser.close()
     return parser.text()
 
 
-def load(source: str) -> tuple[str, list[str] | None, str, int]:
-    """Returns (cleaned text, PDF pages or None, removed text, raw size in bytes)."""
+def load(source: str) -> tuple[str, list[tuple[str, int | None]], str, int]:
+    """Returns (cleaned text, chunks with their start page, removed text, raw size in bytes)."""
     if re.match(r"https?://", source):
         host = re.sub(r"^https?://([^/:]+).*$", r"\1", source).lower()
         if host in YOUTUBE_HOSTS:
             text = fetch_youtube_transcript(source)
-            return text, None, "", len(text.encode())
+            return text, text_chunks(text), "", len(text.encode())
         contents, content_type = fetch_page(source)
     else:
         contents = Path(source).read_bytes()
@@ -52,24 +58,29 @@ def load(source: str) -> tuple[str, list[str] | None, str, int]:
     media_type = content_type.split(";")[0].strip().lower()
     if media_type == "application/pdf":
         pages = extract_pdf_pages(contents)
-        return "\n".join(pages).strip(), pages, "", len(contents)
+        try:
+            outline = extract_pdf_outline(contents)
+        except Exception:  # as in the app: a broken bookmark list only means no outline
+            outline = []
+        # The same split as an upload: a chunk stays inside one chapter.
+        chunks = chunk_pages(pages, overlap=CHUNK_OVERLAP, breaks={start for _, start in outline})
+        return "\n".join(pages).strip(), chunks, "", len(contents)
     if media_type in ("", "text/html"):
         charset = header.get_content_charset()
         cleaned = extract_text_from_html(contents, charset)
         kept = set(cleaned.splitlines())
         removed = [line for line in all_html_text(contents, charset).splitlines() if line not in kept]
-        return cleaned, None, "\n".join(removed), len(contents)
+        return cleaned, text_chunks(cleaned), "\n".join(removed), len(contents)
     text = contents.decode("utf-8", errors="replace")
-    return text, None, "", len(contents)
+    return text, text_chunks(text), "", len(contents)
+
+
+def text_chunks(text: str) -> list[tuple[str, None]]:
+    return [(chunk, None) for chunk in chunk_text(text, overlap=CHUNK_OVERLAP)]
 
 
 def report(source: str) -> Path:
-    text, pages, removed, raw_bytes = load(source)
-    if pages is not None:
-        chunks = [(chunk, number) for number, page in enumerate(pages, start=1)
-                  for chunk in chunk_text(page, overlap=CHUNK_OVERLAP)]
-    else:
-        chunks = [(chunk, None) for chunk in chunk_text(text, overlap=CHUNK_OVERLAP)]
+    text, chunks, removed, raw_bytes = load(source)
 
     lines = [
         f"Source: {source}",

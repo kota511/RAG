@@ -40,6 +40,7 @@ function parseHash(hash: string): { view: View | "sources"; quizId?: string } {
 export function App() {
   // undefined: still checking the session; null: signed out.
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [loadFailed, setLoadFailed] = useState(false);  // the first account request failed (not 401)
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [progress, setProgress] = useState<ProgressItem[]>([]);
   const [dueCount, setDueCount] = useState<number | null>(null);
@@ -79,14 +80,18 @@ export function App() {
       const list = await api<Module[]>("GET", "/modules");
       if (!Array.isArray(list)) return;
       setModules(list);
-      if (moduleRef.current && !list.some((item) => item.module_id === moduleRef.current)) setModuleId(null);  // deleted or gone
+      if (moduleRef.current && !list.some((item) => item.module_id === moduleRef.current)) {  // deleted or gone
+        localStorage.removeItem(MODULE_KEY);
+        moduleRef.current = null;
+        setModuleIdState(null);
+      }
     } catch { /* no modules shown */ }
-  }, [setModuleId]);
+  }, []);
   const reload = useCallback(async () => {
     // Progress, the due count and usage only decorate the page: if one fails, the rest still shows.
-    loadProgress().catch(() => null);
+    // Progress waits for the modules, so a saved module that is gone is dropped first and progress is asked once.
+    loadModules().then(loadProgress).catch(() => null);
     loadAccount().catch(() => null);
-    loadModules();
     try {
       const documents = await api<DocumentSummary[]>("GET", "/documents");
       setDocuments(documents);
@@ -97,16 +102,20 @@ export function App() {
     }
   }, [loadAccount, loadProgress, loadModules]);
 
-  useEffect(() => {
-    forgetChunks();
-    whenSignedOut(() => setAccount(null));
+  const start = useCallback(() => {
+    setLoadFailed(false);
     loadAccount()
       .then(() => {
         if (location.search) history.replaceState(null, "", "/");  // drop ?signin=failed
         return reload();
       })
-      .catch(() => null);  // 401: whenSignedOut already showed the sign-in screen
+      .catch(() => setLoadFailed(true));  // a 401 shows the sign-in screen instead: whenSignedOut set the account to null
   }, [loadAccount, reload]);
+  useEffect(() => {
+    forgetChunks();
+    whenSignedOut(() => setAccount(null));
+    start();
+  }, [start]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -148,8 +157,19 @@ export function App() {
     [modules, moduleId, setModuleId],
   );
 
-  if (account === undefined) return <div className="h-full bg-ink-950" />;
-  if (account === null) return <SignIn failed={new URLSearchParams(location.search).get("signin") === "failed"} />;
+  if (account === undefined) {
+    if (!loadFailed) return <div className="h-full bg-ink-950" />;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 bg-ink-950 px-6 text-center">
+        <p className="text-sm text-slate-300">Shu could not load. Check your connection.</p>
+        <button type="button" className="btn-secondary" onClick={start}>Try again</button>
+      </div>
+    );
+  }
+  if (account === null) {
+    const signin = new URLSearchParams(location.search).get("signin");
+    return <SignIn failed={signin === "failed"} wait={signin === "wait"} />;
+  }
 
   const workspace = view === "workspace" || view === "sources";  // desktop shows the sources beside the workspace
   // A tab click adds a history entry, so the browser Back button returns to the view before.

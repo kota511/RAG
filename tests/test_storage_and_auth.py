@@ -247,7 +247,8 @@ def test_upload_of_exactly_10_mb_is_accepted(
         "app.main.create_embeddings",
         lambda texts: [shared_vector] * len(texts),
     )
-    contents = b"abcdefghi " * 1048576
+    # 4-byte characters keep 10 MB under the 3,000,000-character text limit (SPEC 28.8).
+    contents = ("\U0001F600" * 31 + "\n" * 4).encode() * 81920
     assert len(contents) == MAX_UPLOAD_BYTES
 
     response = plain_client.post(

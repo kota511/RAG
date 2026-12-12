@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
 import { percent } from "../format";
 import { documentName, inModule, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { QuizDepth, QuizItem, QuizMode, QuizResult, Score } from "../types";
 import { Evidence, GRADE_LOOK, GradingCard, ScoreBadge } from "./GradingCard";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { CloseIcon, PlayIcon, RetryIcon } from "./Icons";
 
 const MODES: { value: QuizMode; label: string; hint: string }[] = [
@@ -70,8 +71,10 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
   const toggle = useRef<HTMLButtonElement>(null);
+  const optionId = useId();
   const withSearch = topics.length > MAX_UNSEARCHED_TOPICS;
   const shown = topics.filter((title) => title.toLowerCase().includes(query.toLowerCase()));
+  const highlighted = open && shown.length ? `${optionId}-${active}` : undefined;  // aria-activedescendant of the focused control
   function close() {
     setOpen(false);
     setQuery("");
@@ -93,6 +96,7 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
   return (
     <div className="relative mt-2" onKeyDown={onKeyDown}>
       <button ref={toggle} type="button" className="field flex items-center justify-between text-left" aria-haspopup="listbox" aria-expanded={open}
+        aria-activedescendant={withSearch ? undefined : highlighted}
         onClick={() => { setActive(Math.max(0, topics.indexOf(value))); setQuery(""); setOpen(!open); }}>
         <span className="truncate">{value}</span><span aria-hidden="true">▾</span>
       </button>
@@ -100,12 +104,13 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
         <div className="panel-card absolute z-10 mt-1 w-full p-1">
           {withSearch && (
             <input type="search" autoFocus aria-label="Search topics" placeholder="Search topics" className="field mb-1" value={query}
+              aria-activedescendant={highlighted}
               onChange={(event) => { setQuery(event.target.value); setActive(0); }} />
           )}
           {shown.length ? (
             <ul role="listbox" aria-label="Topic" className="max-h-48 overflow-y-auto">
               {shown.map((title, i) => (
-                <li key={title} role="option" aria-selected={title === value} onClick={() => pick(title)}
+                <li key={title} id={`${optionId}-${i}`} role="option" aria-selected={title === value} onClick={() => pick(title)}
                   className={`flex min-h-11 cursor-pointer items-center rounded-md px-3 py-2.5 text-sm text-slate-200 ${i === active ? "bg-ink-700" : ""} ${title === value ? "font-semibold text-white" : ""}`}>
                   {title}
                 </li>
@@ -194,7 +199,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><CloseIcon size={18} /></button>
         </div>
         <div className="max-h-[70vh] space-y-5 overflow-y-auto px-6 py-5">
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="caps">Sources</legend>
             <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
               {documents.map((item) => (
@@ -325,7 +330,7 @@ function ReviewedQuestion({ item, index, score, answer }: { item: QuizItem; inde
         <>
           <div className="flex items-start gap-4">
             <span className="mt-0.5 w-5 font-display text-sm font-bold text-slate-400">{index + 1}</span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               <p className="text-sm font-semibold text-white">{item.question}</p>
               <p className="mt-1 text-sm text-slate-400">Your answer: {answer || "(empty)"}</p>
             </div>
@@ -365,6 +370,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
   const [trail, setTrail] = useState<number[]>(() => Array.from({ length: start.first }, (_, i) => i));  // the questions "Previous" goes back through
   const [retried, setRetried] = useState(false);  // "Try again" on one question
   const [results, setResults] = useState<(QuizResult | undefined)[]>(start.saved);
+  const [ending, setEnding] = useState(false);  // the End quiz dialog is open
   const names = quiz.documentIds.map((id) => documentName(documents, id)).join(", ");
   const following = nextOpen(results, index, total);
   const othersOpen = Array.from({ length: total }, (_, i) => i).some((i) => i !== index && !results[i]);  // Skip needs another open question
@@ -373,11 +379,6 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
     setIndex(to);
     setVisit(visit + 1);
     setRetried(false);
-  }
-
-  function end() {
-    if (index < total && !confirm("End this quiz? The answers you checked are saved.")) return;
-    onEnd();
   }
 
   const item = quiz.questions[index];
@@ -392,7 +393,7 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
           <span className="font-semibold whitespace-nowrap text-white">Practice quiz</span>
           <span className="truncate text-slate-400">{names} · {quiz.about}</span>
         </div>
-        <button type="button" onClick={end}
+        <button type="button" onClick={() => (index < total ? setEnding(true) : onEnd())}
           className="flex shrink-0 items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-slate-400 hover:text-white">
           <CloseIcon size={14} /> End quiz
         </button>
@@ -423,6 +424,11 @@ export function QuizView({ quiz, onEnd, onNew }: { quiz: Quiz; onEnd: () => void
               onNext={() => { setTrail([...trail, index]); move(following); }} />
           </div>
         </div>
+      )}
+      {ending && (
+        <ConfirmDialog title="End quiz" action="End quiz" onConfirm={() => { setEnding(false); onEnd(); }} onCancel={() => setEnding(false)}>
+          <p>End this quiz? The answers you checked are saved.</p>
+        </ConfirmDialog>
       )}
     </div>
   );

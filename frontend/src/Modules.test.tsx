@@ -82,7 +82,6 @@ function fakeServer(initialModules: Mod[], initialDocs: Doc[], fail: Fail = {}) 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 async function panel() {
@@ -312,6 +311,7 @@ describe("25.14 the Modules dialog", () => {
     await panel();
     const dialog = await openModules();
     const field = within(dialog).getByLabelText("Deadline of Bio303");
+    await userEvent.click(field);  // focus the box first, as a user does: leaving it saves (28.19)
     fireEvent.change(field, { target: { value: "2027-03-09" } });
     await userEvent.tab();
     await waitFor(() => expect(server.sent("PATCH", "/modules/m-bio").some((call) => call.body.exam_date === "2027-03-09")).toBe(true));
@@ -321,6 +321,7 @@ describe("25.14 the Modules dialog", () => {
     const server = fakeServer([BIO, CHEM], [ACIDS]);
     await panel();
     const dialog = await openModules();
+    await userEvent.click(within(dialog).getByLabelText("Deadline of Chem101"));  // focus the box first, as a user does: leaving it saves (28.19)
     fireEvent.change(within(dialog).getByLabelText("Deadline of Chem101"), { target: { value: "" } });
     await userEvent.tab();
     await waitFor(() => expect(server.sent("PATCH", "/modules/m-chem").some((call) => call.body.exam_date === null)).toBe(true));

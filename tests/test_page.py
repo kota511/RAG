@@ -61,3 +61,22 @@ def test_pages_load_nothing_from_other_sites(client: TestClient) -> None:
         page = client.get(path).text
         for host in ("googleapis.com", "gstatic.com", "cdnjs", "jsdelivr", "unpkg"):
             assert host not in page, (path, host)
+
+
+@needs_build
+@pytest.mark.parametrize(
+    ("path", "content_type"), [("/favicon.ico", "image/"), ("/apple-touch-icon.png", "image/png")]
+)
+def test_site_icons_open_without_signing_in(client: TestClient, path: str, content_type: str) -> None:
+    # Browsers, bookmarks and connector lists ask for these fixed addresses, signed out.
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(content_type)
+
+
+@needs_build
+def test_page_names_every_site_icon(client: TestClient) -> None:
+    page = client.get("/").text
+    for link in ('href="/favicon.ico"', 'href="/apple-touch-icon.png"', 'href="/assets/shu.svg?v=2"'):
+        assert link in page, link

@@ -78,7 +78,6 @@ function fakeServer(initialModules: Mod[], initialDocs: Doc[], fail: Fail = {}) 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 async function panel() {

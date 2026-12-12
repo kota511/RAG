@@ -4,6 +4,7 @@ import { deadlineText, percent, typeLabel } from "../format";
 import { inModule, useLibrary, useModules } from "../library";
 import { Status, useTask } from "../task";
 import type { DocumentSummary, ProgressItem } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ModulesDialog, errorText } from "./ModulesDialog";
 import { FileTextIcon, GlobeIcon, PlusIcon, QuizIcon, SearchIcon, TextIcon, TrashIcon, UploadIcon, VideoIcon } from "./Icons";
 
@@ -192,9 +193,9 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
     });
   }
 
+  const [removing, setRemoving] = useState<DocumentSummary | null>(null);  // the source the delete dialog asks about
   function remove(doc: DocumentSummary) {
-    const name = doc.filename || doc.document_id;
-    if (!confirm(`Delete "${name}"? Its quiz attempts are deleted too.`)) return;
+    setRemoving(null);
     dropFinished(queue);
     task.run("Deleting…", async () => {
       await api("DELETE", `/documents/${encodeURIComponent(doc.document_id)}`);
@@ -203,7 +204,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
   }
 
   const row = (doc: DocumentSummary) => (
-    <SourceRow key={doc.document_id} doc={doc} busy={deleting || linkBusy} onDelete={() => remove(doc)} onMove={(target) => moveTo(doc, target)}
+    <SourceRow key={doc.document_id} doc={doc} busy={deleting || linkBusy} onDelete={() => setRemoving(doc)} onMove={(target) => moveTo(doc, target)}
       progress={progress.find((item) => item.document_id === doc.document_id)}
       onOldPdf={() => queue.show(`"${doc.filename}" was added before PDFs could be opened. Delete it and upload it again to view it.`)} />
   );
@@ -265,7 +266,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
         {naming && (
           <form className="mb-4 space-y-3 rounded-lg border border-ink-600 bg-ink-800 p-3" onSubmit={createAndMove}>
             <label htmlFor="module-name" className="caps block">Module name</label>
-            <input id="module-name" required autoFocus className="field" value={newName} onChange={(event) => setNewName(event.target.value)} />
+            <input id="module-name" required autoFocus maxLength={60} className="field" value={newName} onChange={(event) => setNewName(event.target.value)} />
             <div className="flex gap-2">
               <button className="btn-primary h-9" type="submit" disabled={task.busy}>Add</button>
               <button className="btn-secondary h-9" type="button" onClick={() => setNaming(null)}>Cancel</button>
@@ -296,7 +297,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {groups.length ? groups.map((group) => (
           <li key={group.key}>
-            <h3 className="caps px-3 pt-2 pb-1">{group.name}</h3>
+            <h3 className="caps px-3 pt-2 pb-1 wrap-anywhere">{group.name}</h3>
             <ul className="space-y-1">{group.docs.map(row)}</ul>
           </li>
         )) : shown.map(row)}
@@ -316,6 +317,11 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
       </div>
     </aside>
     <ModulesDialog open={modulesOpen} onClose={() => setModulesOpen(false)} />
+    {removing && (
+      <ConfirmDialog title="Delete source" action="Delete" onConfirm={() => remove(removing)} onCancel={() => setRemoving(null)}>
+        <p>Delete "{removing.filename || removing.document_id}"? Its quiz attempts are deleted too.</p>
+      </ConfirmDialog>
+    )}
     </>
   );
 }

@@ -17,7 +17,7 @@ function DueCard({ item }: { item: ReviewItem }) {
   if (!open) {
     return (
       <li className="panel-card flex flex-wrap items-center gap-4 px-5 py-4">
-        <div className="min-w-0 grow basis-52">
+        <div className="min-w-0 grow basis-52 wrap-anywhere">
           <p className="text-sm font-semibold text-white">{item.question}</p>
           <p className="mt-1 text-xs wrap-anywhere text-slate-400">{meta}</p>
         </div>
@@ -122,6 +122,9 @@ export function ReviewView({ active }: { active: boolean }) {
         <ul className="space-y-3">
           {(tab === "due" ? due?.items : history)?.map((item) => <DueCard key={cardKey(item)} item={item} />)}
         </ul>
+        {tab === "due" && due && due.due_count > due.items.length && (
+          <p className="text-xs text-slate-400">Showing {due.items.length} of {due.due_count} due.</p>
+        )}
         {tab === "all" && history?.length === HISTORY_LIMIT && (
           <p className="text-xs text-slate-400">Showing your newest {HISTORY_LIMIT} answers.</p>
         )}
