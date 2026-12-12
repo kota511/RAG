@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
 import { percent } from "../format";
 import { documentName, inModule, useLibrary, useModules } from "../library";
@@ -70,8 +70,10 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
   const toggle = useRef<HTMLButtonElement>(null);
+  const optionId = useId();
   const withSearch = topics.length > MAX_UNSEARCHED_TOPICS;
   const shown = topics.filter((title) => title.toLowerCase().includes(query.toLowerCase()));
+  const highlighted = open && shown.length ? `${optionId}-${active}` : undefined;  // aria-activedescendant of the focused control
   function close() {
     setOpen(false);
     setQuery("");
@@ -93,6 +95,7 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
   return (
     <div className="relative mt-2" onKeyDown={onKeyDown}>
       <button ref={toggle} type="button" className="field flex items-center justify-between text-left" aria-haspopup="listbox" aria-expanded={open}
+        aria-activedescendant={withSearch ? undefined : highlighted}
         onClick={() => { setActive(Math.max(0, topics.indexOf(value))); setQuery(""); setOpen(!open); }}>
         <span className="truncate">{value}</span><span aria-hidden="true">▾</span>
       </button>
@@ -100,12 +103,13 @@ function TopicPicker({ topics, value, onPick }: { topics: string[]; value: strin
         <div className="panel-card absolute z-10 mt-1 w-full p-1">
           {withSearch && (
             <input type="search" autoFocus aria-label="Search topics" placeholder="Search topics" className="field mb-1" value={query}
+              aria-activedescendant={highlighted}
               onChange={(event) => { setQuery(event.target.value); setActive(0); }} />
           )}
           {shown.length ? (
             <ul role="listbox" aria-label="Topic" className="max-h-48 overflow-y-auto">
               {shown.map((title, i) => (
-                <li key={title} role="option" aria-selected={title === value} onClick={() => pick(title)}
+                <li key={title} id={`${optionId}-${i}`} role="option" aria-selected={title === value} onClick={() => pick(title)}
                   className={`flex min-h-11 cursor-pointer items-center rounded-md px-3 py-2.5 text-sm text-slate-200 ${i === active ? "bg-ink-700" : ""} ${title === value ? "font-semibold text-white" : ""}`}>
                   {title}
                 </li>

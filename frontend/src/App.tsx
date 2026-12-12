@@ -80,14 +80,18 @@ export function App() {
       const list = await api<Module[]>("GET", "/modules");
       if (!Array.isArray(list)) return;
       setModules(list);
-      if (moduleRef.current && !list.some((item) => item.module_id === moduleRef.current)) setModuleId(null);  // deleted or gone
+      if (moduleRef.current && !list.some((item) => item.module_id === moduleRef.current)) {  // deleted or gone
+        localStorage.removeItem(MODULE_KEY);
+        moduleRef.current = null;
+        setModuleIdState(null);
+      }
     } catch { /* no modules shown */ }
-  }, [setModuleId]);
+  }, []);
   const reload = useCallback(async () => {
     // Progress, the due count and usage only decorate the page: if one fails, the rest still shows.
-    loadProgress().catch(() => null);
+    // Progress waits for the modules, so a saved module that is gone is dropped first and progress is asked once.
+    loadModules().then(loadProgress).catch(() => null);
     loadAccount().catch(() => null);
-    loadModules();
     try {
       const documents = await api<DocumentSummary[]>("GET", "/documents");
       setDocuments(documents);

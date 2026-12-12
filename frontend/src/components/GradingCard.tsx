@@ -106,6 +106,7 @@ export function GradingCard({ item, documentId, heading, big = false, intro, aft
 
   function check(event: FormEvent) {
     event.preventDefault();
+    if (!answer.trim()) { task.show("Write an answer first.", "error"); return; }
     task.run("Grading your answer…", async () => {
       const result = await api<Grade>("POST", "/quiz/grade", {
         question: item.question,

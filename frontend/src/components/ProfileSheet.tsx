@@ -111,6 +111,7 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
 
   const [clients, setClients] = useState<McpClient[] | null>(null);
   const [appsError, setAppsError] = useState("");
+  const [disconnecting, setDisconnecting] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     setAppsError("");
@@ -119,12 +120,14 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
 
   async function disconnect(clientId: string) {
     setAppsError("");
+    setDisconnecting(clientId);
     try {
       await api("DELETE", `/account/mcp-clients/${clientId}`);
       setClients((list) => list && list.filter((client) => client.client_id !== clientId));
     } catch (error) {
       setAppsError((error as Error).message);
     }
+    setDisconnecting(null);
   }
 
   const since = new Date(account.member_since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
@@ -179,11 +182,12 @@ export function ProfileSheet({ account, open, onClose }: { account: Account; ope
                 const name = client.client_name || "An app with no name";
                 return (
                   <li key={client.client_id} className="flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0 wrap-anywhere">
                       <span className="text-slate-200">{name}</span>
                       <span className="block text-xs text-slate-400">Connected {new Date(client.connected_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</span>
                     </div>
-                    <button type="button" className="text-sm font-semibold text-wrong hover:underline" aria-label={`Disconnect ${name}`} onClick={() => disconnect(client.client_id)}>Disconnect</button>
+                    <button type="button" className="shrink-0 text-sm font-semibold text-wrong hover:underline disabled:opacity-50" aria-label={`Disconnect ${name}`}
+                      disabled={disconnecting === client.client_id} onClick={() => disconnect(client.client_id)}>Disconnect</button>
                   </li>
                 );
               })}

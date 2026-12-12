@@ -122,6 +122,9 @@ export function ReviewView({ active }: { active: boolean }) {
         <ul className="space-y-3">
           {(tab === "due" ? due?.items : history)?.map((item) => <DueCard key={cardKey(item)} item={item} />)}
         </ul>
+        {tab === "due" && due && due.due_count > due.items.length && (
+          <p className="text-xs text-slate-400">Showing {due.items.length} of {due.due_count} due.</p>
+        )}
         {tab === "all" && history?.length === HISTORY_LIMIT && (
           <p className="text-xs text-slate-400">Showing your newest {HISTORY_LIMIT} answers.</p>
         )}

@@ -265,7 +265,7 @@ export function SourcesPanel({ phoneOpen, onQuiz }: { phoneOpen: boolean; onQuiz
         {naming && (
           <form className="mb-4 space-y-3 rounded-lg border border-ink-600 bg-ink-800 p-3" onSubmit={createAndMove}>
             <label htmlFor="module-name" className="caps block">Module name</label>
-            <input id="module-name" required autoFocus className="field" value={newName} onChange={(event) => setNewName(event.target.value)} />
+            <input id="module-name" required autoFocus maxLength={60} className="field" value={newName} onChange={(event) => setNewName(event.target.value)} />
             <div className="flex gap-2">
               <button className="btn-primary h-9" type="submit" disabled={task.busy}>Add</button>
               <button className="btn-secondary h-9" type="button" onClick={() => setNaming(null)}>Cancel</button>
