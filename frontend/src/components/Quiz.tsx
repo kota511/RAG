@@ -194,7 +194,7 @@ export function QuizSetup({ open, onClose, onStart }: { open: boolean; onClose: 
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><CloseIcon size={18} /></button>
         </div>
         <div className="max-h-[70vh] space-y-5 overflow-y-auto px-6 py-5">
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="caps">Sources</legend>
             <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
               {documents.map((item) => (
@@ -325,7 +325,7 @@ function ReviewedQuestion({ item, index, score, answer }: { item: QuizItem; inde
         <>
           <div className="flex items-start gap-4">
             <span className="mt-0.5 w-5 font-display text-sm font-bold text-slate-400">{index + 1}</span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               <p className="text-sm font-semibold text-white">{item.question}</p>
               <p className="mt-1 text-sm text-slate-400">Your answer: {answer || "(empty)"}</p>
             </div>
