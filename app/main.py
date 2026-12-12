@@ -83,7 +83,10 @@ MCP_PATHS = (
 # OAuth endpoints that use no cookie: open to any site (CORS *), so no cross-site check (SPEC 26.31).
 NO_COOKIE_PATHS = {"/register", "/token", "/revoke"}
 # Open without signing in: the page shows its own sign-in screen.
-OPEN_PATHS = {"/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms", *MCP_PATHS}
+OPEN_PATHS = {
+    "/", "/health", "/auth/login", "/auth/callback", "/privacy", "/terms",
+    "/favicon.ico", "/apple-touch-icon.png", *MCP_PATHS,
+}
 REQUIRED_SETTINGS = ("SESSION_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 
 
@@ -407,6 +410,13 @@ def index_page() -> FileResponse:
 # The page's code and styles, fonts and the PDF viewer, served from here so visitors'
 # browsers do not contact other sites. check_dir=False: the server starts before a build.
 app.mount("/assets", StaticFiles(directory=BUILT_PAGE_DIR / "assets", check_dir=False), name="assets")
+
+
+# Browsers, bookmarks and connector lists ask for these fixed addresses (Vite copies them from public/).
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+def site_icon(request: Request) -> FileResponse:
+    return FileResponse(BUILT_PAGE_DIR / request.url.path.lstrip("/"), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
