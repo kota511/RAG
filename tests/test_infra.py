@@ -13,7 +13,7 @@ TEMPLATE = ROOT / "infra" / "rag.yaml"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 
 AMI_PARAM_TYPE = "AWS::EC2::Image::Id"
-BADGE_URL = "https://github.com/kota511/RAG/actions/workflows/ci.yml/badge.svg"
+BADGE_URL = "https://github.com/kota511/shu-study-assistant/actions/workflows/ci.yml/badge.svg"
 
 
 class CfnLoader(yaml.SafeLoader):
