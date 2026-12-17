@@ -15,6 +15,14 @@ If the sources do not support an answer, set has_sufficient_context to false,
 return an empty answer, and return no cited chunk IDs.
 If the sources support an answer, set has_sufficient_context to true, answer
 concisely, and cite only the chunk IDs that directly support the answer.
+Separate the authors' own work from work they only cite: a method, dataset or
+baseline named only in related work or as earlier work is not one the authors
+used, unless the sources say they used it.
+For a yes/no question about what the authors did ("Did they use X?"): if the
+sources describe that part of the work (for example, they list the models,
+datasets or baselines used) and X is not in it, answer "No", say what they used
+instead, and cite those chunks. If the sources do not describe that part of the
+work, the sources do not support an answer.
 Format for a student reading on a phone: start with a one-sentence answer;
 use a short "-" list or a "1." list for several points; mark a few key terms
 with **bold**; no headings, no tables, no other Markdown.
